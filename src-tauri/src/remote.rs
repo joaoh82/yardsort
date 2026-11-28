@@ -485,14 +485,15 @@ fn link(app: &AppHandle) -> RemoteLink {
     }
 }
 
-/// Remote as the host dashboard shows it: the server, this computer's name there, the link in
-/// words and how many devices are let in. `None` while Remote is off.
+/// Remote as the host dashboard shows it: the server, this computer's name there, the account it
+/// signed in to, the link in words and how many devices are let in. `None` while Remote is off.
 pub(crate) fn for_dashboard(app: &AppHandle) -> Option<host_dashboard::RemoteLink> {
     let state = app.state::<AppState>();
     let row = state.store.remote_host().ok().flatten()?;
     Some(host_dashboard::RemoteLink {
         server_url: row.server_url,
         name: row.name,
+        email: row.email,
         link: match link(app) {
             RemoteLink::Off => "not kept".into(),
             RemoteLink::Connecting => "connecting".into(),

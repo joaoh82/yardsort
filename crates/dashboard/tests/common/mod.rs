@@ -168,6 +168,7 @@ impl StandIn {
                     name: "Build box".into(),
                     link: "connected, 1 device(s) on it now".into(),
                     devices: 2,
+                    email: Some("ana@example.com".into()),
                 }),
                 terminals: 3,
                 notices: Vec::new(),

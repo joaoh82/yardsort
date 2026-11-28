@@ -410,6 +410,7 @@ fn a_code_from_the_host_signs_one_browser_in_once_and_signing_out_ends_it() {
     let status = served.get("/api/status");
     assert_eq!(status["host"]["program"], "yardsort-host");
     assert_eq!(status["host"]["remote"]["name"], "Build box");
+    assert_eq!(status["host"]["remote"]["email"], "ana@example.com");
     assert_eq!(status["dashboard"]["address"], served.dashboard().address());
     assert_eq!(status["dashboard"]["signedIn"], 1);
     assert_eq!(status["dashboard"]["tunnel"]["state"], "off");

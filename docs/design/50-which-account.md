@@ -44,7 +44,8 @@ the same email when the provider has two users with it.
 - **Desktop**, Settings → Remote: **Account:** under this computer as a host, and under **Other
   computers** for its client sign-in, each from its own sign-in (`remote_host.email`,
   `remote_computer.email`, core migration 0047). They can differ, and that is what it is for.
-- **`yardsort-host`**: `sign-in` prints it, and `status` says it. The dashboard does not yet.
+- **`yardsort-host`**: `sign-in` prints it, and `status` says it. So does the host dashboard, on its
+  Overview and Remote tabs, the app's dashboard as well as the host's.
 - **Phone**: the account screen, under the server and device name, and the pairing screen, beside
   the code: "This phone is in the account … The computer must be signed in to the same account, or
   its code is not found." Kept in the profile (`Profile.email`).
