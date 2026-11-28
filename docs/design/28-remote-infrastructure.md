@@ -279,6 +279,9 @@ None of them is a secret.
   requires the owner's review, allows `main` alone, and holds a deploy token for
   `yardsort-remote`.
 - **DNS:** `auth` and `remote`, A and AAAA records to each app's addresses, DNS only.
+- **First deployed** on 2026-11-23; its rollback and restore drills passed on 2026-11-28 (46 §14).
+  Still to do: the owner's first sign-in, and an email provider for ZITADEL: without one, it
+  cannot send invitations or password resets.
 
 ## 6 · What gets built, and when
 

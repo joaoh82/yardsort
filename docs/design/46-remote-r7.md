@@ -11,7 +11,8 @@ its tests pass on both stores, and the restore drill passed on staging on 2026-1
 load and isolation, built the same day (§13): the isolation test in CI on both stores, and the load
 test within the proposal's budgets on this computer and on staging. Slice 5's rollback,
 built the same day (§14), and its drill passed on staging. Production set up on 2026-11-23,
-like staging on two Machines, with ZITADEL on Fly (§14); its deploy and drills follow.
+like staging on two Machines, with ZITADEL on Fly (§14), first deployed the same day; its rollback
+and restore drills passed on 2026-11-28.
 
 This is the plan for the last phase of the proposal ([25](Yardsort-Remote-Mobile-Sync-Spec-2026-10-21.md)
 §13): what it has to show, what it starts from, the decisions it needs, and the slices in the order
@@ -634,7 +635,7 @@ ran out of the free plan's compute and refused every connection, so the first de
 staging stopped until the owner moved Neon to its Launch plan (28 §2). The failed deploy left the
 Machine on `main`'s image while Fly kept its release as failed, and the workflow then took the
 running image from the newest release that finished, so `previous` would have gone one image too
-far: it now asks the Machines what they run. Production's drill follows once production exists.
+far: it now asks the Machines what they run.
 
 **Production, set up on 2026-11-23** (28 §5, "Production, set up on 2026-11-23"), like staging but
 on two Machines, at about US$31–34 a month before relay traffic: Neon project
@@ -642,4 +643,16 @@ on two Machines, at about US$31–34 a month before relay traffic: Neon project
 the server's `crates/server/fly/production.toml`, its journal bucket, and the deploy workflow's
 `production`, from `main` only and after the owner's review. ZITADEL's first start failed once:
 its tokens' path was under `/tmp`, which its image does not have, after the instance was half
-made; the tokens now go to `/zitadel/bootstrap`, and the empty database was made again.
+made; the tokens now go to `/zitadel/bootstrap`, and the empty database was made again. First
+deployed from `main` on 2026-11-23: two Machines in `fra` on one image, `/v1/server` naming
+`https://auth.yardsort.sh`.
+
+**Production's drills, 2026-11-28** ([rollback](../operations/rollback.md#the-drill),
+[restore](../operations/restore.md#the-drill)): both passed, with what they could not show, since
+nobody has signed in to production yet. The rollback put the image before back on both Machines,
+one at a time, `/health` answering throughout. Its first try, on 2026-11-26, failed: Fly's registry
+no longer held production's first image, though its release still named it, and Fly refused the
+release (`Could not find image`). Staging's registry keeps every image. Why the first went is not
+known; the image before the running one was there each time after. The restore drill pointed both
+Machines at a Neon branch, `reconcile` found nothing to replay, and production went back to its
+own database.
