@@ -185,6 +185,18 @@ impl Served {
         Self::start_with(home, None)
     }
 
+    /// As [`Self::start`], with the stand-in host changed first.
+    fn start_as(edit: impl FnOnce(&mut common::StandIn)) -> Self {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::create_dir(home.path().join("bin")).unwrap();
+        std::fs::write(
+            home.path().join("settings.toml"),
+            format!("[dashboard]\nport = {}\n", free_port()),
+        )
+        .unwrap();
+        Self::start_editing(home, None, edit)
+    }
+
     /// A host that lets the page sign it in and pair devices, as `yardsort-host` does.
     fn start_remote() -> Self {
         let home = tempfile::tempdir().unwrap();
@@ -198,8 +210,17 @@ impl Served {
     }
 
     fn start_with(home: tempfile::TempDir, remote: Option<common::StandInRemote>) -> Self {
+        Self::start_editing(home, remote, |_| {})
+    }
+
+    fn start_editing(
+        home: tempfile::TempDir,
+        remote: Option<common::StandInRemote>,
+        edit: impl FnOnce(&mut common::StandIn),
+    ) -> Self {
         let mut source = common::StandIn::new(home.path(), &home.path().join("bin"));
         source.remote = remote;
+        edit(&mut source);
         let source = Arc::new(source);
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -410,7 +431,6 @@ fn a_code_from_the_host_signs_one_browser_in_once_and_signing_out_ends_it() {
     let status = served.get("/api/status");
     assert_eq!(status["host"]["program"], "yardsort-host");
     assert_eq!(status["host"]["remote"]["name"], "Build box");
-    assert_eq!(status["host"]["remote"]["email"], "ana@example.com");
     assert_eq!(status["dashboard"]["address"], served.dashboard().address());
     assert_eq!(status["dashboard"]["signedIn"], 1);
     assert_eq!(status["dashboard"]["tunnel"]["state"], "off");
@@ -426,6 +446,25 @@ fn a_code_from_the_host_signs_one_browser_in_once_and_signing_out_ends_it() {
     assert_eq!(out.status(), StatusCode::OK);
     let refused = refusal(served.page(Method::Get, "/api/status").send().unwrap());
     assert_eq!(refused, (StatusCode::UNAUTHORIZED, "signed_out".into()));
+}
+
+#[test]
+fn the_account_is_said_when_the_host_knows_it_and_left_out_when_it_does_not() {
+    let mut known = Served::start();
+    known.sign_in();
+    let status = known.get("/api/status");
+    assert_eq!(status["host"]["remote"]["email"], "ana@example.com");
+
+    // Signed in before the account was kept: null, for the page to say it is not known.
+    let mut unknown = Served::start_as(|source| {
+        if let Some(remote) = source.about.remote.as_mut() {
+            remote.email = None;
+        }
+    });
+    unknown.sign_in();
+    let status = unknown.get("/api/status");
+    assert_eq!(status["host"]["remote"]["name"], "Build box");
+    assert!(status["host"]["remote"]["email"].is_null(), "{status}");
 }
 
 #[test]

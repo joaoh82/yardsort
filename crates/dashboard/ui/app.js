@@ -440,7 +440,10 @@ async function readStatus() {
         ? [el("span", { class: "dot good" }), `On, as ${remote.name} at ${remote.serverUrl}`]
         : [el("span", { class: "dot" }), `Off. ${host.remoteOffHint}`],
     ],
-    ["Account", remote ? accountWords(remote) : null],
+    [
+      "Account",
+      remote ? (remote.email ?? el("span", { class: "muted", text: "not known here" })) : null,
+    ],
     ["Link", remote?.link],
     ["Devices let in", remote ? String(remote.devices) : null],
     ["Terminals running", String(host.terminals)],
@@ -521,10 +524,6 @@ async function readStatus() {
 
 let remote = null;
 
-/** The account the computer signed in to, or why it is not known. */
-const accountWords = (link) =>
-  link.email ??
-  "not known here: it signed in before the account was kept, or the server did not say. It shows from the next sign-in.";
 /** The answer being chosen for the device asking, kept while the view is drawn again. */
 let choosing = null;
 
@@ -562,7 +561,7 @@ async function readRemote() {
     ]);
     $("server-account").textContent = on.email
       ? `Account: ${on.email}. A device must be signed in to the same account to pair.`
-      : `Account: ${accountWords(on)}`;
+      : "Account: not known here. It signed in before the account was kept, or the server did not say; it shows from the next sign-in.";
     $("server-account").className = on.email ? "" : "muted";
   } else if (waiting) {
     $("server-state").textContent = "Waiting for you to sign in, in the browser.";

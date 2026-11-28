@@ -117,7 +117,7 @@ browser. Once the address is taken, the sign-in is finished rather than stopped 
 takes a moment, and **Cancel** says so: sign out afterwards if it was not wanted.
 
 Signed in, it says as whom and how the link is, and **Account:**, the email the computer signed
-in as. A phone must be signed in to the same account to pair with it; a computer signed in before
+in as. A device must be signed in to the same account to pair with it; a computer signed in before
 the account was kept says it is not known, until its next sign-in. **Sign out of the server**
 removes the computer at the server, after asking. Every device paired with it loses it; what runs there keeps
 running.
