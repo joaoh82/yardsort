@@ -11,7 +11,7 @@ has the downloads and the full commit lists.
   sign-in now asks which account to use, even when the browser is signed in to one already: a
   browser left signed in as someone else put the computer in that account, where the phone could
   not find its pairing code and showed the computer offline. `yardsort-host sign-in` and `status`
-  say the account too. The server keeps no email: it passes it to the device once, as it signs in.
+  say the account too, and so does the host dashboard, on Overview and Remote. The server keeps no email: it passes it to the device once, as it signs in.
   Needs the server from this release, and the next phone build for the phone's side. See
   [Turning it on](docs/guide/remote.md#turning-it-on).
 - **Copy from Chat on the phone.** Everything the agent wrote can now be selected, not only its

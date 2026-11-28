@@ -440,6 +440,10 @@ async function readStatus() {
         ? [el("span", { class: "dot good" }), `On, as ${remote.name} at ${remote.serverUrl}`]
         : [el("span", { class: "dot" }), `Off. ${host.remoteOffHint}`],
     ],
+    [
+      "Account",
+      remote ? (remote.email ?? el("span", { class: "muted", text: "not known here" })) : null,
+    ],
     ["Link", remote?.link],
     ["Devices let in", remote ? String(remote.devices) : null],
     ["Terminals running", String(host.terminals)],
@@ -519,6 +523,7 @@ async function readStatus() {
 // ── Remote: the server, and pairing ──────────────────────────────────────────────────────────
 
 let remote = null;
+
 /** The answer being chosen for the device asking, kept while the view is drawn again. */
 let choosing = null;
 
@@ -548,11 +553,16 @@ async function readRemote() {
   $("server-form").hidden = Boolean(on) || waiting;
   $("server-waiting").hidden = !waiting;
   $("server-sign-out").hidden = !on;
+  $("server-account").hidden = !on;
   if (on) {
     replace($("server-state"), [
       el("span", { class: "dot good" }),
       `Signed in as ${on.name} at ${on.serverUrl}. Link: ${on.link}.`,
     ]);
+    $("server-account").textContent = on.email
+      ? `Account: ${on.email}. A device must be signed in to the same account to pair.`
+      : "Account: not known here. It signed in before the account was kept, or the server did not say; it shows from the next sign-in.";
+    $("server-account").className = on.email ? "" : "muted";
   } else if (waiting) {
     $("server-state").textContent = "Waiting for you to sign in, in the browser.";
     $("server-open").href = signing.url;

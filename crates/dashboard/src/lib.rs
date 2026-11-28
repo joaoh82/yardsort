@@ -206,6 +206,9 @@ pub struct RemoteLink {
     pub link: String,
     /// Devices let in.
     pub devices: usize,
+    /// The account it signed in to, by the email the identity provider gave then; `None` for a
+    /// sign-in from before that was kept, or a provider that gave none.
+    pub email: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

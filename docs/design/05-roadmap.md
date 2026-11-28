@@ -1508,7 +1508,7 @@ two accounts (a browser left signed in as the load test's user). Built the same 
 - [x] A sign-in on staging once deployed (v18, 2026-11-23): ZITADEL shows its account picker
       (owner, 2026-11-24). The app has "Include user's profile info in the ID Token" on, so the
       email comes in the ID token; the userinfo fallback stays for providers that leave it out.
-- [ ] The host dashboard's Remote tab shows the account too.
+- [x] The host dashboard's Remote tab shows the account too, and its Overview (2026-11-28).
 
 ## Later (unordered)
 
