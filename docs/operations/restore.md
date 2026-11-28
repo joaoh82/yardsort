@@ -97,3 +97,15 @@ Staging's drill is the proof of R7's gate (46 §5). Run on 2026-11-22, and passe
 
 Next time, keep a throwaway device's credentials aside before revoking it, so it can be seen to be
 refused after the restore: signing out and deleting the account remove them from the computer.
+
+Production's drill, run on 2026-11-28, and passed, on a database nobody had signed in to yet: no
+accounts and an empty journal, so there was nothing to replay. What it shows is the steps on two
+Machines; staging's is the proof that a restore replays what was closed.
+
+1. Production's Neon project branched (`restore-drill-2026-11-28`, from the database as it was at
+   18:58:09 UTC).
+2. `DATABASE_URL` pointed at the branch with `fly secrets import`. Both Machines restarted on it,
+   one at a time, and passed their checks: with an empty journal there was nothing to refuse for.
+3. `reconcile` on one Machine: `Nothing to replay: the records hold every entry of the journal.`
+4. `DATABASE_URL` pointed back at production's own database; both Machines healthy, the server's
+   connections on that database and none on the branch.

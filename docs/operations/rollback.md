@@ -59,7 +59,7 @@ and the one before it is the newer one.
 ## The drill
 
 Staging's drill is half of the proof of R7's gate (46 §5): deploy, roll back, and every device and
-host back within a minute. Production's follows once production exists. Run on staging on
+host back within a minute. Production's is below it. Run on staging on
 2026-11-22, and passed:
 
 1. `main` deployed (`57f4066`). Its image was built and started, then crashed: staging's Neon
@@ -77,3 +77,22 @@ host back within a minute. Production's follows once production exists. Run on s
 
 Nothing was signed out: the only devices revoked that day were the load test's, by itself. A
 `POST /v1/token` refused once a minute throughout is an older client's credential, from before.
+
+Production's drill, run on 2026-11-28, and passed. Nobody had signed in to production yet, so no
+host or device was there to come back; what it shows is the workflow on two Machines.
+
+1. The first try, on 2026-11-26, failed and changed nothing. Production had two releases, both of
+   `main` (`08707e6`); `previous` named the first (`…01M85A98…`), and Fly refused the release:
+   `failed to create release (status 404): Could not find image`. Its registry no longer held
+   that image, though its release still named it. Staging's keeps every image. Why it went is not
+   known. Should it happen again, roll back to another release, or fix forward.
+2. `main` deployed again (`08707e6`, `…01M8HQZ3…`, release v3). The image before it, v2's, was
+   still in the registry.
+3. `rollback=previous`: `Running now: …01M8HQZ3…`, `Putting back: …01M8ANR1…`, release v4. Fly
+   replaced the Machines one at a time, each healthy before the next, both on the image put back,
+   and `/health` answered `ok` throughout.
+4. `main` deployed again (`251bd55`, `…01M8HR89…`), both Machines on it.
+
+Each run waited for the owner's approval as reviewer. Before trusting `previous` on production,
+check that its image is still there: `fly releases -a yardsort-remote --image` names it, and
+Fly's registry lists the tags it still has.
