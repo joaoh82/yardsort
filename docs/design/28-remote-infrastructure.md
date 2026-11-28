@@ -280,8 +280,11 @@ None of them is a secret.
   `yardsort-remote`.
 - **DNS:** `auth` and `remote`, A and AAAA records to each app's addresses, DNS only.
 - **First deployed** on 2026-11-23; its rollback and restore drills passed on 2026-11-28 (46 §14).
-  Still to do: the owner's first sign-in, and an email provider for ZITADEL: without one, it
-  cannot send invitations or password resets.
+  Still to do: the owner's first sign-in.
+- **Email:** ZITADEL sends through Resend's SMTP (`smtp.resend.com:465`, TLS) as
+  `Yardsort <no-reply@yardsort.sh>`, the domain already verified in Resend, set up on
+  2026-11-28. Its password is a Resend key that can only send, and only from `yardsort.sh`. A test
+  email was delivered.
 
 ## 6 · What gets built, and when
 

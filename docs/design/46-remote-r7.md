@@ -656,3 +656,4 @@ release (`Could not find image`). Staging's registry keeps every image. Why the 
 known; the image before the running one was there each time after. The restore drill pointed both
 Machines at a Neon branch, `reconcile` found nothing to replay, and production went back to its
 own database.
+ZITADEL's email goes through Resend since 2026-11-28 (28 §5).
