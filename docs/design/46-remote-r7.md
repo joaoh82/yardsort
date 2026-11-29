@@ -13,7 +13,7 @@ test within the proposal's budgets on this computer and on staging. Slice 5's ro
 built the same day (§14), and its drill passed on staging. Production set up on 2026-11-23,
 like staging on two Machines, with ZITADEL on Fly (§14), first deployed the same day; its rollback
 and restore drills passed on 2026-11-28. Slice 11, an admin console for the service's operator,
-added on 2026-11-29 at the owner's request, with question 12; organizations and teams go to R8
+added on 2026-11-29 at the owner's request, with question 12, whose lean the owner took; organizations and teams go to R8
 (§8).
 
 This is the plan for the last phase of the proposal ([25](Yardsort-Remote-Mobile-Sync-Spec-2026-10-21.md)
@@ -110,7 +110,8 @@ owner chose Fly's own object store, Tigris: on 2026-11-19 `yardsort-journal-stag
 staging with `fly storage create`, which put its credentials straight into the app's Fly secrets
 (`AWS_*`, `BUCKET_NAME`); production gets its own with production. For question 1, the owner chose
 on 2026-11-19 not to buy ZITADEL Pro (US$100 a month): production runs ZITADEL itself on Fly, at
-`auth.yardsort.sh` from its first day ([28](28-remote-infrastructure.md) §1, §3, §5).
+`auth.yardsort.sh` from its first day ([28](28-remote-infrastructure.md) §1, §3, §5). Question
+12, added with slice 11 on 2026-11-29, was settled the same day: its lean was taken.
 
 1. **When production starts, and ZITADEL Pro with it** (28 §7; no Pro, settled 2026-11-19).
    Lean: at slice 5, for an invited beta, before billing exists. Not chosen: at launch only,
@@ -151,7 +152,7 @@ on 2026-11-19 not to buy ZITADEL Pro (US$100 a month): production runs ZITADEL i
     owner posts, and subscriptions by email, at `status.yardsort.sh` by a CNAME on Cloudflare.
     Not chosen: a page built by GitHub Actions on a schedule, which is free but checks every few
     minutes at best and goes down with GitHub.
-12. **How the admin console reaches the server** (slice 11), added on 2026-11-29. Lean: operator
+12. **How the admin console reaches the server** (slice 11; the lean taken 2026-11-29). Lean: operator
     routes on the server, `/v1/admin/…`, answering only a sign-in that carries an operator role
     from the identity provider, given to the owner alone at first; the console in `yardsort-cloud`
     calls them, and a self-hoster can call them with `yardsort-server` too. Not chosen: the console
@@ -206,7 +207,7 @@ for each deploy.
 | Terms, privacy policy and counsel's reading                                           | Slices 8, 9   |
 | The payment provider's account, plans and prices                                      | Slice 9       |
 | The status service's account, and the `status` record on Cloudflare                   | Slice 10      |
-| The answer to question 12, and who besides the owner gets the operator role           | Slice 11      |
+| Who besides the owner gets the operator role                                          | Slice 11      |
 
 **Not needed** for slices 1, 2, 4 and 6's isolation test: no new service, secret or paid plan.
 
