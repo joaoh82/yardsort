@@ -722,7 +722,13 @@ fn a_quiet_terminal_does_not_answer_a_permission_or_finish_the_agent() {
         ]
     );
 
-    // With nothing asked, a quiet after a stretch of work is its turn's end as before.
+    // With nothing asked, a quiet after a stretch of work is its turn's end as before. The work
+    // starts after the report was heard: work in the same millisecond is that turn's tail, and
+    // Windows' clock moves in steps of about 15 ms.
+    let reported = now_ms();
+    while now_ms() <= reported {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
     keeper.observe(&f.store, &busy("pty-1"), None);
     keeper.observe(&f.store, &quiet("pty-1", 9_000), None);
     let finished: Vec<_> = f
