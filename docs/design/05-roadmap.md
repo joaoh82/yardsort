@@ -1126,7 +1126,9 @@ host yourself; local use stays account-free. Its phases R0–R7 are tracked in t
       workflow puts back an earlier release's image (46 §14, `docs/operations/rollback.md`); its
       drill passed on staging the same day. Slice 11, the admin console, added on 2026-11-29 at
       the owner's request: invitations, accounts and usage charts for the service's operator, in
-      `yardsort-cloud`; organizations and teams go to R8.
+      `yardsort-cloud`; organizations and teams go to R8. Slice 7 written the same day: runbooks
+      for deploying, accounts and incidents beside rolling back and restoring, and
+      `yardsort-server delete-account` for a person who cannot delete their own (46 §15).
 
 _Exit (R1):_ an incompatible client is refused with the majors this host speaks; a device's grant
 reaches only its projects and scopes; nothing private crosses; existing app and CLI behaviour is

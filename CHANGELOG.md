@@ -3,6 +3,14 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
+## Unreleased
+
+- **A server's operator can delete an account for someone** (Remote, under development).
+  `yardsort-server delete-account --subject <user id>` says what the account has and deletes
+  nothing; with `--yes` it deletes it as the person's own deletion does, and each of their devices
+  is told. For a person who cannot delete it from a device or the web page. See
+  [Running the Yardsort server yourself](crates/server/self-host/README.md#running-it).
+
 ## 0.36.0
 
 - **Why Remote's link stopped, kept.** What this computer's link to the server says, when it

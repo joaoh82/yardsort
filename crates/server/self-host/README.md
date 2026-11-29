@@ -110,6 +110,19 @@ docker compose exec server yardsort-server revoke-account --subject <user id>
 It says how many devices it revoked. Each one stops on its next request, and the running server
 closes their live connections at once.
 
+**Deleting someone's account for them**, when they cannot from a device or from
+`/account/delete`: first look, which deletes nothing and says how many devices and hosts the
+account has, then delete with `--yes`:
+
+```sh
+docker compose exec server yardsort-server delete-account --subject <user id>
+docker compose exec server yardsort-server delete-account --subject <user id> --yes
+```
+
+It deletes everything the server keeps of the account, as their own deletion does, journaled, and
+each of their devices is told the account was deleted. Nothing on their devices is touched. The
+user in ZITADEL stays until you delete them there.
+
 ## Backing up
 
 What to keep, and where:
