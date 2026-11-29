@@ -1,4 +1,4 @@
-//! `yardsort-server revoke-account`, run as the operator runs it: the built binary, against
+//! `yardsort-server revoke-account`, `delete-account` and `usage`, run as the operator runs it: the built binary, against
 //! PostgreSQL (see `common/pg.rs`).
 
 mod common;
@@ -139,13 +139,109 @@ async fn revoke_account_signs_out_every_device_of_that_account_only() {
     db.drop().await;
 }
 
+#[tokio::test]
+async fn delete_account_says_what_it_would_delete_then_deletes_that_account_only() {
+    let Some(db) = common::pg::database().await else {
+        return;
+    };
+    let url = db.url();
+    let alice = db.records.account(ISSUER, "alice", T).await.unwrap();
+    let bob = db.records.account(ISSUER, "bob", T).await.unwrap();
+    enroll(&*db.records, &alice, "del-laptop").await;
+    enroll(&*db.records, &alice, "del-phone").await;
+    let bobs = enroll(&*db.records, &bob, "del-bobs").await;
+    let env = [
+        ("DATABASE_URL", url.as_str()),
+        ("YARDSORT_OIDC_ISSUER", ISSUER),
+    ];
+
+    // Without --yes: what the account has, and nothing deleted.
+    let look = server(&env, &["delete-account", "--subject", "alice"]);
+    assert!(look.status.success(), "{}", text(&look));
+    assert!(
+        text(&look).contains("has 2 devices (2 signed in) and 0 hosts"),
+        "{}",
+        text(&look)
+    );
+    assert!(
+        text(&look).contains("Nothing was deleted"),
+        "{}",
+        text(&look)
+    );
+    assert_eq!(
+        db.records.find_account(ISSUER, "alice").await.unwrap(),
+        Some(alice.clone())
+    );
+
+    let mut signals = db.records.signals();
+    let listening = tokio::time::timeout(Duration::from_secs(10), signals.recv()).await;
+    assert_eq!(
+        listening.expect("never listening").unwrap(),
+        Signal::RecheckAll
+    );
+    let output = server(&env, &["delete-account", "--subject", "alice", "--yes"]);
+    assert!(output.status.success(), "{}", text(&output));
+    assert!(
+        text(&output).contains("Deleted the account for alice at https://id.example.invalid: 2 devices, 0 hosts and 0 synced records."),
+        "{}",
+        text(&output)
+    );
+    let told = tokio::time::timeout(Duration::from_secs(10), signals.recv()).await;
+    assert_eq!(told.expect("no signal").unwrap(), Signal::RecheckAll);
+
+    assert_eq!(
+        db.records.find_account(ISSUER, "alice").await.unwrap(),
+        None
+    );
+    // Its devices are told why they stopped, as after the person's own deletion.
+    assert!(db
+        .records
+        .deleted_credential(&tokens::hash("del-laptop-access"), T)
+        .await
+        .unwrap());
+    let bobs_now = db.records.devices(&bob).await.unwrap();
+    assert_eq!(
+        bobs_now.iter().find(|d| d.id == bobs).unwrap().revoked,
+        None
+    );
+
+    // Again, and a typo: an error, not a quiet nothing.
+    for subject in ["alice", "alcie"] {
+        let again = server(&env, &["delete-account", "--subject", subject, "--yes"]);
+        assert!(!again.status.success());
+        assert!(
+            text(&again).contains(&format!("no account for {subject}")),
+            "{}",
+            text(&again)
+        );
+    }
+    assert!(db
+        .records
+        .find_account(ISSUER, "bob")
+        .await
+        .unwrap()
+        .is_some());
+    db.drop().await;
+}
+
 /// The environment, the arguments, and what the error has to say.
 type Case<'a> = (&'a [(&'a str, &'a str)], &'a [&'a str], &'a str);
 
 #[test]
 fn revoke_account_says_what_it_is_missing() {
-    let cases: [Case; 4] = [
+    let cases: [Case; 7] = [
         (&[], &["revoke-account"], "--subject is required"),
+        (&[], &["delete-account"], "--subject is required"),
+        (
+            &[],
+            &["revoke-account", "--subject", "alice", "--yes"],
+            "unexpected \"--yes\"",
+        ),
+        (
+            &[],
+            &["delete-account", "--subject", "alice", "--yes"],
+            "DATABASE_URL is not set",
+        ),
         (
             &[],
             &["revoke-account", "--subject"],
