@@ -404,9 +404,9 @@ test's.
 
 A trigger goes with its workspace: **deleting a workspace removes its triggers** and their
 history, as **Remove…** would; the runs they started stay. Archiving a workspace keeps them, and
-they start listening again when it is restored. In 0.36 and earlier a deleted workspace's triggers stayed,
-as **no workspace**, firing nothing; those are still there after the upgrade, with their history.
-**Edit…** gives one another workspace, or remove them.
+they start listening again when it is restored. In 0.36 and earlier a deleted workspace's
+triggers stayed, as **no workspace**, firing nothing; those are still there after the upgrade,
+with their history. **Edit…** gives one another workspace, or remove them.
 
 To remove several at once, tick the box beside each — or the one above the list, for every trigger
 shown — and press **Remove selected…**. It asks first, and **Keep them** leaves them all as they
