@@ -10,6 +10,13 @@ has the downloads and the full commit lists.
   nothing; with `--yes` it deletes it as the person's own deletion does, and each of their devices
   is told. For a person who cannot delete it from a device or the web page. See
   [Running the Yardsort server yourself](crates/server/self-host/README.md#running-it).
+- **Remove several triggers at once.** In the Triggers view, tick the box beside each trigger,
+  or the one above the list for all of them, and press **Remove selected…**. See
+  [Its history](docs/guide/triggers.md#its-history).
+- **A trigger goes with its workspace.** Deleting a workspace now removes its triggers and their
+  history, rather than leaving them behind as **no workspace**. Triggers already left like that
+  by an earlier version stay, to be given another workspace with **Edit…** or removed. Archiving
+  a workspace keeps them.
 
 ## 0.36.0
 

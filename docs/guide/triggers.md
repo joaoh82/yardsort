@@ -16,7 +16,7 @@ composer offers the [ready-made ones](#ready-made-triggers) for each new workspa
 `ys trigger` does all of it from a terminal. The runs show in the workflow's runs and in
 **Tests** like any other, marked _triggered_ with the trigger's name.
 
-![Triggers: every trigger with its event, what it runs and how its last run went, and Address reviews open with its history](../images/triggers.png)
+![Two triggers selected in the Triggers view. Remove selected… appears above the list, and Address reviews is open with its history.](../images/triggers.png)
 
 Three things to know before you make one:
 
@@ -396,11 +396,21 @@ that is capped, could not start its run, or had no agent to tell, once while it 
 In the **Triggers** view each trigger shows its event in words — _When a review comes in on
 #142_ once its pull request is known — where it is, what it runs, how its last fire went, and a
 badge: **on**, **running**, **waiting**, **waiting for approval**, **capped**, **refused**,
-**off**, **no workspace** when its workspace was deleted, or **ended** when the agent it belongs
-to has ended. The number beside **Triggers** in the sidebar counts those that need you: capped,
-refused, waiting for approval, or with no workspace. A capped or refused one and one with no
-workspace are also rows of [Notifications](notifications.md); for one waiting for approval the
-row there is the smoke test's.
+**off**, **ended** when the agent it belongs to has ended, or **no workspace** for one an earlier
+version left behind (below). The number beside **Triggers** in the sidebar counts those that need
+you: capped, refused, waiting for approval, or with no workspace. Those are also rows of
+[Notifications](notifications.md), except one waiting for approval, whose row there is the smoke
+test's.
+
+A trigger goes with its workspace: **deleting a workspace removes its triggers** and their
+history, as **Remove…** would; the runs they started stay. Archiving a workspace keeps them, and
+they start listening again when it is restored. In 0.36 and earlier a deleted workspace's
+triggers stayed, as **no workspace**, firing nothing; those are still there after the upgrade,
+with their history. **Edit…** gives one another workspace, or remove them.
+
+To remove several at once, tick the box beside each — or the one above the list, for every trigger
+shown — and press **Remove selected…**. **Keep them** cancels the removal. Changing which
+triggers are selected dismisses the question so you can confirm the new selection.
 
 A trigger opens to its switch, **Edit…**, **Reset** when it is capped, **Remove…**, what it is
 set to, the pull request it is watching — or the ones elsewhere —, and its history, newest first, each line with **Open

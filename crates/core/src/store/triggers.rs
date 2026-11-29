@@ -387,6 +387,19 @@ impl Store {
             > 0)
     }
 
+    /// Remove several triggers and their histories at once: all of them or, on an error, none.
+    /// How many were there to remove; an id that is not there is not an error.
+    pub fn remove_triggers(&self, ids: &[String]) -> StoreResult<usize> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let mut removed = 0;
+        for id in ids {
+            removed += tx.execute("DELETE FROM triggers WHERE id = ?", [id])?;
+        }
+        tx.commit()?;
+        Ok(removed)
+    }
+
     /// Something that is different whenever a trigger was added, changed, switched or removed,
     /// by any process.
     pub fn triggers_stamp(&self) -> StoreResult<(i64, i64)> {

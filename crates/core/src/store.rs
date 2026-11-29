@@ -57,6 +57,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0045_sync_workspaces.sql"),
     include_str!("../migrations/0046_notifications.sql"),
     include_str!("../migrations/0047_remote_email.sql"),
+    include_str!("../migrations/0048_triggers_go_with_their_workspace.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -6735,8 +6736,9 @@ steps:
             // table of the workspaces schedules made, 0042 a column with a default to sessions,
             // 0043 sync's three empty tables, 0044 six nullable columns to memory entries,
             // 0045 an empty table of other hosts' workspaces, 0046 an empty table of
-            // notifications, and 0047 a nullable email to the Remote sign-ins.
-            assert_eq!(MIGRATIONS.len(), 47);
+            // notifications, 0047 a nullable email to the Remote sign-ins, and 0048 a SQL
+            // trigger that removes a deleted workspace's triggers.
+            assert_eq!(MIGRATIONS.len(), 48);
             upgrade(&mut conn, &MIGRATIONS[..30], None).unwrap();
             conn.execute(
                 "INSERT INTO workflow_runs
@@ -6793,6 +6795,39 @@ steps:
         ));
     }
 
+    /// 0048 is index 47. A trigger an earlier version left without a workspace, and its
+    /// history, are still there after the upgrade: Edit… can give it another workspace.
+    #[test]
+    fn a_trigger_left_without_a_workspace_before_0048_keeps_it_and_its_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("yardsort.db");
+        {
+            let mut conn = Connection::open(&path).unwrap();
+            assert!(MIGRATIONS[47].contains("BEFORE DELETE ON workspaces"));
+            upgrade(&mut conn, &MIGRATIONS[..47], None).unwrap();
+            conn.execute_batch(
+                "INSERT INTO projects (id, name, root_path, sort_order, created_at)
+                 VALUES ('p', 'app', '/tmp/app', 0, 1);
+                 INSERT INTO triggers (id, name, project_id, workspace_id, workspace_name,
+                                       events, target_kind, target_id, since, created_by,
+                                       created_at, updated_at)
+                 VALUES ('t-old', 'Tell', 'p', NULL, 'fix', '[\"workspace.done\"]',
+                         'workflow', 'tell', 1, 'app', 1, 1);
+                 INSERT INTO trigger_fires (id, trigger_id, subject, event, first_at, due_at,
+                                            outcome)
+                 VALUES ('f-old', 't-old', 'workspace:w', 'workspace.done', 1, 1, 'skipped');",
+            )
+            .unwrap();
+        }
+        let store = Store::open(&path).unwrap();
+        let kept = store
+            .trigger("t-old")
+            .unwrap()
+            .expect("the trigger is kept");
+        assert_eq!(kept.workspace_id, None);
+        assert_eq!(store.trigger_fires("t-old", 10).unwrap().len(), 1);
+    }
+
     /// 0032 is index 31. A database that already has approval decisions still opens. The
     /// rounds column arrives at the old count, and there is no wait until one is opened.
     #[test]
@@ -6809,8 +6844,9 @@ steps:
             // table of the workspaces schedules made, 0042 a column with a default to sessions,
             // 0043 sync's three empty tables, 0044 six nullable columns to memory entries,
             // 0045 an empty table of other hosts' workspaces, 0046 an empty table of
-            // notifications, and 0047 a nullable email to the Remote sign-ins.
-            assert_eq!(MIGRATIONS.len(), 47);
+            // notifications, 0047 a nullable email to the Remote sign-ins, and 0048 a SQL
+            // trigger that removes a deleted workspace's triggers.
+            assert_eq!(MIGRATIONS.len(), 48);
             upgrade(&mut conn, &MIGRATIONS[..31], None).unwrap();
             conn.execute(
                 "INSERT INTO workflow_runs

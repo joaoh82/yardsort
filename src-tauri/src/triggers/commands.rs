@@ -553,6 +553,19 @@ pub async fn trigger_remove(app: AppHandle, trigger_id: String) -> IpcResult<()>
     Ok(())
 }
 
+/// Remove several triggers and their histories at once, as the Triggers view's selection does:
+/// all of them or none. How many were removed; one already gone is not an error.
+#[tauri::command]
+#[specta::specta]
+pub async fn trigger_remove_many(app: AppHandle, trigger_ids: Vec<String>) -> IpcResult<u32> {
+    let removed = blocking(app.clone(), move |state| {
+        Ok(state.store.remove_triggers(&trigger_ids)?)
+    })
+    .await?;
+    changed(&app);
+    Ok(u32::try_from(removed).unwrap_or(u32::MAX))
+}
+
 /// A preset ticked in the composer, with the answer to its one question.
 #[derive(Debug, Clone, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]

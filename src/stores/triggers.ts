@@ -34,6 +34,8 @@ interface TriggersState {
   reset: (triggerId: string) => Promise<boolean>;
   /** Remove a trigger and its history. The runs it started stay. */
   remove: (triggerId: string) => Promise<boolean>;
+  /** Remove several triggers and their histories at once, all or none. */
+  removeMany: (triggerIds: string[]) => Promise<boolean>;
   dismissError: () => void;
 }
 
@@ -90,6 +92,18 @@ export const useTriggersStore = create<TriggersState>((set, get) => ({
       set((state) => {
         const history = { ...state.history };
         delete history[triggerId];
+        return { history };
+      });
+    }
+    return removed;
+  },
+
+  async removeMany(triggerIds) {
+    const removed = await act(() => ipc.triggerRemoveMany(triggerIds));
+    if (removed) {
+      set((state) => {
+        const history = { ...state.history };
+        for (const id of triggerIds) delete history[id];
         return { history };
       });
     }
