@@ -15,7 +15,9 @@ like staging on two Machines, with ZITADEL on Fly (§14), first deployed the sam
 and restore drills passed on 2026-11-28. Slice 11, an admin console for the service's operator,
 added on 2026-11-29 at the owner's request, with question 12, whose lean the owner took;
 organizations and teams go to R8 (§8). Slice 7, the runbooks, written the same day (§15), with
-`yardsort-server delete-account`.
+`yardsort-server delete-account`. Slice 8, the stores, started the same day (§16), with question 4's
+lean taken: Android's release builds to Play with their permissions held to a list, and what the
+service keeps written down for the stores' forms and a draft privacy policy.
 
 This is the plan for the last phase of the proposal ([25](Yardsort-Remote-Mobile-Sync-Spec-2026-10-21.md)
 §13): what it has to show, what it starts from, the decisions it needs, and the slices in the order
@@ -124,7 +126,7 @@ on 2026-11-19 not to buy ZITADEL Pro (US$100 a month): production runs ZITADEL i
    first. Lean: slice 4 meters relay traffic, streams, sync storage and active devices on staging
    and the beta; the owner sets plans from that, and the provider is one with hosted checkout and
    webhooks to `yardsort-cloud`. The server never holds payment data or prices.
-4. **Buying in the phone app.** Lean: no. The phone app shows no prices and sells nothing; plans
+4. **Buying in the phone app** (the lean taken 2026-11-29). Lean: no. The phone app shows no prices and sells nothing; plans
    are bought on the web. Store rules on linking out to a purchase change and differ by country;
    read them, with counsel, before the app says anything about payment.
 5. **Confirming a deletion.** Lean: a sign-in completed within the last five minutes on the device
@@ -143,7 +145,9 @@ on 2026-11-19 not to buy ZITADEL Pro (US$100 a month): production runs ZITADEL i
 9. **Terms, a privacy policy and counsel.** The owner's, with counsel: the terms of the managed
    service, the privacy policy the stores link to, and the license questions 30 and 27 left for
    R7 (ZITADEL inside a paid product, and the server's AGPL). The plan's part is to say exactly what
-   data exists and where, for those documents (slice 8).
+   data exists and where, for those documents (slice 8): written 2026-11-29 in
+   [`docs/privacy/`](../privacy/data.md), with the stores' answers and a draft policy for counsel
+   (§16). The policy, the terms and the license questions are still the owner's and counsel's.
 10. **Backup retention and the restore point** of production's database, and whether logs are kept
     and for how long. Lean: the provider's default point-in-time window, written down in the
     runbook, and request logs kept seven days.
@@ -717,3 +721,69 @@ deployer's email in `fly releases` kept out of the record, the commit's place in
 that a deploy compares the Machines' images only after a rollback, and `fly`'s own lines around
 an answer. Not yet followed: revoking, keeping out and deleting with `--yes`, which need a
 throwaway account no device of the owner's is in; both of staging's accounts hold one.
+
+## 16 · Slice 8, the stores
+
+Started on 2026-11-29, with question 4's lean taken: the phone app shows no prices, sells nothing
+and links to no purchase. Deleting an account in the app and on the web, which both stores ask for,
+is slice 2's (§10); iOS's release builds are the TestFlight workflow's.
+
+**Android's release builds.** `.github/workflows/play.yml`, **Google Play**, run by hand like
+TestFlight: the release identity built on Linux, signed with an upload key, put on Play's internal
+track as a draft for the owner to release (`apps/mobile/README.md#on-google-play`). The upload is
+`apps/mobile/scripts/play.ts`, calling the Play Developer API itself with the service account's
+key, so the key reaches no third-party action. Its version is the shared `mobile-v` tag, and
+Play's version code the minutes since 2020.
+
+**Android's permissions.** A release generated on 2026-11-29 asked for 35, the libraries' own:
+the microphone and storage (the camera's and the file system's), the overlay, Wi-Fi state,
+biometrics (SecureStore's), rescheduling at boot and a dozen launchers' badge counts
+(notifications'), and Play's install referrer. The app uses eight, listed with why in
+`apps/mobile/android-permissions.txt`; `BLOCKED_PERMISSIONS` in `app.config.ts` takes the others
+out of a release, and the merged release manifest then asked for exactly the eight. The workflow
+reads the built bundle's manifest and fails on any difference.
+
+**What is kept, for the stores** ([`docs/privacy/`](../privacy/data.md)): the inventory, from the
+code, of what the server, the journal, the identity provider and the phone keep and send, and for
+how long; the App Store's privacy answers and Play's data safety answers from it; and a privacy
+policy draft for counsel, published nowhere. Found writing it: the server keeps the email only on
+its way to the phone, and an IP address only as a two-minute hash; what passes between a phone and
+a computer is encrypted on the way but not end to end, which the answers and the draft say.
+
+**Checked against the code** by an agent that had not written it, which found the first draft not
+ready to submit, and every finding is in the second:
+
+- **ML Kit, on Android.** The camera library scans the pairing code with Google's ML Kit, which
+  sends Google device and app details, a per-installation id and performance metrics, with no
+  switch to turn it off ([Google's disclosure](https://developers.google.com/ml-kit/android-data-disclosure),
+  read 2026-11-29). Play's answers declare it; iOS scans with the system's framework and Apple's do
+  not change. Whether Play should call it shared as well is left to the owner.
+- **The push token on Android** was sent to the server when the system rotated it, whether or not
+  notifications were allowed, and Firebase Messaging asked Google for a token as the app opened.
+  Now a rotated token goes only while they are allowed, and Firebase's auto-init is off in a
+  release (`withoutMessagingAutoInit` in `app.config.ts`).
+- **Validity is not removal.** Sign-ins under way, the email's handoff, notices, old credential
+  hashes and a deleted account's hashes are removed lazily, at the next event of their kind, so
+  they can outlast how long they are valid. The inventory now says both. Sweeping them on a timer,
+  as rate limits are, is a server change still to make.
+- **Names** are held for every account (ZITADEL asks for both when a user is made), and declared
+  so; synced records hold a project's git remote, a note's text and author and a workspace's
+  branches and tasks, not names only; the journal holds device, host and grant ids and a reason; an
+  export leaves out the email and name; Assist's calls to TypeSafe, on a computer.
+- **Still to check**, in ZITADEL v4.19.5 itself: what its sessions record, and what deleting a user
+  removes from its store of events. And how long Fly keeps the server's log.
+
+**The accessibility pass.** Every text color in both themes is at least 4.5:1 on every surface it
+is drawn on, and the agents' marks at least 3.5:1 against the 3:1 that marks need, so no color
+changed. The pass found one control with no role (the merge sheet's backdrop) and three lines of
+text that are buttons with too little to press (in Chat), now reaching 12 points above and below.
+`test/screens/accessibility.test.ts` holds it: the contrast of every pair, a role on every
+pressable, a label on every field and switch, and no text that refuses the system's size. The
+phone's guide has an Accessibility section. Not done: a run with VoiceOver and TalkBack on a phone.
+
+**Proof.** `test/lib/play.test.ts`: version codes; the gate naming a permission asked for and not
+listed, and one listed and no longer asked for; the committed list naming nothing the release
+blocks; the release keeping Firebase Messaging from starting by itself; and the upload's calls
+against a stand-in that checks the service account's signature. Not yet: a run of the workflow (the
+`play` environment's secrets are the owner's), the store assets, and the slice's own proof, both
+apps accepted.

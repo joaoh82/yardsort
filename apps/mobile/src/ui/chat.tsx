@@ -68,6 +68,9 @@ const SEEN_EVERY_MS = 5_000;
 /** Near enough the bottom to stay there as more comes. */
 const AT_BOTTOM_PX = 48;
 
+/** A line of text that is a button is shorter than a finger: its press reaches this far around it. */
+const LINK_SLOP = { top: 12, bottom: 12, left: 8, right: 8 };
+
 export interface ChatTarget {
   workspace: WorkspaceId;
   session: SessionRecordId;
@@ -500,7 +503,7 @@ function TurnView({
         </View>
       )}
       {turn.cut && (
-        <Pressable accessibilityRole="button" onPress={showTerminal}>
+        <Pressable accessibilityRole="button" hitSlop={LINK_SLOP} onPress={showTerminal}>
           <Text style={[styles.cut, { color: colors.accentText }]}>
             Part of this turn is too long to send to a phone. The terminal shows it.
           </Text>
@@ -526,7 +529,7 @@ function Folded({ text, plain }: { text: string; plain?: boolean }) {
         <Markdown text={shown} fullText={text} />
       )}
       {!open && (
-        <Pressable accessibilityRole="button" onPress={() => setOpen(true)}>
+        <Pressable accessibilityRole="button" hitSlop={LINK_SLOP} onPress={() => setOpen(true)}>
           <Text style={[styles.more, { color: colors.accentText }]}>
             Show all · {lines - FOLD_LINES} more lines
           </Text>
@@ -686,7 +689,7 @@ function AskCard({
               />
             </View>
           </View>
-          <Pressable accessibilityRole="button" onPress={showTerminal}>
+          <Pressable accessibilityRole="button" hitSlop={LINK_SLOP} onPress={showTerminal}>
             <Text style={[styles.other, { color: colors.accentText }]}>
               Other answers: open the terminal
             </Text>

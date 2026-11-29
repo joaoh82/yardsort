@@ -10,6 +10,12 @@ has the downloads and the full commit lists.
   nothing; with `--yes` it deletes it as the person's own deletion does, and each of their devices
   is told. For a person who cannot delete it from a device or the web page. See
   [Running the Yardsort server yourself](crates/server/self-host/README.md#running-it).
+- **The phone app on Android asks for only what it uses** (under development): the network, the
+  camera for pairing, and notifications. Its libraries also asked for the microphone, storage,
+  biometrics and others, which a release no longer includes. It gets a notification token only once
+  notifications are allowed, and the phone's text is held to readable contrast and the system's text
+  size (see [Accessibility](docs/guide/phone.md#accessibility)). What the managed service keeps, and
+  for how long, is written down in [Privacy](docs/privacy/data.md).
 
 ## 0.36.0
 

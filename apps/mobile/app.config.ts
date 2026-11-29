@@ -9,11 +9,73 @@
  */
 
 import type { ConfigContext, ExpoConfig } from "expo/config";
+import { AndroidConfig, type ConfigPlugin, withAndroidManifest } from "expo/config-plugins";
 
 const release = process.env.APP_VARIANT === "release";
 const identifier = release ? "dev.yardsort.mobile" : "dev.yardsort.mobile.development";
 
-export default ({ config }: ConfigContext): ExpoConfig => ({
+/**
+ * Permissions a library adds and the release does not use: the microphone (scanning records
+ * nothing), storage (pictures come through the system's picker), the overlay, Wi-Fi details
+ * (only whether there is a network), biometrics (credentials are not behind one), rescheduling at
+ * boot (the app schedules nothing), the install referrer, and badge counts on a dozen launchers
+ * (the app sets none).
+ */
+export const BLOCKED_PERMISSIONS = [
+  "android.permission.RECORD_AUDIO",
+  "android.permission.READ_EXTERNAL_STORAGE",
+  "android.permission.WRITE_EXTERNAL_STORAGE",
+  "android.permission.SYSTEM_ALERT_WINDOW",
+  "android.permission.ACCESS_WIFI_STATE",
+  "android.permission.USE_BIOMETRIC",
+  "android.permission.USE_FINGERPRINT",
+  "android.permission.RECEIVE_BOOT_COMPLETED",
+  "android.permission.READ_APP_BADGE",
+  "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE",
+  "com.anddoes.launcher.permission.UPDATE_COUNT",
+  "com.android.launcher.permission.INSTALL_SHORTCUT",
+  "com.android.launcher.permission.READ_SETTINGS",
+  "com.android.launcher.permission.UNINSTALL_SHORTCUT",
+  "com.android.launcher.permission.WRITE_SETTINGS",
+  "com.htc.launcher.permission.READ_SETTINGS",
+  "com.htc.launcher.permission.UPDATE_SHORTCUT",
+  "com.huawei.android.launcher.permission.CHANGE_BADGE",
+  "com.huawei.android.launcher.permission.READ_SETTINGS",
+  "com.huawei.android.launcher.permission.WRITE_SETTINGS",
+  "com.majeur.launcher.permission.UPDATE_BADGE",
+  "com.oppo.launcher.permission.READ_SETTINGS",
+  "com.oppo.launcher.permission.WRITE_SETTINGS",
+  "com.sec.android.provider.badge.permission.READ",
+  "com.sec.android.provider.badge.permission.WRITE",
+  "com.sonyericsson.home.permission.BROADCAST_BADGE",
+  "com.sonymobile.home.permission.PROVIDER_INSERT_BADGE",
+  "me.everything.badger.permission.BADGE_COUNT_READ",
+  "me.everything.badger.permission.BADGE_COUNT_WRITE",
+];
+
+/**
+ * Firebase Messaging starts by itself as the app opens, and asks Google for a token and an
+ * installation id whether or not the person allows notifications. Off, it waits until the app
+ * asks for the token, which it does only once notifications are allowed (src/lib/push-token.ts).
+ * Firebase Analytics, which nothing in the app includes, stays off should a library bring it.
+ */
+export const withoutMessagingAutoInit: ConfigPlugin = (config) =>
+  withAndroidManifest(config, (manifest) => {
+    const app = AndroidConfig.Manifest.getMainApplicationOrThrow(manifest.modResults);
+    AndroidConfig.Manifest.addMetaDataItemToMainApplication(
+      app,
+      "firebase_messaging_auto_init_enabled",
+      "false",
+    );
+    AndroidConfig.Manifest.addMetaDataItemToMainApplication(
+      app,
+      "firebase_analytics_collection_deactivated",
+      "true",
+    );
+    return manifest;
+  });
+
+const app = ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: release ? "Yardsort" : "Yardsort Dev",
   slug: "yardsort",
@@ -36,6 +98,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: identifier,
+    // Play needs each upload's higher than the last; the Play workflow gives minutes since 2020.
+    versionCode: Number(process.env.YARDSORT_BUILD_NUMBER ?? "1"),
+    // What the libraries ask for that the app never uses, kept out of a release. The Play
+    // workflow holds the built manifest to `android-permissions.txt`, so a new one fails there.
+    // A development build keeps them: its own menu needs the overlay.
+    ...(release ? { blockedPermissions: BLOCKED_PERMISSIONS } : {}),
     adaptiveIcon: { foregroundImage: "./assets/icon-foreground.png", backgroundColor: "#14171c" },
     // Placeholder credentials so the project configures FCM without a real key in the repo.
     // `GOOGLE_SERVICES_JSON` points at the file from Firebase when one is issued.
@@ -90,3 +158,5 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
   ],
 });
+
+export default (context: ConfigContext): ExpoConfig => withoutMessagingAutoInit(app(context));

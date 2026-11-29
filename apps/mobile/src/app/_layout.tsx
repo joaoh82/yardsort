@@ -90,8 +90,10 @@ export default function Layout() {
           if (blocked.current) return;
           router.push(route);
         },
+        // A rotated token goes to the server only while notifications are allowed: on Android
+        // the system has one without the permission, and a person who said no sends none.
         (token) => {
-          void app.accounts.registerForNotifications(async () => token).catch(() => {});
+          void registerGrantedPush(() => app.accounts.registerForNotifications(async () => token));
         },
       ),
     [],

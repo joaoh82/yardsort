@@ -1128,7 +1128,10 @@ host yourself; local use stays account-free. Its phases R0–R7 are tracked in t
       the owner's request: invitations, accounts and usage charts for the service's operator, in
       `yardsort-cloud`; organizations and teams go to R8. Slice 7 written the same day: runbooks
       for deploying, accounts and incidents beside rolling back and restoring, and
-      `yardsort-server delete-account` for a person who cannot delete their own (46 §15).
+      `yardsort-server delete-account` for a person who cannot delete their own (46 §15). Slice 8
+      started the same day: the Google Play workflow, Android's permissions cut from 35 to the
+      eight the app uses and held there, and what the service keeps written down for the stores'
+      privacy forms and a draft policy (46 §16).
 
 _Exit (R1):_ an incompatible client is refused with the majors this host speaks; a device's grant
 reaches only its projects and scopes; nothing private crosses; existing app and CLI behaviour is

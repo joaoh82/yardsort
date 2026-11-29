@@ -75,6 +75,9 @@ const DARK: typeof LIGHT = {
 
 export type Colors = typeof LIGHT;
 
+/** Both themes, for the test that holds their text to WCAG's contrast (test/screens/accessibility). */
+export const THEMES = { light: LIGHT, dark: DARK } as const;
+
 /** What this person chose, or else as the phone is. */
 export function useScheme(): "light" | "dark" {
   const chosen = useSyncExternalStore(appearance.subscribe, appearance.get);

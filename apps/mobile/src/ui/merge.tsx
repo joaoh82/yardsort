@@ -195,7 +195,12 @@ export function MergeSheet({
   );
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
-      <Pressable accessibilityLabel="Cancel the merge" style={styles.dim} onPress={onCancel} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Cancel the merge"
+        style={styles.dim}
+        onPress={onCancel}
+      />
       <View
         accessibilityViewIsModal
         style={[

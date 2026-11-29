@@ -66,4 +66,6 @@ worktree tradeoffs, and comparisons with Superset and Conductor.
 - [Releasing](releasing.md) — how versions are cut and what the release workflow does
 - [Operations](operations/README.md) — runbooks for the managed server: deploying, rolling back,
   restoring, accounts, incidents
+- [Privacy](privacy/data.md) — exactly what the managed service and the phone app keep, the stores'
+  privacy answers written from it, and the draft privacy policy for counsel
 - [Design docs](design/README.md) — vision, architecture, harness model, roadmap, open questions
