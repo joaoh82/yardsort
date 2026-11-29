@@ -13,6 +13,8 @@ workspace = true
 # Apart from the app on purpose: a headless host (R5) runs this without a window.
 [dependencies]
 yardsort-core = { path = "../core" }
+# The time on each line of the connector's log file.
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 pty-host = { path = "../pty-host" }
 remote-client = { path = "../remote-client" }
 remote-proto = { path = "../remote-proto" }

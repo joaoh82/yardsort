@@ -536,6 +536,10 @@ fn start(app: &mut tauri::App, drives: bool) -> Result<(), Box<dyn std::error::E
         }
     }
 
+    // A launcher points the app's standard error at nothing: what Remote's link says goes to a
+    // file in the profile too, so why it stopped can be read afterwards.
+    remote_host::log::write_to(data_dir.join("remote.log"));
+
     let database = data_dir.join("yardsort.db");
     let store = store::Store::open(&database).map_err(|e| store_failure(&database, &e))?;
     let settings = settings::SettingsFile::load(config_dir.join("settings.toml"));

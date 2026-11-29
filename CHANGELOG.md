@@ -5,6 +5,10 @@ has the downloads and the full commit lists.
 
 ## 0.36.0
 
+- **Why Remote's link stopped, kept.** What this computer's link to the server says, when it
+  connected, and when it lost the link or stopped trying and why, now also goes to `remote.log`
+  beside the database, with the time. Started from a launcher, the app had nowhere to write it. See
+  [Where Yardsort keeps things](docs/guide/troubleshooting.md#where-yardsort-keeps-things).
 - **Which account you signed in to, and a choice each time.** Settings → Remote shows **Account:**,
   the email this computer signed in as, for this computer as a host and for its **Other computers**
   sign-in, and the phone shows its own on the account screen and beside the pairing code. Every

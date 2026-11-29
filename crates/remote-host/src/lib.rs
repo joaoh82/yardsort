@@ -29,6 +29,7 @@ pub mod account;
 pub mod computer;
 pub mod delete;
 pub mod export;
+pub mod log;
 pub mod sync;
 
 use std::collections::HashMap;
@@ -171,6 +172,7 @@ async fn keep(
 ) {
     let set = |s: Status| *lock(&status) = s;
     let mut backoff = FIRST_BACKOFF;
+    log::note(&format!("remote: connecting to the relay as host {host}"));
     loop {
         set(Status::Connecting);
         let opened = tokio::select! {
@@ -179,6 +181,7 @@ async fn keep(
         };
         let why = match opened {
             Ok(link) => {
+                log::note("remote: connected to the relay");
                 let since = Instant::now();
                 let Some(reason) = serve(link, &serving, &status, &recheck, &stop).await else {
                     return;
@@ -189,17 +192,17 @@ async fn keep(
                 format!("The relay closed the link: {reason}.")
             }
             Err(AccessError::SignedOut(why)) => {
-                eprintln!("remote: not connecting to the relay again: {why}");
+                log::note(&format!("remote: not connecting to the relay again: {why}"));
                 set(Status::Stopped { why });
                 return;
             }
             Err(AccessError::Unavailable(why)) => why,
         };
         // Said only for a moment in Settings: kept here, for a link that drops now and then.
-        eprintln!(
+        log::note(&format!(
             "remote: not connected to the relay, trying again in {} s: {why}",
             backoff.as_secs()
-        );
+        ));
         set(Status::Waiting {
             why,
             retry_in: backoff,

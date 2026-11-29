@@ -226,6 +226,11 @@ shuts down stops its agents with it. What the phone last read from the computer,
 workspace's conversations, approved memory or a workflow run, stays on its screen marked **As of**
 when it was read. Nothing typed or chosen while it cannot be reached is kept to be sent later.
 
+If the computer is on and awake and the phone still shows it offline, look at **Settings → Remote**
+on the computer, and at `remote.log` in its data folder
+([where it is](troubleshooting.md#where-yardsort-keeps-things)): each time the link to the server
+was lost, or the computer stopped trying, it says when and why. Include it in a bug report.
+
 ## Diagnostics on the phone
 
 The phone's **Settings** is the gear at the top right of its first screen, Connect or your account.
