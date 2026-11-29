@@ -48,8 +48,10 @@ Waiting on a run from a terminal: `gh run watch` drops on a network blip, so ask
 
 ## Afterwards
 
-- **What runs:** the last step of the run lists each Machine with its image. `fly image show -a
-<app>` says the same, with the commit. Every started Machine should be on the new one.
+- **What runs:** the last step of the run lists each Machine with its image; every started Machine
+  should be on the new one. The run compares them itself only after a rollback, so read the list.
+  `fly image show -a <app>` says the same, with the commit at the end of its LABELS column as
+  `GH_SHA=…`.
 - **Devices are back.** A host reconnects within a minute, as after every deploy: the log shows
   `relay: host connected` (`fly logs -a <app>`). Phones reconnect when next opened. More than a
   minute, and still no host: [an incident](incident.md).

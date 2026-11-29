@@ -2,8 +2,10 @@
 
 Something is wrong with Yardsort's server and it is not yet known what. Work down this page: the
 first section in a few minutes, then the row that matches what you see. Each row ends in another
-runbook or in a fix. Production's apps are below; for staging, `yardsort-remote-staging`, and its
-sign-in is ZITADEL Cloud's.
+runbook or in a fix. Production's apps are below. For staging: the server is
+`https://remote-staging.yardsort.sh`, app `yardsort-remote-staging`, one Machine; its sign-in is
+ZITADEL Cloud's, issuer `https://yardsort-staging-pegnzh.eu1.zitadel.cloud`, and there is no
+`yardsort-auth` to check.
 
 ## The first five minutes
 
@@ -22,10 +24,14 @@ sign-in is ZITADEL Cloud's.
    Machine `started`, its checks passing, and the server's two on the same image
    (`fly image show -a yardsort-remote`).
 3. **The log, live**, in a terminal of its own for as long as the incident lasts:
-   `fly logs -a yardsort-remote`. `fly logs --no-tail` prints only the last 100 lines, so start
-   the live one early; what scrolled off before is not there to read later.
+   `fly logs -a yardsort-remote`. `fly logs -a <app> --no-tail` prints only the last 100 lines, so
+   start the live one early; what scrolled off before is not there to read later. As a Machine
+   starts, one `Health check … has failed` followed by `now passing` is normal.
 4. **What changed:** the last runs of _Deploy the server_
-   (`gh run list --workflow server-deploy.yml --limit 3`), and `fly releases -a yardsort-remote`.
+   (`gh run list --workflow server-deploy.yml --limit 3`; which environment a run deployed to is
+   its job's name, `gh run view <id> --json jobs --jq '.jobs[].name'`), and
+   `fly releases -a yardsort-remote`, whose USER column is the deployer's email: leave it out of
+   the record below.
    A deploy in the hour before is the first suspect: [roll back](rollback.md) and look afterwards.
 5. **Tell the people using it**, if they cannot work. Until the status page
    ([46](../design/46-remote-r7.md), slice 10), that is the invited testers, directly.

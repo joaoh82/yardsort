@@ -704,5 +704,16 @@ provider, which the runbook deletes there when asked to.
 **Proof.** `tests/command.rs`, on PostgreSQL, the built binary: the look first deletes nothing and
 counts two signed-in devices; `--yes` deletes that account only, signals the instances, and its
 device's credential then reads as a deleted account's; a second run and a typo are errors, not a
-quiet nothing; `--subject` missing, and `--yes` given to `revoke-account`, refused. The slice's
-own proof is each runbook followed by someone who did not write it; not yet run.
+quiet nothing; `--subject` missing, and `--yes` given to `revoke-account`, refused.
+
+**Followed on staging, 2026-11-29**, by an agent that had not written the runbooks, with the branch
+deployed there (`b8f65c0`): deploying's checks afterwards, an incident's first four steps, and
+`delete-account` without `--yes` for the drill's throwaway user (25 devices, none signed in, no
+hosts; nothing deleted) and for a subject never seen (its error). All worked. It found eleven
+places where it had to guess or the text differed from what it saw, all fixed: staging's issuer
+and console named, staging's steps spelled out instead of left to adapt, a `fly logs` without
+`-a`, the start's one failed health check called normal, which environment a run deployed to, the
+deployer's email in `fly releases` kept out of the record, the commit's place in `fly image show`,
+that a deploy compares the Machines' images only after a rollback, and `fly`'s own lines around
+an answer. Not yet followed: revoking, keeping out and deleting with `--yes`, which need a
+throwaway account no device of the owner's is in; both of staging's accounts hold one.

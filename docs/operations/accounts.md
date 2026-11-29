@@ -13,7 +13,8 @@ an email. The server keeps no email.
 1. **Be sure who is asking.** A request by email comes from the address the account signed in
    with, and is answered there. Ask nothing that the provider does not already hold.
 2. **Find the user** in the environment's ZITADEL console (production:
-   `https://auth.yardsort.sh/ui/console`), _Users_, by their email. Their page shows the **user
+   `https://auth.yardsort.sh/ui/console`; staging:
+   `https://yardsort-staging-pegnzh.eu1.zitadel.cloud/ui/console`), _Users_, by their email. Their page shows the **user
    id**, a long number. That is the subject.
 
 Every command below runs on one of the environment's Machines, where the database and the
@@ -24,8 +25,16 @@ fly ssh console -a yardsort-remote -C "/usr/local/bin/yardsort-server <command> 
 ```
 
 Staging is the same with `-a yardsort-remote-staging`. The issuer is the environment's own
-(`YARDSORT_OIDC_ISSUER`); `--issuer` names another. `no account for <user id>` means that user
-never signed in here: check the id, and the environment.
+(`YARDSORT_OIDC_ISSUER`); `--issuer` names another. `fly` first prints a `Connecting to …` line of
+its own; the command's answer follows. An error looks like this:
+
+```text
+… ERROR yardsort_server: no account for <user id> at <issuer>: that subject has never signed in here
+Error: ssh shell: Process exited with status 1
+```
+
+The first line is the server's: that user never signed in here, so check the id and the
+environment. The second is `fly`'s, and says only that the command failed.
 
 ## Signing someone out everywhere
 
