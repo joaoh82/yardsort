@@ -25,10 +25,11 @@ const quiet =
 /**
  * Every project's triggers, in the center panel: what each listens for, where, what it runs and
  * how its last fire went. A trigger opens to its history, with **Edit**, **Reset** when it is
- * capped, **Remove**, and a switch. Opened from a workspace's menu or an agent tab's, it shows
- * that workspace's or that agent's triggers, and a new one starts there.
+ * capped, **Remove**, and a switch. Each row has a box to tick, and the ticked ones are removed
+ * together. Opened from a workspace's menu or an agent tab's, it shows that workspace's or that
+ * agent's triggers, and a new one starts there.
  *
- * It holds nothing of its own but what is selected: triggers are the core's, which fires them
+ * It holds nothing of its own but what is opened and ticked: triggers are the core's, which fires them
  * while the app is open. See `docs/design/36-triggers.md`.
  */
 export function TriggersView() {
@@ -40,6 +41,10 @@ export function TriggersView() {
   const [selected, setSelected] = useState<string | null>(null);
   // The dialog: closed, a new trigger, or the one being changed.
   const [editing, setEditing] = useState<TriggerItem | "new" | null>(null);
+  // The ticked triggers, for removing several at once.
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set());
+  const [removingTicked, setRemovingTicked] = useState(false);
+  const [removingBusy, setRemovingBusy] = useState(false);
 
   // Ages are from now, and now moves: once a minute is as often as a row changes.
   const [now, setNow] = useState(() => Date.now());
@@ -60,6 +65,33 @@ export function TriggersView() {
       )
     : items;
   const current = shown.find((item) => item.id === selected) ?? null;
+  // Only what is on screen counts as ticked: a trigger removed elsewhere, or hidden by the
+  // focus, is not removed by a press here.
+  const tickedShown = shown.filter((item) => ticked.has(item.id));
+  const allTicked = shown.length > 0 && tickedShown.length === shown.length;
+  const tick = (id: string, on: boolean) =>
+    setTicked((before) => {
+      const next = new Set(before);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const tickAll = (on: boolean) => {
+    setTicked(on ? new Set(shown.map((item) => item.id)) : new Set());
+    if (!on) setRemovingTicked(false);
+  };
+  const removeTicked = async () => {
+    const ids = tickedShown.map((item) => item.id);
+    setRemovingBusy(true);
+    try {
+      if (!(await useTriggersStore.getState().removeMany(ids))) return;
+    } finally {
+      setRemovingBusy(false);
+    }
+    setTicked(new Set());
+    setRemovingTicked(false);
+    if (selected && ids.includes(selected)) setSelected(null);
+  };
   const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? "";
   const focusWorkspace = focus
     ? projects.flatMap((p) => p.workspaces).find((w) => w.id === focus.workspaceId)
@@ -117,6 +149,65 @@ export function TriggersView() {
         <div
           className={`min-h-0 overflow-y-auto ${current ? "w-80 shrink-0 border-r border-line" : "flex-1"}`}
         >
+          {shown.length > 0 && (
+            <div className="flex flex-col gap-2 border-b border-line px-4 py-1.5">
+              <div className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  aria-label="Select every trigger"
+                  checked={allTicked}
+                  ref={(box) => {
+                    if (box) box.indeterminate = tickedShown.length > 0 && !allTicked;
+                  }}
+                  onChange={(event) => tickAll(event.target.checked)}
+                />
+                <span className="text-detail text-ink-muted">
+                  {tickedShown.length > 0 ? `${tickedShown.length} selected` : "Select"}
+                </span>
+                {tickedShown.length > 0 && (
+                  <button
+                    type="button"
+                    className={`ml-auto ${quiet}`}
+                    disabled={removingBusy}
+                    onClick={() => setRemovingTicked(true)}
+                  >
+                    Remove selected…
+                  </button>
+                )}
+              </div>
+              {removingTicked && tickedShown.length > 0 && (
+                <div
+                  role="alertdialog"
+                  aria-label="Remove the selected triggers?"
+                  className="flex flex-col gap-2 rounded border border-line bg-raised p-3"
+                >
+                  <p>
+                    {tickedShown.length === 1
+                      ? `Remove “${tickedShown[0]?.name}” and its history?`
+                      : `Remove these ${tickedShown.length} triggers and their history?`}{" "}
+                    The runs they started stay where they are.
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      className="rounded bg-red-500/80 px-3 py-1.5 font-medium text-white disabled:opacity-40"
+                      disabled={removingBusy}
+                      onClick={() => void removeTicked()}
+                    >
+                      {tickedShown.length === 1 ? "Remove" : `Remove ${tickedShown.length}`}
+                    </button>
+                    <button
+                      type="button"
+                      className={quiet}
+                      onClick={() => setRemovingTicked(false)}
+                    >
+                      Keep them
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           {shown.length === 0 ? (
             <p role="status" className="p-4 text-ink-faint">
               {!loaded
@@ -128,14 +219,24 @@ export function TriggersView() {
           ) : (
             <ul aria-label="Triggers">
               {shown.map((item) => (
-                <li key={item.id}>
+                <li
+                  key={item.id}
+                  className={`flex items-start border-b border-line hover:bg-raised ${
+                    selected === item.id ? "bg-raised" : ""
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${item.name}`}
+                    checked={ticked.has(item.id)}
+                    onChange={(event) => tick(item.id, event.target.checked)}
+                    className="mt-2.5 ml-4 shrink-0"
+                  />
                   <button
                     type="button"
                     aria-current={selected === item.id ? "true" : undefined}
                     onClick={() => setSelected(selected === item.id ? null : item.id)}
-                    className={`flex w-full flex-col gap-0.5 border-b border-line px-4 py-2 text-left hover:bg-raised ${
-                      selected === item.id ? "bg-raised" : ""
-                    }`}
+                    className="flex min-w-0 flex-1 flex-col gap-0.5 py-2 pr-4 pl-3 text-left"
                   >
                     <div className="flex items-baseline gap-2">
                       <span className="min-w-0 flex-1 truncate font-medium text-ink">

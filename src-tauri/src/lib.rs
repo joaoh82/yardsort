@@ -329,6 +329,7 @@ fn ipc_builder() -> Builder<tauri::Wry> {
             triggers::commands::trigger_set_enabled,
             triggers::commands::trigger_reset,
             triggers::commands::trigger_remove,
+            triggers::commands::trigger_remove_many,
             smoke::commands::test_list_in_project,
             notifications::notification_list,
             notifications::notification_seen,

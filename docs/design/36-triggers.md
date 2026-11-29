@@ -417,7 +417,7 @@ what review settled for schedules.
 One migration, `0023_triggers.sql`, with four tables:
 
 - **`triggers`**, one row per trigger, as [above](#the-trigger), with the events, filters and
-  inputs as JSON, the workspace (set to NULL when it is deleted, its name kept), the session
+  inputs as JSON, the workspace (its name kept beside it; see below for deleting one), the session
   record (the row goes with it), and a cursor: what this trigger has already seen, so a restart
   starts where it stopped.
 - **`trigger_fires`**, one row per fire: the subject, when its first observation came, when it
@@ -440,7 +440,13 @@ One migration, `0023_triggers.sql`, with four tables:
   the smoke test run that raised it.
 
 A removed project's triggers are neither listed nor fired and go with its row; removing a
-trigger removes its history and nothing else.
+trigger removes its history and nothing else. A deleted workspace's triggers go with it:
+`0048_triggers_go_with_their_workspace.sql` adds a SQL trigger that removes them before the
+workspace's row goes (the column's `ON DELETE SET NULL` would otherwise leave them first), and
+removes those already left without one. Until then such a trigger stayed, as **no workspace**,
+firing nothing — kept for its history, which in use was only clutter to remove by hand. The
+`no_workspace` standing stays in the types and the Remote protocol, though nothing reaches it
+now. Archiving a workspace, or forgetting it with its history, keeps the row and so its triggers.
 
 ## The app
 
@@ -508,7 +514,9 @@ is not approved waits for approval in the app, as any triggered run does
   in on #142_), where (a workspace, or a session's tab), what it runs, its last fire and its
   badge — on, running, waiting, waiting for approval, capped, refused, off, ended. A row opens
   to its switch, its history with a link to each run, **Edit…**, **Reset** when capped, and
-  **Remove…**.
+  **Remove…**. A box beside each row, and one above the list for every row shown, tick triggers
+  for **Remove selected…**, which asks once and removes them in one transaction
+  (`trigger_remove_many`).
 - **The trigger dialog**, in the order the questions can be answered: where → when (the events,
   then their filters) → run what (a workflow or a test, then its inputs, the Run dialog's own
   fields) → options (quiet, cap, notify) → a name. It shows in words what will happen: _When

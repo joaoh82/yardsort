@@ -541,3 +541,59 @@ steps:
         wrong.message
     );
 }
+
+#[test]
+fn several_triggers_are_removed_at_once_with_their_history_and_the_rest_stay() {
+    let tx = Tx::new();
+    let first = tx.on_done(0, 3);
+    let second = tx.on_custom(&["deployed"]);
+    let kept = tx.on_done(1_000, 3);
+    tx.store()
+        .open_new_trigger_fire(&crate::store::NewTriggerFire {
+            trigger_id: &first.id,
+            subject: "workspace",
+            event: "workspace.done",
+            at: NOW,
+            due_at: NOW,
+            facts: "{}",
+            depth: 0,
+        })
+        .unwrap();
+    let ids = [first.id.clone(), second.id.clone(), "not-there".to_owned()];
+    assert_eq!(tx.store().remove_triggers(&ids).unwrap(), 2);
+    let left: Vec<String> = tx
+        .store()
+        .triggers()
+        .unwrap()
+        .into_iter()
+        .map(|t| t.id)
+        .collect();
+    assert_eq!(left, vec![kept.id]);
+    assert!(tx.store().trigger_fires(&first.id, 10).unwrap().is_empty());
+    let fires: i64 = tx
+        .store()
+        .conn()
+        .query_row("SELECT count(*) FROM trigger_fires", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(fires, 0, "the history goes with its trigger");
+}
+
+#[test]
+fn deleting_a_workspace_removes_its_triggers_and_archiving_it_does_not() {
+    let tx = Tx::new();
+    let trigger = tx.on_done(0, 3);
+    assert!(tx
+        .store()
+        .set_workspace_archived(tx.workspace_id(), true)
+        .unwrap());
+    assert!(tx.store().trigger(&trigger.id).unwrap().is_some());
+    assert!(tx
+        .store()
+        .forget_workspace(tx.workspace_id(), true)
+        .unwrap());
+    assert!(tx.store().trigger(&trigger.id).unwrap().is_some());
+
+    assert!(tx.store().remove_worktree(tx.workspace_id()).unwrap());
+    assert!(tx.store().trigger(&trigger.id).unwrap().is_none());
+    assert!(tx.store().triggers().unwrap().is_empty());
+}

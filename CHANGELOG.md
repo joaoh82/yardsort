@@ -3,6 +3,15 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
+## 0.37.0
+
+- **Remove several triggers at once.** In the Triggers view, tick the box beside each trigger,
+  or the one above the list for all of them, and press **Remove selected…**. See
+  [Its history](docs/guide/triggers.md#its-history).
+- **A trigger goes with its workspace.** Deleting a workspace now removes its triggers and their
+  history, rather than leaving them behind as **no workspace**; the ones already left like that
+  are removed when this version first opens. Archiving a workspace keeps them.
+
 ## 0.36.0
 
 - **Why Remote's link stopped, kept.** What this computer's link to the server says, when it

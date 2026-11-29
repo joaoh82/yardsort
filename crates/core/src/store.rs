@@ -57,6 +57,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0045_sync_workspaces.sql"),
     include_str!("../migrations/0046_notifications.sql"),
     include_str!("../migrations/0047_remote_email.sql"),
+    include_str!("../migrations/0048_triggers_go_with_their_workspace.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -6735,8 +6736,9 @@ steps:
             // table of the workspaces schedules made, 0042 a column with a default to sessions,
             // 0043 sync's three empty tables, 0044 six nullable columns to memory entries,
             // 0045 an empty table of other hosts' workspaces, 0046 an empty table of
-            // notifications, and 0047 a nullable email to the Remote sign-ins.
-            assert_eq!(MIGRATIONS.len(), 47);
+            // notifications, 0047 a nullable email to the Remote sign-ins, and 0048 a SQL
+            // trigger that removes a deleted workspace's triggers.
+            assert_eq!(MIGRATIONS.len(), 48);
             upgrade(&mut conn, &MIGRATIONS[..30], None).unwrap();
             conn.execute(
                 "INSERT INTO workflow_runs
@@ -6809,8 +6811,9 @@ steps:
             // table of the workspaces schedules made, 0042 a column with a default to sessions,
             // 0043 sync's three empty tables, 0044 six nullable columns to memory entries,
             // 0045 an empty table of other hosts' workspaces, 0046 an empty table of
-            // notifications, and 0047 a nullable email to the Remote sign-ins.
-            assert_eq!(MIGRATIONS.len(), 47);
+            // notifications, 0047 a nullable email to the Remote sign-ins, and 0048 a SQL
+            // trigger that removes a deleted workspace's triggers.
+            assert_eq!(MIGRATIONS.len(), 48);
             upgrade(&mut conn, &MIGRATIONS[..31], None).unwrap();
             conn.execute(
                 "INSERT INTO workflow_runs

@@ -26,7 +26,8 @@ What can be in **Needs you**:
   answer, here or from `ys` or the phone, or when the run ends.
 - **A smoke test waits for you to approve its file.** It leaves when you let it run or refuse.
 - **A schedule or a trigger cannot do its job.** Its time came, or it fired, and the run could
-  not be started; its workspace was deleted; or a trigger has had all the runs its limit allows.
+  not be started; a schedule's workspace was deleted (a trigger goes with its workspace); or a
+  trigger has had all the runs its limit allows.
   It leaves when that is no longer so: its next run starts, you give it a workspace again, you
   reset a trigger's limit, or you switch it off or remove it.
 

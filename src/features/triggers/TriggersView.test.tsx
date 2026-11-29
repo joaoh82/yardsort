@@ -9,6 +9,7 @@ const core = vi.hoisted(() => ({
   triggerSetEnabled: vi.fn(),
   triggerReset: vi.fn(),
   triggerRemove: vi.fn(),
+  triggerRemoveMany: vi.fn(),
   // The dialog, when New trigger… is pressed.
   triggerPresets: vi.fn(),
   workflowList: vi.fn(),
@@ -269,6 +270,69 @@ describe("TriggersView", () => {
     await waitFor(() =>
       expect(screen.queryByRole("heading", { name: "Address reviews" })).toBeNull(),
     );
+  });
+
+  it("removes the ticked triggers together, after asking, and keeps them on a no", async () => {
+    const third = trigger("t3", { name: "Settled", events: ["agent.settled"], watch: null });
+    core.triggerList.mockResolvedValue([reviews, smoke, third]);
+    core.triggerRemoveMany.mockResolvedValue(2);
+    // Address reviews is open, and goes with the rest.
+    const user = await opened("Address reviews");
+    expect(screen.queryByRole("button", { name: "Remove selected…" })).toBeNull();
+
+    await user.click(screen.getByRole("checkbox", { name: "Select Address reviews" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Smoke when done" }));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    const all = screen.getByRole("checkbox", { name: "Select every trigger" });
+    expect(all).not.toBeChecked();
+    expect((all as HTMLInputElement).indeterminate).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Remove selected…" }));
+    const asked = screen.getByRole("alertdialog", { name: "Remove the selected triggers?" });
+    expect(asked).toHaveTextContent("Remove these 2 triggers and their history?");
+    await user.click(within(asked).getByRole("button", { name: "Keep them" }));
+    expect(core.triggerRemoveMany).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Remove selected…" }));
+    core.triggerList.mockResolvedValue([third]);
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove 2" }),
+    );
+    expect(core.triggerRemoveMany).toHaveBeenCalledWith(["t1", "t2"]);
+    const list = screen.getByRole("list", { name: "Triggers" });
+    await waitFor(() => expect(within(list).getAllByRole("button")).toHaveLength(1));
+    expect(screen.queryByRole("heading", { name: "Address reviews" })).toBeNull();
+    expect(screen.queryByText(/selected/)).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Select Settled" })).not.toBeChecked();
+  });
+
+  it("ticks every trigger shown, and only those, from the box above the list", async () => {
+    useProjectsStore.setState({ triggersFocus: { workspaceId: "w-app-other" } });
+    core.triggerRemoveMany.mockResolvedValue(1);
+    const user = userEvent.setup();
+    render(<TriggersView />);
+    await user.click(await screen.findByRole("checkbox", { name: "Select every trigger" }));
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Remove selected…" }));
+    const asked = screen.getByRole("alertdialog");
+    expect(asked).toHaveTextContent("Remove “Smoke when done” and its history?");
+    await user.click(within(asked).getByRole("button", { name: "Remove" }));
+    expect(core.triggerRemoveMany).toHaveBeenCalledWith(["t2"]);
+  });
+
+  it("keeps the ticks and says why when removing them fails", async () => {
+    core.triggerRemoveMany.mockRejectedValue({ code: "internal", message: "disk is full" });
+    const user = userEvent.setup();
+    render(<TriggersView />);
+    await user.click(await screen.findByRole("checkbox", { name: "Select every trigger" }));
+    await user.click(screen.getByRole("button", { name: "Remove selected…" }));
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove 2" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("disk is full");
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
   });
 
   it("opened on a workspace, shows its triggers, and a new one starts there", async () => {
