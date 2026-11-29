@@ -13,8 +13,8 @@ test within the proposal's budgets on this computer and on staging. Slice 5's ro
 built the same day (§14), and its drill passed on staging. Production set up on 2026-11-23,
 like staging on two Machines, with ZITADEL on Fly (§14), first deployed the same day; its rollback
 and restore drills passed on 2026-11-28. Slice 11, an admin console for the service's operator,
-added on 2026-11-29 at the owner's request, with question 12, whose lean the owner took; organizations and teams go to R8
-(§8).
+added on 2026-11-29 at the owner's request, with question 12, whose lean the owner took;
+organizations and teams go to R8 (§8).
 
 This is the plan for the last phase of the proposal ([25](Yardsort-Remote-Mobile-Sync-Spec-2026-10-21.md)
 §13): what it has to show, what it starts from, the decisions it needs, and the slices in the order
