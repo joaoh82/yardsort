@@ -4710,6 +4710,7 @@ name = "remote-host"
 version = "0.35.0"
 dependencies = [
  "axum",
+ "chrono",
  "futures-util",
  "pty-host",
  "remote-client",

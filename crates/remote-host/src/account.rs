@@ -461,7 +461,7 @@ impl<H: Home> Serving for HomeServing<H> {
         // On the link's own task, which must not wait on the server.
         tokio::spawn(async move {
             if let Err(error) = asked(home.as_ref(), &grant).await {
-                eprintln!("remote: a pairing request: {}", error.message);
+                crate::log::note(&format!("remote: a pairing request: {}", error.message));
             }
         });
     }
