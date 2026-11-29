@@ -14,7 +14,8 @@ built the same day (§14), and its drill passed on staging. Production set up on
 like staging on two Machines, with ZITADEL on Fly (§14), first deployed the same day; its rollback
 and restore drills passed on 2026-11-28. Slice 11, an admin console for the service's operator,
 added on 2026-11-29 at the owner's request, with question 12, whose lean the owner took;
-organizations and teams go to R8 (§8).
+organizations and teams go to R8 (§8). Slice 7, the runbooks, written the same day (§15), with
+`yardsort-server delete-account`.
 
 This is the plan for the last phase of the proposal ([25](Yardsort-Remote-Mobile-Sync-Spec-2026-10-21.md)
 §13): what it has to show, what it starts from, the decisions it needs, and the slices in the order
@@ -670,3 +671,38 @@ known; the image before the running one was there each time after. The restore d
 Machines at a Neon branch, `reconcile` found nothing to replay, and production went back to its
 own database.
 ZITADEL's email goes through Resend since 2026-11-28 (28 §5).
+
+## 15 · Slice 7, runbooks
+
+Written on 2026-11-29. `docs/operations/` now has, beside rolling back and restoring (slices 5 and
+3):
+
+- **[README](../operations/README.md)**: the runbooks, the two environments side by side (apps,
+  addresses, configs, sign-in, databases, journals, email, who approves), and the rules for every
+  one: no secret printed, production's changes the owner's, each written down.
+- **[Deploying](../operations/deploy.md)**: what to know before (what runs, a migration, a new
+  secret), staging then production through the workflow, what to check after, and
+  `yardsort-auth` by hand.
+- **[Accounts](../operations/accounts.md)**: finding the subject from the email at ZITADEL, then
+  signing someone out everywhere, keeping them out (deactivated at ZITADEL, then revoked), or
+  deleting the account for them.
+- **[An incident](../operations/incident.md)**: the first five minutes (from outside, the
+  Machines, the live log, what changed, telling people), a table from what is seen to the runbook
+  or fix, and the incidents so far: staging's database out of compute on 2026-11-22, and the
+  owner's computer that never linked on 2026-11-28.
+
+**Deleting an account for someone** had no tool: the person's own deletion needs their fresh
+sign-in (§10), which a person with no device, or one who writes in, cannot give. So
+`yardsort-server delete-account --subject … [--issuer …] [--yes]`, beside `revoke-account`.
+Without `--yes` it says how many devices (and how many signed in) and hosts the account has, and
+deletes nothing. With it, the same store step as the person's own deletion: in one transaction,
+journaled, the credentials' hashes kept so each device is told the account was deleted; then the
+journal flushed and every instance told to recheck its links. The log says an account was deleted
+by the operator, with its counts and nothing that names it. It leaves the user at the identity
+provider, which the runbook deletes there when asked to.
+
+**Proof.** `tests/command.rs`, on PostgreSQL, the built binary: the look first deletes nothing and
+counts two signed-in devices; `--yes` deletes that account only, signals the instances, and its
+device's credential then reads as a deleted account's; a second run and a typo are errors, not a
+quiet nothing; `--subject` missing, and `--yes` given to `revoke-account`, refused. The slice's
+own proof is each runbook followed by someone who did not write it; not yet run.

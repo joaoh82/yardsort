@@ -6,6 +6,11 @@
 //! configured with unless `--issuer` names another. It needs only `DATABASE_URL`, and signals the
 //! running servers through it, which close those devices' live sockets at once.
 //!
+//! `yardsort-server delete-account --subject SUBJECT [--issuer ISSUER] [--yes]` deletes one
+//! account and everything the server keeps of it, for an operator asked by a person who cannot do
+//! it themselves. Without `--yes` it says what the account has and deletes nothing. Like the
+//! person's own deletion, it is journaled, and the running servers close the account's links.
+//!
 //! `yardsort-server usage [--from DATE] [--to DATE]` prints what each account used a day at a
 //! time, `YYYY-MM-DD` in UTC, the last seven days unless told otherwise (`crate::usage`). It too
 //! needs only `DATABASE_URL`.
@@ -30,6 +35,7 @@ use yardsort_server::relay::Relay;
 use yardsort_server::{oidc, ControlService, ServerConfig};
 
 const USAGE: &str = "usage: yardsort-server [revoke-account --subject SUBJECT [--issuer ISSUER] \
+                     | delete-account --subject SUBJECT [--issuer ISSUER] [--yes] \
                      | usage [--from YYYY-MM-DD] [--to YYYY-MM-DD] | reconcile]";
 
 #[tokio::main]
@@ -45,6 +51,7 @@ async fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         None => serve().await,
         Some("revoke-account") => revoke_account(&args[1..]).await,
+        Some("delete-account") => delete_account(&args[1..]).await,
         Some("usage") => usage(&args[1..]).await,
         Some("reconcile") if args.len() == 1 => reconcile().await,
         Some("reconcile") => Err(format!("reconcile takes nothing more\n{USAGE}")),
@@ -252,14 +259,27 @@ async fn usage(args: &[String]) -> Result<(), String> {
 
 /// Revoke every device of one account, as its owner could one at a time. The devices stop on their
 /// next request. Signing in again is still possible, if the provider lets the person in.
-async fn revoke_account(args: &[String]) -> Result<(), String> {
+/// An operator's command about one account: whose, and whether `--yes` was given (`yes` is
+/// refused unless the command takes it).
+struct ForAccount {
+    subject: String,
+    issuer: Option<String>,
+    yes: bool,
+}
+
+fn for_account(args: &[String], takes_yes: bool) -> Result<ForAccount, String> {
     let mut subject = None;
     let mut issuer = None;
+    let mut yes = false;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         let slot = match arg.as_str() {
             "--subject" => &mut subject,
             "--issuer" => &mut issuer,
+            "--yes" if takes_yes => {
+                yes = true;
+                continue;
+            }
             other => return Err(format!("unexpected {other:?}\n{USAGE}")),
         };
         *slot = Some(
@@ -269,13 +289,54 @@ async fn revoke_account(args: &[String]) -> Result<(), String> {
         );
     }
     let subject = subject.ok_or_else(|| format!("--subject is required\n{USAGE}"))?;
+    Ok(ForAccount {
+        subject,
+        issuer,
+        yes,
+    })
+}
+
+/// The settings, the issuer and the records, for [`ForAccount`].
+async fn open_for(asked: &ForAccount) -> Result<(AdminSettings, String, PgRecords), String> {
     let settings = AdminSettings::from_env().map_err(|e| e.to_string())?;
-    let issuer = issuer
-        .or(settings.issuer)
+    let issuer = asked
+        .issuer
+        .clone()
+        .or_else(|| settings.issuer.clone())
         .ok_or("give --issuer, or set YARDSORT_OIDC_ISSUER")?;
     let records = PgRecords::connect(settings.database_url.expose())
         .await
         .map_err(|e| e.to_string())?;
+    Ok((settings, issuer, records))
+}
+
+/// Into the journal now, rather than at a running server's next send; then the running servers
+/// told to check every live socket now, not at their next check.
+async fn tell_the_journal_and_servers(settings: AdminSettings, records: &PgRecords) {
+    if let Some(journal) = settings.journal {
+        match oidc::http_client() {
+            Ok(client) => {
+                if let Err(error) = Journal::new(journal.store(client)).flush(records).await {
+                    println!("Running servers write it to the journal within moments ({error}).");
+                }
+            }
+            Err(error) => {
+                println!("Running servers write it to the journal within moments ({error}).");
+            }
+        }
+    }
+    match records.signal(Signal::RecheckAll).await {
+        Ok(()) => println!("Running servers close their live connections now."),
+        Err(error) => {
+            println!("Running servers close their live connections within five seconds ({error}).")
+        }
+    }
+}
+
+async fn revoke_account(args: &[String]) -> Result<(), String> {
+    let asked = for_account(args, false)?;
+    let (settings, issuer, records) = open_for(&asked).await?;
+    let subject = asked.subject;
     let revoked = Revoked {
         at: now_ms(),
         reason: RevokeReason::ByOperator,
@@ -288,25 +349,72 @@ async fn revoke_account(args: &[String]) -> Result<(), String> {
         Some(count) => {
             let devices = if count == 1 { "device" } else { "devices" };
             println!("Revoked {count} {devices} of the account for {subject} at {issuer}.");
-            // Into the journal now, rather than at a running server's next send.
-            if let Some(journal) = settings.journal {
-                let store = journal.store(oidc::http_client().map_err(|e| e.to_string())?);
-                if let Err(error) = Journal::new(store).flush(&records).await {
-                    println!("Running servers write it to the journal within moments ({error}).");
-                }
-            }
-            // Running servers close the devices' live sockets now, not at their next check.
-            match records.signal(Signal::RecheckAll).await {
-                Ok(()) => println!("Running servers close their live connections now."),
-                Err(error) => println!(
-                    "Running servers close their live connections within five seconds ({error})."
-                ),
-            }
+            tell_the_journal_and_servers(settings, &records).await;
             Ok(())
         }
         None => Err(format!(
             "no account for {subject} at {issuer}: that subject has never signed in here"
         )),
+    }
+}
+
+async fn delete_account(args: &[String]) -> Result<(), String> {
+    let asked = for_account(args, true)?;
+    let (settings, issuer, records) = open_for(&asked).await?;
+    let subject = &asked.subject;
+    let fail = |e: yardsort_server::records::RecordsError| e.to_string();
+    let account = records
+        .find_account(&issuer, subject)
+        .await
+        .map_err(fail)?
+        .ok_or_else(|| {
+            format!("no account for {subject} at {issuer}: that subject has never signed in here")
+        })?;
+    if !asked.yes {
+        let devices = records.devices(&account).await.map_err(fail)?;
+        let hosts = records.hosts(&account).await.map_err(fail)?;
+        let signed_in = devices.iter().filter(|d| d.revoked.is_none()).count();
+        println!(
+            "The account for {subject} at {issuer} has {} ({signed_in} signed in) and {}.",
+            plural(devices.len(), "device"),
+            plural(hosts.len(), "host"),
+        );
+        println!(
+            "Nothing was deleted. Run this again with --yes to delete the account and everything \
+             the server keeps of it, for every device. Nothing on their devices is deleted."
+        );
+        return Ok(());
+    }
+    let Some(deleted) = records
+        .delete_account(&account, now_ms())
+        .await
+        .map_err(fail)?
+    else {
+        return Err(format!(
+            "the account for {subject} at {issuer} was deleted meanwhile"
+        ));
+    };
+    tracing::info!(
+        devices = deleted.devices,
+        hosts = deleted.hosts,
+        records = deleted.records,
+        "an account was deleted by the operator"
+    );
+    println!(
+        "Deleted the account for {subject} at {issuer}: {}, {} and {}.",
+        plural(deleted.devices, "device"),
+        plural(deleted.hosts, "host"),
+        plural(deleted.records, "synced record"),
+    );
+    tell_the_journal_and_servers(settings, &records).await;
+    Ok(())
+}
+
+fn plural(count: usize, one: &str) -> String {
+    if count == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{count} {one}s")
     }
 }
 
