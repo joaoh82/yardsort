@@ -442,11 +442,12 @@ One migration, `0023_triggers.sql`, with four tables:
 A removed project's triggers are neither listed nor fired and go with its row; removing a
 trigger removes its history and nothing else. A deleted workspace's triggers go with it:
 `0048_triggers_go_with_their_workspace.sql` adds a SQL trigger that removes them before the
-workspace's row goes (the column's `ON DELETE SET NULL` would otherwise leave them first), and
-removes those already left without one. Until then such a trigger stayed, as **no workspace**,
-firing nothing — kept for its history, which in use was only clutter to remove by hand. The
-`no_workspace` standing stays in the types and the Remote protocol, though nothing reaches it
-now. Archiving a workspace, or forgetting it with its history, keeps the row and so its triggers.
+workspace's row goes (the column's `ON DELETE SET NULL` would otherwise leave them first).
+Until then such a trigger stayed, as **no workspace**, firing nothing — kept for its history,
+which in use was mostly clutter to remove by hand. The ones an earlier version left like that are
+not touched by the upgrade: they still show as `no_workspace`, and **Edit…** can give one another
+workspace, or the person removes them, several at once if need be. An upgrade removes nothing a
+person can still see and use. Archiving a workspace, or forgetting it with its history, keeps the row and so its triggers.
 
 ## The app
 

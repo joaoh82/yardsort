@@ -6795,6 +6795,36 @@ steps:
         ));
     }
 
+    /// 0048 is index 47. A trigger an earlier version left without a workspace, and its
+    /// history, are still there after the upgrade: Edit… can give it another workspace.
+    #[test]
+    fn a_trigger_left_without_a_workspace_before_0048_keeps_it_and_its_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("yardsort.db");
+        {
+            let mut conn = Connection::open(&path).unwrap();
+            assert!(MIGRATIONS[47].contains("BEFORE DELETE ON workspaces"));
+            upgrade(&mut conn, &MIGRATIONS[..47], None).unwrap();
+            conn.execute_batch(
+                "INSERT INTO projects (id, name, root_path, sort_order, created_at)
+                 VALUES ('p', 'app', '/tmp/app', 0, 1);
+                 INSERT INTO triggers (id, name, project_id, workspace_id, workspace_name,
+                                       events, target_kind, target_id, since, created_by,
+                                       created_at, updated_at)
+                 VALUES ('t-old', 'Tell', 'p', NULL, 'fix', '[\"workspace.done\"]',
+                         'workflow', 'tell', 1, 'app', 1, 1);
+                 INSERT INTO trigger_fires (id, trigger_id, subject, event, first_at, due_at,
+                                            outcome)
+                 VALUES ('f-old', 't-old', 'workspace:w', 'workspace.done', 1, 1, 'skipped');",
+            )
+            .unwrap();
+        }
+        let store = Store::open(&path).unwrap();
+        let kept = store.trigger("t-old").unwrap().expect("the trigger is kept");
+        assert_eq!(kept.workspace_id, None);
+        assert_eq!(store.trigger_fires("t-old", 10).unwrap().len(), 1);
+    }
+
     /// 0032 is index 31. A database that already has approval decisions still opens. The
     /// rounds column arrives at the old count, and there is no wait until one is opened.
     #[test]

@@ -43,7 +43,9 @@ export function TriggersView() {
   const [editing, setEditing] = useState<TriggerItem | "new" | null>(null);
   // The ticked triggers, for removing several at once.
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set());
-  const [removingTicked, setRemovingTicked] = useState(false);
+  // The triggers the open question is about, fixed when Remove selected… was pressed: a tick
+  // changed after that closes the question rather than changing what it removes.
+  const [confirming, setConfirming] = useState<TriggerItem[] | null>(null);
   const [removingBusy, setRemovingBusy] = useState(false);
 
   // Ages are from now, and now moves: once a minute is as often as a row changes.
@@ -69,19 +71,21 @@ export function TriggersView() {
   // focus, is not removed by a press here.
   const tickedShown = shown.filter((item) => ticked.has(item.id));
   const allTicked = shown.length > 0 && tickedShown.length === shown.length;
-  const tick = (id: string, on: boolean) =>
+  const tick = (id: string, on: boolean) => {
+    setConfirming(null);
     setTicked((before) => {
       const next = new Set(before);
       if (on) next.add(id);
       else next.delete(id);
       return next;
     });
-  const tickAll = (on: boolean) => {
-    setTicked(on ? new Set(shown.map((item) => item.id)) : new Set());
-    if (!on) setRemovingTicked(false);
   };
-  const removeTicked = async () => {
-    const ids = tickedShown.map((item) => item.id);
+  const tickAll = (on: boolean) => {
+    setConfirming(null);
+    setTicked(on ? new Set(shown.map((item) => item.id)) : new Set());
+  };
+  const removeConfirmed = async (asked: TriggerItem[]) => {
+    const ids = asked.map((item) => item.id);
     setRemovingBusy(true);
     try {
       if (!(await useTriggersStore.getState().removeMany(ids))) return;
@@ -89,7 +93,7 @@ export function TriggersView() {
       setRemovingBusy(false);
     }
     setTicked(new Set());
-    setRemovingTicked(false);
+    setConfirming(null);
     if (selected && ids.includes(selected)) setSelected(null);
   };
   const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? "";
@@ -156,6 +160,7 @@ export function TriggersView() {
                   type="checkbox"
                   aria-label="Select every trigger"
                   checked={allTicked}
+                  disabled={removingBusy}
                   ref={(box) => {
                     if (box) box.indeterminate = tickedShown.length > 0 && !allTicked;
                   }}
@@ -169,22 +174,22 @@ export function TriggersView() {
                     type="button"
                     className={`ml-auto ${quiet}`}
                     disabled={removingBusy}
-                    onClick={() => setRemovingTicked(true)}
+                    onClick={() => setConfirming(tickedShown)}
                   >
                     Remove selected…
                   </button>
                 )}
               </div>
-              {removingTicked && tickedShown.length > 0 && (
+              {confirming && confirming.length > 0 && (
                 <div
                   role="alertdialog"
                   aria-label="Remove the selected triggers?"
                   className="flex flex-col gap-2 rounded border border-line bg-raised p-3"
                 >
                   <p>
-                    {tickedShown.length === 1
-                      ? `Remove “${tickedShown[0]?.name}” and its history?`
-                      : `Remove these ${tickedShown.length} triggers and their history?`}{" "}
+                    {confirming.length === 1
+                      ? `Remove “${confirming[0]?.name}” and its history?`
+                      : `Remove these ${confirming.length} triggers and their history?`}{" "}
                     The runs they started stay where they are.
                   </p>
                   <div className="flex gap-2">
@@ -192,14 +197,15 @@ export function TriggersView() {
                       type="button"
                       className="rounded bg-red-500/80 px-3 py-1.5 font-medium text-white disabled:opacity-40"
                       disabled={removingBusy}
-                      onClick={() => void removeTicked()}
+                      onClick={() => void removeConfirmed(confirming)}
                     >
-                      {tickedShown.length === 1 ? "Remove" : `Remove ${tickedShown.length}`}
+                      {confirming.length === 1 ? "Remove" : `Remove ${confirming.length}`}
                     </button>
                     <button
                       type="button"
                       className={quiet}
-                      onClick={() => setRemovingTicked(false)}
+                      disabled={removingBusy}
+                      onClick={() => setConfirming(null)}
                     >
                       Keep them
                     </button>
@@ -229,6 +235,7 @@ export function TriggersView() {
                     type="checkbox"
                     aria-label={`Select ${item.name}`}
                     checked={ticked.has(item.id)}
+                    disabled={removingBusy}
                     onChange={(event) => tick(item.id, event.target.checked)}
                     className="mt-2.5 ml-4 shrink-0"
                   />

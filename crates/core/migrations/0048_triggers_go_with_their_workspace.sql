@@ -11,5 +11,6 @@ BEGIN
     DELETE FROM triggers WHERE workspace_id = OLD.id;
 END;
 
--- The triggers already left without a workspace go too.
-DELETE FROM triggers WHERE workspace_id IS NULL;
+-- The triggers an earlier version already left without a workspace stay: they show as
+-- **no workspace**, and Edit… gives them another workspace, or they are removed by hand. An
+-- upgrade removes nothing the person can still see and use.

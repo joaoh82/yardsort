@@ -396,14 +396,17 @@ that is capped, could not start its run, or had no agent to tell, once while it 
 In the **Triggers** view each trigger shows its event in words — _When a review comes in on
 #142_ once its pull request is known — where it is, what it runs, how its last fire went, and a
 badge: **on**, **running**, **waiting**, **waiting for approval**, **capped**, **refused**,
-**off**, or **ended** when the agent it belongs to has ended. The number beside **Triggers** in
-the sidebar counts those that need you: capped, refused, or waiting for approval. A capped or
-refused one is also a row of [Notifications](notifications.md); for one waiting for approval the
-row there is the smoke test's.
+**off**, **ended** when the agent it belongs to has ended, or **no workspace** for one an earlier
+version left behind (below). The number beside **Triggers** in the sidebar counts those that need
+you: capped, refused, waiting for approval, or with no workspace. Those are also rows of
+[Notifications](notifications.md), except one waiting for approval, whose row there is the smoke
+test's.
 
 A trigger goes with its workspace: **deleting a workspace removes its triggers** and their
 history, as **Remove…** would; the runs they started stay. Archiving a workspace keeps them, and
-they start listening again when it is restored.
+they start listening again when it is restored. In 0.36 and earlier a deleted workspace's triggers stayed,
+as **no workspace**, firing nothing; those are still there after the upgrade, with their history.
+**Edit…** gives one another workspace, or remove them.
 
 To remove several at once, tick the box beside each — or the one above the list, for every trigger
 shown — and press **Remove selected…**. It asks first, and **Keep them** leaves them all as they

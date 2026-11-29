@@ -322,6 +322,52 @@ describe("TriggersView", () => {
     expect(core.triggerRemoveMany).toHaveBeenCalledWith(["t2"]);
   });
 
+  it("closes the question when a tick changes, and does not ask about the new ticks", async () => {
+    const user = userEvent.setup();
+    render(<TriggersView />);
+    await user.click(await screen.findByRole("checkbox", { name: "Select Address reviews" }));
+    await user.click(screen.getByRole("button", { name: "Remove selected…" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Address reviews");
+
+    await user.click(screen.getByRole("checkbox", { name: "Select Address reviews" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "Select Smoke when done" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    await user.click(screen.getByRole("checkbox", { name: "Select Address reviews" }));
+    await user.click(screen.getByRole("button", { name: "Remove selected…" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Remove these 2 triggers");
+    await user.click(screen.getByRole("checkbox", { name: "Select Smoke when done" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(core.triggerRemoveMany).not.toHaveBeenCalled();
+  });
+
+  it("cannot be kept or have its ticks changed once removing has started", async () => {
+    let finish: (count: number) => void = () => {};
+    core.triggerRemoveMany.mockReturnValue(
+      new Promise<number>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const user = userEvent.setup();
+    render(<TriggersView />);
+    await user.click(await screen.findByRole("checkbox", { name: "Select every trigger" }));
+    await user.click(screen.getByRole("button", { name: "Remove selected…" }));
+    const asked = screen.getByRole("alertdialog");
+    await user.click(within(asked).getByRole("button", { name: "Remove 2" }));
+
+    expect(within(asked).getByRole("button", { name: "Keep them" })).toBeDisabled();
+    expect(within(asked).getByRole("button", { name: "Remove 2" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Select every trigger" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Select Address reviews" })).toBeDisabled();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+
+    core.triggerList.mockResolvedValue([]);
+    finish(2);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(core.triggerRemoveMany).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the ticks and says why when removing them fails", async () => {
     core.triggerRemoveMany.mockRejectedValue({ code: "internal", message: "disk is full" });
     const user = userEvent.setup();
