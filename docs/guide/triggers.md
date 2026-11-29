@@ -16,7 +16,7 @@ composer offers the [ready-made ones](#ready-made-triggers) for each new workspa
 `ys trigger` does all of it from a terminal. The runs show in the workflow's runs and in
 **Tests** like any other, marked _triggered_ with the trigger's name.
 
-![Triggers: every trigger with its event, what it runs and how its last run went, and Address reviews open with its history](../images/triggers.png)
+![Two triggers selected in the Triggers view. Remove selected… appears above the list, and Address reviews is open with its history.](../images/triggers.png)
 
 Three things to know before you make one:
 
@@ -409,8 +409,8 @@ triggers stayed, as **no workspace**, firing nothing; those are still there afte
 with their history. **Edit…** gives one another workspace, or remove them.
 
 To remove several at once, tick the box beside each — or the one above the list, for every trigger
-shown — and press **Remove selected…**. It asks first, and **Keep them** leaves them all as they
-were.
+shown — and press **Remove selected…**. **Keep them** cancels the removal. Changing which
+triggers are selected dismisses the question so you can confirm the new selection.
 
 A trigger opens to its switch, **Edit…**, **Reset** when it is capped, **Remove…**, what it is
 set to, the pull request it is watching — or the ones elsewhere —, and its history, newest first, each line with **Open

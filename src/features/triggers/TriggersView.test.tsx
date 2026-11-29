@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -338,6 +338,21 @@ describe("TriggersView", () => {
     await user.click(screen.getByRole("button", { name: "Remove selected…" }));
     expect(screen.getByRole("alertdialog")).toHaveTextContent("Remove these 2 triggers");
     await user.click(screen.getByRole("checkbox", { name: "Select Smoke when done" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(core.triggerRemoveMany).not.toHaveBeenCalled();
+  });
+
+  it("drops an open confirmation when switching to a workspace hides a ticked trigger", async () => {
+    const user = userEvent.setup();
+    render(<TriggersView />);
+    await user.click(await screen.findByRole("checkbox", { name: "Select every trigger" }));
+    await user.click(screen.getByRole("button", { name: "Remove selected…" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Remove these 2 triggers");
+
+    act(() => useProjectsStore.getState().openTriggers(true, { workspaceId: "w-app-other" }));
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Show all" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(core.triggerRemoveMany).not.toHaveBeenCalled();
   });

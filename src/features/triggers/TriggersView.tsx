@@ -70,6 +70,14 @@ export function TriggersView() {
   // Only what is on screen counts as ticked: a trigger removed elsewhere, or hidden by the
   // focus, is not removed by a press here.
   const tickedShown = shown.filter((item) => ticked.has(item.id));
+  // A sidebar focus change or a refresh can also change the selection on screen.
+  if (
+    confirming &&
+    (confirming.length !== tickedShown.length ||
+      confirming.some((item, index) => item.id !== tickedShown[index]?.id))
+  ) {
+    setConfirming(null);
+  }
   const allTicked = shown.length > 0 && tickedShown.length === shown.length;
   const tick = (id: string, on: boolean) => {
     setConfirming(null);

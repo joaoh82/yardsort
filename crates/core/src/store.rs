@@ -6820,7 +6820,10 @@ steps:
             .unwrap();
         }
         let store = Store::open(&path).unwrap();
-        let kept = store.trigger("t-old").unwrap().expect("the trigger is kept");
+        let kept = store
+            .trigger("t-old")
+            .unwrap()
+            .expect("the trigger is kept");
         assert_eq!(kept.workspace_id, None);
         assert_eq!(store.trigger_fires("t-old", 10).unwrap().len(), 1);
     }
