@@ -23,8 +23,9 @@ the computer, not on the phone, so they keep going whatever happens to the conne
   [When an agent asks for a permission](remote.md#when-an-agent-asks-for-a-permission).
 - **Let a smoke test run.** A test that waits for your approval shows its steps, with **Run** and
   **Don't run**. See [When a smoke test waits for you](remote.md#when-a-smoke-test-waits-for-you).
-- **Follow pull requests.** A badge on each workspace, a card with the checks by name and the
-  review, and a list of the open, merged and closed ones over every project. Read-only. See
+- **Follow and merge pull requests.** A badge on each workspace, a card with the checks by name
+  and the review, and a list of the open, merged and closed ones over every project. **Merge…** on
+  a workspace's own pull request merges it on the computer, at the commit you were shown. See
   [Pull requests on the phone](remote.md#pull-requests-on-the-phone).
 - **Start work.** A new workspace, another agent in one you have, or a conversation that ended,
   resumed. See [Starting work from the phone](remote.md#starting-work-from-the-phone).

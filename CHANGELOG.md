@@ -15,8 +15,8 @@ has the downloads and the full commit lists.
   sign-in now asks which account to use, even when the browser is signed in to one already: a
   browser left signed in as someone else put the computer in that account, where the phone could
   not find its pairing code and showed the computer offline. `yardsort-host sign-in` and `status`
-  say the account too, and so does the host dashboard, on Overview and Remote. The server keeps no email: it passes it to the device once, as it signs in.
-  Needs the server from this release, and the next phone build for the phone's side. See
+  say the account too, and so does the host dashboard, on Overview and Remote. The server keeps
+  no email: it passes it to the device once, as it signs in. Needs the server from this release, and the next phone build for the phone's side. See
   [Turning it on](docs/guide/remote.md#turning-it-on).
 - **Copy from Chat on the phone.** Everything the agent wrote can now be selected, not only its
   code. A **Copy** under each reply and under your own message, and in the corner of each block
@@ -27,7 +27,6 @@ has the downloads and the full commit lists.
   requests again at the phone's next question, so the card shows merged within seconds. It kept
   the list it had read for up to 45 seconds, so the card stayed open, even after a pull to
   refresh, until the screen was opened again. On the desktop app and on `yardsort-host`.
-
 - **Notifications.** A new first row in the sidebar opens one list of what is waiting for you and
   what finished while you were looking elsewhere, over every project: an agent that asks for a
   permission, one that finished a stretch of work, one whose turn failed or that stopped with an
