@@ -200,10 +200,11 @@ It is modeled on tools like Conductor and Superset, with the requirement they do
   notification opens that item. You can answer or approve a workflow on the phone while this
   computer is online. On the phone a conversation reads as a chat, a column at the phone's width,
   and Claude Code's permission questions can be answered there, as can a smoke test waiting to
-  be let run. A workspace's pull request shows there too, with its checks and reviews, read-only,
-  and a project folds to put its workspaces away. A bell opens the
+  be let run. A workspace's pull request shows there too, with its checks and reviews, and
+  **Merge…** on its card merges it, at the commit you were shown. A project folds to put its workspaces away. A bell opens the
   [Notifications](docs/guide/notifications.md#on-the-phone) list there: what needs you and what
-  finished, on every computer the phone reaches.
+  finished, on every computer the phone reaches. Your account can be exported or deleted from the
+  desktop, the phone or a computer with no screen.
   Installing a desktop update stays on the computer.
   Whoever runs the server
   can see what passes through it, and [the phone app](docs/guide/phone.md) is invite only until it
