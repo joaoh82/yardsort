@@ -13,13 +13,16 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: "Look up"
     timeout: 60000
-# Typed, not given in a link: the connect screen reads a link's address only as it opens.
-- tapOn: "Server address"
+# Typed, not given in a link: the connect screen reads a link's address only as it opens. Each
+# field by its testID: on iOS, its words are a label of their own, and a tap there types nowhere.
+- tapOn:
+    id: "server-address"
 - eraseText: 60
 - inputText: ${SERVER}
 - hideKeyboard
 - tapOn: "Look up"
-- tapOn: "Name this phone"
+- tapOn:
+    id: "phone-name"
 - eraseText: 40
 - inputText: ${PHONE_NAME}
 - hideKeyboard

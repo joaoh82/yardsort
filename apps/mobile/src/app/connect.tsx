@@ -87,6 +87,7 @@ export default function Connect() {
 
       <Field
         label="Server address"
+        testID="server-address"
         placeholder="https://remote.example.com"
         value={address}
         onChangeText={(text) => {
@@ -139,6 +140,7 @@ export default function Connect() {
         <>
           <Field
             label="Name this phone"
+            testID="phone-name"
             hint="What your computers will call it."
             value={deviceName}
             onChangeText={setDeviceName}
