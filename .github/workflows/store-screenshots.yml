@@ -2,7 +2,7 @@ name: Store screenshots
 
 # The App Store's iPhone and iPad screenshots, taken the same way each time: the app's screenshots
 # build on iOS simulators, signed in to the stand-in dressed as a demo, walked through by Maestro
-# (apps/mobile/scripts/store-shots.ts, apps/mobile/store/). It signs nothing and needs no secret.
+# (apps/mobile/scripts/store-shots.ts, apps/mobile/store/). It signs ad hoc only, and needs no secret.
 # Play's come from the same script on an Android emulator (apps/mobile/store/README.md).
 
 on:
@@ -59,12 +59,15 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
+      # Signed ad hoc ("sign to run locally"), with no team or secret: an app built unsigned has no
+      # entitlements, and the simulator then refuses it the Keychain, where its sign-ins live.
       - name: Build for the simulator
         run: |
           bunx expo prebuild --platform ios --clean
           xcodebuild -workspace ios/Yardsort.xcworkspace -scheme Yardsort -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO -quiet
+            -derivedDataPath "$RUNNER_TEMP/build" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= -quiet
           echo "APP=$(ls -d "$RUNNER_TEMP"/build/Build/Products/Release-iphonesimulator/*.app)" >> "$GITHUB_ENV"
 
       # The App Store's largest sizes, which it scales down for the rest: a 6.9" iPhone and a 13"
