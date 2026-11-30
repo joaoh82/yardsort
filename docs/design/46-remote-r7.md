@@ -770,8 +770,12 @@ ready to submit, and every finding is in the second:
   so; synced records hold a project's git remote, a note's text and author and a workspace's
   branches and tasks, not names only; the journal holds device, host and grant ids and a reason; an
   export leaves out the email and name; Assist's calls to TypeSafe, on a computer.
-- **Still to check**, in ZITADEL v4.19.5 itself: what its sessions record, and what deleting a user
-  removes from its store of events. And how long Fly keeps the server's log.
+- **Checked on 2026-11-30.** ZITADEL's sessions record each sign-in's IP address and user agent
+  (production's `projections.sessions8`). Deleting a user there removes it from the tables ZITADEL
+  answers from and leaves its events, email and name included, in the append-only
+  `eventstore.events2`, which ZITADEL never deletes from (v4.19.5's source). Fly keeps the
+  server's log searchable for 7 days. All three are in `docs/privacy/`, and the draft policy puts
+  the second to counsel.
 
 **The accessibility pass.** Every text color in both themes is at least 4.5:1 on every surface it
 is drawn on, and the agents' marks at least 3.5:1 against the 3:1 that marks need, so no color

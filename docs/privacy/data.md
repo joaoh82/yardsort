@@ -82,8 +82,9 @@ It is never deleted, so those ids stay after the account is gone.
 **Logs.** The server's log is what it prints, which Fly collects: each request's method, path (with
 the ids in it), status and time; device and computer ids as they connect; counts when an account is
 deleted; the reason a sign-in was refused, in the identity provider's words. No email, no IP
-address, no push token, nothing that passed through the relay. How long Fly keeps it is Fly's,
-and is not yet written down here.
+address, no push token, nothing that passed through the relay. Fly keeps it searchable for 7
+days ([Fly's log search](https://fly.io/docs/monitoring/search-logs/), read 2026-11-30); Yardsort
+ships no copy of it anywhere.
 
 **Backups.** Neon keeps the database's history for point-in-time restore: one day on production
 (the project's history retention, 86,400 seconds). After that, what was deleted is gone from it
@@ -107,9 +108,19 @@ password reset) go out through **Resend**, which therefore handles the address. 
 account does not delete this user; the operator deletes it on request
 ([accounts runbook](../operations/accounts.md)).
 
-**Still to check in ZITADEL v4.19.5 itself**, before the policy promises anything about it: what
-its sessions record (a user agent, an IP address), and what deleting a user removes, since ZITADEL
-keeps an append-only store of events.
+**Its sessions record the IP address and the browser's user agent** of each sign-in
+(`user_agent_ip`, `user_agent_header` and `user_agent_description` in production's
+`projections.sessions8`, read 2026-11-30), beside when each step of it was checked.
+
+**Deleting a user there does not erase its history.** ZITADEL keeps everything as an append-only
+list of events (`eventstore.events2`), from which it rebuilds its state: its own docs say so
+(`self-hosting/manage/production.mdx`). Deleting a user appends a `user.removed` event with no
+content, frees its username, and deletes its rows from the tables ZITADEL answers from
+(`internal/query/projection/user.go`, `reduceUserRemoved`, v4.19.5); nothing in it deletes
+events. So the events that made the user, with its email and name, and its sessions' events, stay
+in that database, where nothing reads them for the user any more. Erasing them would mean editing
+ZITADEL's event store by hand, which ZITADEL does not support. The draft policy says this, for
+counsel.
 
 ## The phone app
 
