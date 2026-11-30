@@ -15,10 +15,17 @@ appId: ${APP_ID}
     timeout: 60000
 # Typed, not given in a link: the connect screen reads a link's address only as it opens. Each
 # field by its testID: on iOS, its words are a label of their own, and a tap there types nowhere.
-- tapOn:
-    id: "server-address"
-- eraseText: 60
-- inputText: ${SERVER}
+# A simulator sometimes drops what is typed into a field it has just focused: type again until
+# the field holds the address.
+- repeat:
+    while:
+      notVisible: ${SERVER}
+    times: 3
+    commands:
+      - tapOn:
+          id: "server-address"
+      - eraseText: 60
+      - inputText: ${SERVER}
 - hideKeyboard
 - tapOn: "Look up"
 # iOS's simulator is named as the phone is, and the app suggests that; Android's is a model id.
