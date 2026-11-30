@@ -55,6 +55,7 @@ a server from the phone. Choose light, dark or automatic in Settings.
 | `assets/`                  | The icon and splash screen, as SVG and the PNGs built from them, and the embedded fonts with their licenses.                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `test/lib/`                | The logic, under `bun test`, against the real server and its sign-in (`crates/server/examples/stand-in.rs`, as the protocol client's tests use), and the terminal's page in real headless Chromium, skipped where no browser is found.                                                                                                                                                                                                                                                                                            |
 | `test/screens/`            | The screens, under Jest with `jest-expo`, through Expo Router's in-memory router and Testing Library, against a small fake server.                                                                                                                                                                                                                                                                                                                                                                                                |
+| `store/`                   | What the App Store and Google Play are given: the listing's words, the screenshots and how they are taken (`scripts/store-shots.ts`, Maestro, the stand-in's demo), Play's feature graphic and icon. See [store/README.md](store/README.md).                                                                                                                                                                                                                                                                                      |
 
 Things it holds to:
 
@@ -293,6 +294,75 @@ just mobile-android
 Afterwards, `adb reverse tcp:8081 tcp:8081` and `just mobile-start` serve the code to the app already
 installed. A phone or emulator reaches a local server through `adb reverse tcp:8787 tcp:8787` and
 `adb reverse tcp:8080 tcp:8080` (31 §7), or uses staging, which an emulator reaches directly.
+
+### On Google Play
+
+The **Google Play** workflow (`.github/workflows/play.yml`) builds the release identity for
+Android, signs it with the upload key, holds its permissions to
+[`android-permissions.txt`](android-permissions.txt), and puts it on Play's **internal** track as
+a draft: **Actions**, **Google Play**, **Run workflow**, from `main`. Release the draft to testers in
+the Play Console. The run keeps the `.aab` for a week.
+
+- **Permissions.** A release asks for exactly the eight in `android-permissions.txt`, each with why.
+  Libraries add more (the microphone, storage, the overlay, biometrics, a dozen launchers' badge
+  counts), and `BLOCKED_PERMISSIONS` in `app.config.ts` takes them out of a release. The run reads
+  the built bundle's manifest with `bundletool` and fails on any difference, so a library that adds
+  one is caught before Play's data safety form goes out of date. `bun scripts/play.ts permissions
+<AndroidManifest.xml>` checks a manifest here: Gradle's `:app:processReleaseMainManifest` writes
+  the merged one under `android/app/build/intermediates/merged_manifest/release/`.
+- **The version.** The same `mobile-v` tags as TestFlight. `bump: none`, the default, builds the
+  newest tagged version, so run TestFlight with a bump and this after it, and both stores have the
+  same one. Play's version code is the minutes since 2020, so each upload's is higher than the last.
+- **`upload: false`** builds and checks without signing or uploading: what to run before the
+  secrets exist.
+
+Once, before the first run:
+
+1. **The app** in the Play Console, package `dev.yardsort.mobile`, with **Play App Signing** on (the
+   default): Play keeps the app's signing key, and the workflow signs with an upload key only.
+2. **An upload key**, made where nothing else sees it:
+
+   ```sh
+   keytool -genkeypair -v -keystore upload.keystore -alias upload -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+   Keep the keystore and its passwords in your password manager. A lost upload key is replaced by
+   asking Play's support, not by a new app.
+
+3. **The first release by hand.** Play accepts no upload through its API until an app has one. Run
+   the workflow with the upload key in and `upload: false`, download its `.aab`, and upload it to
+   **Internal testing** in the Console.
+4. **A service account** for the upload: in Google Cloud, a service account with a JSON key, then
+   in the Play Console, **Users and permissions**, **Invite new users**, its email, with access to
+   this app only and **Release to testing tracks**.
+5. **Firebase's `google-services.json`** for `dev.yardsort.mobile`, from the Firebase project whose
+   service account the server's `YARDSORT_FCM_CREDENTIALS` holds. Without it, a release builds
+   against `google-services.json`'s placeholder, and Android gets no notifications.
+6. **The secrets**, in a GitHub environment named `play`, admitting `main` only, as `testflight`
+   does:
+
+   | Secret                             | What                                     |
+   | ---------------------------------- | ---------------------------------------- |
+   | `ANDROID_UPLOAD_KEYSTORE`          | `upload.keystore`, in base64             |
+   | `ANDROID_UPLOAD_KEYSTORE_PASSWORD` | Its password                             |
+   | `ANDROID_UPLOAD_KEY_ALIAS`         | `upload`, or the alias it was made with  |
+   | `ANDROID_UPLOAD_KEY_PASSWORD`      | The key's password                       |
+   | `PLAY_SERVICE_ACCOUNT_JSON`        | The service account's JSON key, as it is |
+   | `GOOGLE_SERVICES_JSON`             | `google-services.json`, as it is         |
+
+   ```sh
+   base64 -w0 upload.keystore | gh secret set ANDROID_UPLOAD_KEYSTORE --env play
+   gh secret set ANDROID_UPLOAD_KEYSTORE_PASSWORD --env play
+   gh secret set ANDROID_UPLOAD_KEY_ALIAS --env play
+   gh secret set ANDROID_UPLOAD_KEY_PASSWORD --env play
+   gh secret set PLAY_SERVICE_ACCOUNT_JSON --env play < play-service-account.json
+   gh secret set GOOGLE_SERVICES_JSON --env play < google-services.json
+   ```
+
+   Delete the files from where they were made, but the keystore, which stays in the password manager.
+
+The upload is `bun scripts/play.ts upload`, calling the Play Developer API itself, so the service
+account's key reaches no third-party action.
 
 ## Checks
 

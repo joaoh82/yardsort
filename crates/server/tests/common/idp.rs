@@ -140,7 +140,16 @@ impl Idp {
             token_calls: 0,
             jwks_calls: 0,
             userinfo_calls: 0,
-            email: Email::InToken("someone@example.invalid".into()),
+            // A made-up address for the stand-in's demo (examples/stand-in.rs), on a domain kept
+            // for examples; the tests' own otherwise.
+            email: Email::InToken(
+                if std::env::var_os("YARDSORT_STAND_IN_DEMO").is_some() {
+                    "alex@example.com"
+                } else {
+                    "someone@example.invalid"
+                }
+                .into(),
+            ),
             access: HashMap::new(),
             subject: "someone".into(),
         }));

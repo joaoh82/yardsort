@@ -1,0 +1,170 @@
+name: Google Play
+
+# Build the phone app for Android, signed with the upload key, and put it on Play's internal track
+# as a draft, which the owner releases to testers in the Play Console. Run by hand from Actions,
+# like the TestFlight workflow; the secrets live in the `play` environment
+# (apps/mobile/README.md#google-play). Without the upload secrets, `upload: false` still builds the
+# bundle and holds its permissions to apps/mobile/android-permissions.txt.
+#
+# Versions are the phone app's `mobile-v` tags, shared with TestFlight: run TestFlight with a bump
+# and this with `none`, and both stores get the same version. Play's version code is minutes since
+# 2020, so each upload's is higher than the last.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version: none builds the newest tagged one (as TestFlight last made it), or raise a part"
+        type: choice
+        options: [none, patch, minor, major]
+        default: none
+      upload:
+        description: "Upload to the internal track (off: build and check only)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play
+  cancel-in-progress: false
+
+jobs:
+  play:
+    name: Build and upload
+    runs-on: ubuntu-latest
+    environment: play
+    permissions:
+      contents: write
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      APP_VARIANT: release
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: The secrets are all there
+        env:
+          UPLOAD: ${{ inputs.upload }}
+          ANDROID_UPLOAD_KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          names="GOOGLE_SERVICES"
+          if [ "$UPLOAD" = "true" ]; then
+            names="$names ANDROID_UPLOAD_KEYSTORE ANDROID_UPLOAD_KEYSTORE_PASSWORD ANDROID_UPLOAD_KEY_ALIAS ANDROID_UPLOAD_KEY_PASSWORD PLAY_SERVICE_ACCOUNT_JSON"
+          fi
+          missing=0
+          for name in $names; do
+            eval "value=\${$name}"
+            if [ -z "$value" ]; then
+              echo "::error::$name is not set in the play environment. See apps/mobile/README.md#google-play."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - run: bun install --frozen-lockfile
+
+      - name: Version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          version="$(bun scripts/version.ts "$BUMP")"
+          code="$(bun scripts/play.ts version-code)"
+          echo "Version $version, version code $code"
+          echo "Yardsort $version ($code)" >> "$GITHUB_STEP_SUMMARY"
+          echo "YARDSORT_VERSION=$version" >> "$GITHUB_ENV"
+          echo "YARDSORT_BUILD_NUMBER=$code" >> "$GITHUB_ENV"
+
+      - name: Generate the Android project
+        env:
+          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          printf '%s' "$GOOGLE_SERVICES" > "$RUNNER_TEMP/google-services.json"
+          GOOGLE_SERVICES_JSON="$RUNNER_TEMP/google-services.json" bunx expo prebuild --platform android --clean
+          rm -f "$RUNNER_TEMP/google-services.json"
+
+      - name: Build the bundle
+        env:
+          UPLOAD: ${{ inputs.upload }}
+          ANDROID_UPLOAD_KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        working-directory: apps/mobile/android
+        run: |
+          # Signed with the upload key through Gradle's injected signing properties, in a file of
+          # their own so no password is on a command line; Play re-signs with the app's key.
+          keystore="$RUNNER_TEMP/upload.keystore"
+          props="$RUNNER_TEMP/signing.properties"
+          trap 'rm -f "$keystore" "$props"' EXIT
+          if [ -n "$ANDROID_UPLOAD_KEYSTORE" ]; then
+            echo "$ANDROID_UPLOAD_KEYSTORE" | base64 --decode > "$keystore"
+            {
+              echo "android.injected.signing.store.file=$keystore"
+              echo "android.injected.signing.store.password=$ANDROID_UPLOAD_KEYSTORE_PASSWORD"
+              echo "android.injected.signing.key.alias=$ANDROID_UPLOAD_KEY_ALIAS"
+              echo "android.injected.signing.key.password=$ANDROID_UPLOAD_KEY_PASSWORD"
+            } > "$props"
+            cat "$props" >> gradle.properties
+          elif [ "$UPLOAD" = "true" ]; then
+            echo "::error::No upload key, and the bundle is to be uploaded."
+            exit 1
+          fi
+          ./gradlew --no-daemon bundleRelease
+          if [ -f "$props" ]; then sed -i '/^android\.injected\.signing\./d' gradle.properties; fi
+
+      - name: Its permissions are the listed ones
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/bundletool.jar" \
+            https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest \
+            --bundle android/app/build/outputs/bundle/release/app-release.aab > "$RUNNER_TEMP/manifest.xml"
+          bun scripts/play.ts permissions "$RUNNER_TEMP/manifest.xml"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yardsort-aab
+          path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 7
+
+      - name: Upload to the internal track
+        if: inputs.upload
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: bun scripts/play.ts upload android/app/build/outputs/bundle/release/app-release.aab
+
+      - name: Tag the version
+        if: inputs.upload && inputs.bump != 'none'
+        run: |
+          tag="mobile-v$YARDSORT_VERSION"
+          if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+            echo "$tag is already tagged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -m "Yardsort for the phone $YARDSORT_VERSION"
+          git push origin "$tag"

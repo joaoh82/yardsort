@@ -1,0 +1,41 @@
+# Let in: the screens the stores show, each saved as <n>-<name>.png in the run's output folder.
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible: "Done"
+    timeout: 30000
+- tapOn: "Done"
+- openLink: "yardsort://notification-list"
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "(?i)needs you"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 4-notifications
+- openLink: "yardsort://computer?host=${HOST}"
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "checkout-redesign.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 1-computer
+- tapOn: "checkout-redesign.*"
+- extendedWaitUntil:
+    visible: "Line up the checkout.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 2-workspace
+- tapOn: "Line up the checkout.*"
+- extendedWaitUntil:
+    visible: "Take control"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 3-terminal

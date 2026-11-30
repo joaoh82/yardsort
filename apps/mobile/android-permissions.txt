@@ -1,0 +1,13 @@
+# The permissions a release of the phone app asks for on Android, and why. The Play workflow
+# compares the built bundle's manifest with this list and fails on any difference: a library that
+# adds one is blocked in app.config.ts (BLOCKED_PERMISSIONS), or listed here with its reason.
+# Play's data safety form and the privacy inventory (docs/privacy/) are written from it.
+
+android.permission.INTERNET                  # the server, and the identity provider's sign-in
+android.permission.ACCESS_NETWORK_STATE      # whether there is a network, to reconnect when it is back
+android.permission.CAMERA                    # scanning the pairing code a computer shows
+android.permission.POST_NOTIFICATIONS        # an agent's notifications, once the person allows them
+android.permission.VIBRATE                   # a notification's vibration
+android.permission.WAKE_LOCK                 # Firebase Cloud Messaging delivering a notification
+com.google.android.c2dm.permission.RECEIVE   # Firebase Cloud Messaging
+dev.yardsort.mobile.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION  # AndroidX: the app's own receivers, kept private to it

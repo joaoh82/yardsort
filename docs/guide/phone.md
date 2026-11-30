@@ -62,6 +62,18 @@ through it**, so use one you run yourself or one run by someone you trust with t
 A Linux server with no screen can be the computer your phone reaches too: see
 [A computer with no screen](headless-host.md).
 
+## Accessibility
+
+- **Screen readers.** Every button, switch and field says what it is to VoiceOver and TalkBack, and
+  headings are marked as headings. A problem a screen shows is marked as an alert, and TalkBack
+  reads it out when it appears.
+- **Text size.** Every word in the app grows with the phone's own text size, apart from the
+  terminal, which keeps its columns so a program's screen still lines up. Chat shows the same
+  conversation in text that grows.
+- **Contrast.** Text is at least 4.5:1 against what it is drawn on, in the light and the dark
+  theme.
+- **Light or dark** follows the phone, or what you pick in Settings.
+
 ## Where to get it
 
 Not in the app stores yet. It is invite only while a small group tries it, and it will be in the
