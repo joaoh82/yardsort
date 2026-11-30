@@ -3,6 +3,13 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
+## Unreleased
+
+- **The host dashboard's tunnel address is shown as `https://`.** `yardsort-host dashboard`,
+  `status` and the page showed it as `http://…`, which is how rustunnel names it; the link
+  worked only because the tunnel redirects. It is now shown as it is served. Found on the first
+  run through a real tunnel. See [A tunnel](docs/guide/host-dashboard.md#a-tunnel).
+
 ## 0.46.0
 
 - **Schedules, triggers and workflows go on when you close Yardsort.** Smoke tests too, and it does not need

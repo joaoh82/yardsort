@@ -240,10 +240,6 @@ no SSH. The host runs rustunnel's client, which reaches out to a tunnel server; 
 listens on that computer. rustunnel is the one tunnel the dashboard works with: an address from
 another tunnel, or from a reverse proxy of your own, is refused as not this dashboard's.
 
-> **Not yet run through a real tunnel.** This part was built against rustunnel's documented
-> client and tested with a stand-in for it. If the real one behaves otherwise, the dashboard says
-> what the client said, under **Access**.
-
 **Read this before turning one on:**
 
 - **Anyone who has the address can reach the sign-in page.** Only a sign-in link from that

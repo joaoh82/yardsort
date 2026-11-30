@@ -1483,7 +1483,10 @@ Built the same day, in one piece: [47-host-dashboard](47-host-dashboard.md).
       is reached. Found on the way: a terminal's library needs style sheets the page's policy
       refused, so the page is now served with a nonce; and a refused sign-in must not make the
       host write a file each time, since anyone can cause one.
-- [ ] Run on a real server, and through a real tunnel, by the owner.
+- [x] Run on a real server, and through a real tunnel, by the owner: from 2026-11-20, on the
+      test server. Found: the tunnel's address was shown as `http://`, as rustunnel's server
+      names an `http` tunnel, where it is served over `https://`; shown as served since
+      2026-11-30 ([47](47-host-dashboard.md#a-real-tunnel-on-a-real-server)).
 - [ ] A real phone paired from the page.
 
 _Exit:_ a person installs `yardsort-host` on a new server with one line, asks it for a sign-in

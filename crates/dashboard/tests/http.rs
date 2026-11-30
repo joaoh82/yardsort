@@ -892,7 +892,7 @@ fn the_tunnel_is_kept_in_the_settings_and_its_address_becomes_one_of_the_dashboa
     let mut served = Served::start();
     executable(
         served.bin().join("rustunnel"),
-        "#!/bin/sh\necho '{\"event\":\"tunnel_ready\",\"public_url\":\"https://build-box.edge.example.test\"}'\nexec sleep 600\n",
+        "#!/bin/sh\necho '{\"event\":\"tunnel_ready\",\"public_url\":\"http://build-box.edge.example.test\"}'\nexec sleep 600\n",
     );
     served.sign_in();
     let public = "build-box.edge.example.test";
