@@ -26,6 +26,9 @@ jobs:
     env:
       APP_VARIANT: shots
       MAESTRO_VERSION: 2.12.1
+      # Maestro's driver can take longer to start on a fresh simulator than its default allows: the
+      # iPad's did on 2026-11-30.
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: 180000
     steps:
       - uses: actions/checkout@v5
 
