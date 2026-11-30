@@ -930,6 +930,11 @@ export const commands = {
 	/**  Remove a trigger and its history. The runs it started stay where they are. */
 	triggerRemove: (triggerId: string) => typedError<null, IpcError>(__TAURI_INVOKE("trigger_remove", { triggerId })),
 	/**
+	 *  Remove several triggers and their histories at once, as the Triggers view's selection does:
+	 *  all of them or none. How many were removed; one already gone is not an error.
+	 */
+	triggerRemoveMany: (triggerIds: string[]) => typedError<number, IpcError>(__TAURI_INVOKE("trigger_remove_many", { triggerIds })),
+	/**
 	 *  A project's smoke tests as its own checkout has them: what the composer offers a workspace
 	 *  that does not exist yet, which starts from that repository.
 	 */

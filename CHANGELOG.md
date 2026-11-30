@@ -16,6 +16,13 @@ has the downloads and the full commit lists.
   notifications are allowed, and the phone's text is held to readable contrast and the system's text
   size (see [Accessibility](docs/guide/phone.md#accessibility)). What the managed service keeps, and
   for how long, is written down in [Privacy](docs/privacy/data.md).
+- **Remove several triggers at once.** In the Triggers view, tick the box beside each trigger,
+  or the one above the list for all of them, and press **Remove selected…**. See
+  [Its history](docs/guide/triggers.md#its-history).
+- **A trigger goes with its workspace.** Deleting a workspace now removes its triggers and their
+  history, rather than leaving them behind as **no workspace**. Triggers already left like that
+  by an earlier version stay, to be given another workspace with **Edit…** or removed. Archiving
+  a workspace keeps them.
 
 ## 0.36.0
 

@@ -1387,6 +1387,8 @@ export const ipc = {
     unwrap(commands.triggerReset(triggerId)) as Promise<TriggerItem>,
   /** Remove a trigger and its history. The runs it started stay. */
   triggerRemove: (triggerId: string) => done(commands.triggerRemove(triggerId)),
+  /** Remove several triggers and their histories, all or none; how many were there. */
+  triggerRemoveMany: (triggerIds: string[]) => unwrap(commands.triggerRemoveMany(triggerIds)),
   /** A trigger was added, changed, switched or removed, gathered an event or fired, or a run it
    *  started ended. */
   onTriggersChanged: (handler: () => void) => events.triggersChanged.listen(() => handler()),

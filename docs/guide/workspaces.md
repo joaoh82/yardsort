@@ -266,7 +266,9 @@ back with it. Tick **Also delete its saved conversations** in the dialog to drop
 ### Delete workspace…
 
 Removes the folder and forgets the workspace. **The branch is always kept** — deleting a workspace
-never throws away commits. Delete the branch yourself with git if you want it gone.
+never throws away commits. Delete the branch yourself with git if you want it gone. The
+workspace's [triggers](triggers.md) go with it, with their history; its schedules stay, waiting
+for another workspace.
 
 `ys workspace delete <name>` does the same thing from a terminal, which is how a harness can
 remove a workspace it is finished with. See [the command line](cli.md#ys-workspace-delete-workspace).

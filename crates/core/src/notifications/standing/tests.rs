@@ -559,7 +559,7 @@ fn a_schedule_whose_run_waits_for_a_test_is_not_a_row_of_its_own() {
 }
 
 #[test]
-fn a_schedule_and_a_trigger_whose_workspace_is_gone_are_rows_under_their_project() {
+fn a_schedule_whose_workspace_is_gone_is_a_row_under_its_project_and_a_trigger_goes_with_it() {
     let f = Fixture::new();
     f.schedule("Nightly review", Some(&f.workspace));
     f.trigger("Review when done");
@@ -568,27 +568,25 @@ fn a_schedule_and_a_trigger_whose_workspace_is_gone_are_rows_under_their_project
         .execute("DELETE FROM workspaces WHERE id = ?", [&f.workspace])
         .unwrap();
     assert!(f.read());
-    let mut rows = f.list();
-    rows.sort_by_key(|row| row.title.clone());
-    assert_eq!(rows.len(), 2);
-    assert_eq!(rows[0].kind, NotificationKind::ScheduleNoWorkspace);
-    assert_eq!(rows[1].kind, NotificationKind::TriggerNoWorkspace);
-    for row in &rows {
-        assert_eq!(row.part, NotificationPart::Needs);
-        assert_eq!(row.workspace_id, None);
-        // What the workspace was called is kept by the schedule and the trigger.
-        assert_eq!(row.workspace_name, "fix-timezone-offsets");
-        assert_eq!(row.project_name, "weather-cli");
-    }
+    let rows = f.list();
+    assert_eq!(rows.len(), 1, "the trigger went with its workspace");
+    let row = &rows[0];
+    assert_eq!(row.kind, NotificationKind::ScheduleNoWorkspace);
+    assert_eq!(row.part, NotificationPart::Needs);
+    assert_eq!(row.workspace_id, None);
+    // What the workspace was called is kept by the schedule.
+    assert_eq!(row.workspace_name, "fix-timezone-offsets");
+    assert_eq!(row.project_name, "weather-cli");
     assert!(!f.read());
 
-    // Removed, they wait on nobody.
-    let schedule = rows[0].subject_id.clone().unwrap();
+    // Removed, it waits on nobody.
+    let schedule = row.subject_id.clone().unwrap();
     assert!(f.store.remove_schedule(&schedule).unwrap());
     assert!(f.read());
-    let rows = f.list();
-    assert_eq!(rows.len(), 1, "a row whose schedule is gone is not shown");
-    assert_eq!(rows[0].kind, NotificationKind::TriggerNoWorkspace);
+    assert!(
+        f.list().is_empty(),
+        "a row whose schedule is gone is not shown"
+    );
 }
 
 #[test]
