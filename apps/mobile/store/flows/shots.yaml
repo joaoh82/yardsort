@@ -6,10 +6,12 @@ appId: ${APP_ID}
     timeout: 30000
 - tapOn: "Done"
 - openLink: "yardsort://notification-list"
-- runFlow:
-    when:
+- repeat:
+    while:
       visible: "Open"
+    times: 5
     commands:
+      - waitForAnimationToEnd
       - tapOn: "Open"
 - extendedWaitUntil:
     visible: "(?i)needs you"
@@ -17,10 +19,12 @@ appId: ${APP_ID}
 - waitForAnimationToEnd
 - takeScreenshot: 4-notifications
 - openLink: "yardsort://computer?host=${HOST}"
-- runFlow:
-    when:
+- repeat:
+    while:
       visible: "Open"
+    times: 5
     commands:
+      - waitForAnimationToEnd
       - tapOn: "Open"
 - extendedWaitUntil:
     visible: "checkout-redesign.*"

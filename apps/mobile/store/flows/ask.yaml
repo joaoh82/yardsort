@@ -1,11 +1,13 @@
 # A pairing link is open: ask the computer, which the script then approves at the stand-in.
 appId: ${APP_ID}
 ---
-# iOS may ask before it opens a link in the app.
-- runFlow:
-    when:
+# iOS asks before it opens a link in the app; a tap while its prompt still moves is missed.
+- repeat:
+    while:
       visible: "Open"
+    times: 5
     commands:
+      - waitForAnimationToEnd
       - tapOn: "Open"
 - extendedWaitUntil:
     visible: "Ask the computer"
