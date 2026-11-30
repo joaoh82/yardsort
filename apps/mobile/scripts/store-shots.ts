@@ -163,12 +163,11 @@ async function main(): Promise<void> {
       PHONE_NAME: platform === "android" ? "Pixel" : "iPhone",
       HOST: stand.ready.host,
     };
-    // A first launch, its own: a link that also starts the app has more to wait on.
+    // A first launch shows the connect screen, where the flow types the stand-in's address.
     if (platform === "ios") run("xcrun", ["simctl", "launch", device ?? "booted", APP_ID], true);
     else run("adb", ["shell", `monkey -p ${APP_ID} -c android.intent.category.LAUNCHER 1`], true);
     await new Promise((done) => setTimeout(done, 8_000));
-    open(platform, `yardsort://connect?address=${encodeURIComponent(server.origin)}`, device);
-    maestro("sign-in.yaml", vars, device);
+    maestro("sign-in.yaml", { ...vars, SERVER: server.origin }, device);
 
     const offer = (await stand.ask({ op: "offer" })).ok as { link: string };
     open(platform, offer.link, device);
