@@ -75,7 +75,7 @@ jobs:
       - name: Take them
         run: |
           shoot() {
-            kind="$1"; folder="$2"
+            kind="$1"; folder="$2"; name="$3"
             # The highest model number, not the last listed: Apple's list is not in model order.
             type="$(xcrun simctl list devicetypes -j | jq -r --arg k "$kind" \
               '[.devicetypes[] | select(.name | test($k))]
@@ -83,7 +83,8 @@ jobs:
             runtime="$(xcrun simctl list runtimes -j | jq -r \
               '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | last | .identifier')"
             echo "$kind: $type on $runtime"
-            udid="$(xcrun simctl create shots "$type" "$runtime")"
+            # Named as the phone would be: the app suggests the device's name for itself.
+            udid="$(xcrun simctl create "$name" "$type" "$runtime")"
             xcrun simctl boot "$udid"
             xcrun simctl bootstatus "$udid"
             xcrun simctl ui "$udid" appearance dark
@@ -96,12 +97,17 @@ jobs:
             xcrun simctl shutdown "$udid"
             xcrun simctl delete "$udid"
           }
-          shoot '^iPhone [0-9]+ Pro Max$' iphone-6.9
-          shoot '^iPad Pro 13-inch' ipad-13
+          # Typing through Apple's test framework is dropped while the simulator believes a hardware
+          # keyboard is connected.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          shoot '^iPhone [0-9]+ Pro Max$' iphone-6.9 iPhone
+          shoot '^iPad Pro 13-inch' ipad-13 iPad
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: store-screenshots-ios
           path: ${{ runner.temp }}/shots
+          # Maestro keeps a failed run's record in a folder named .maestro.
+          include-hidden-files: true
           retention-days: 30

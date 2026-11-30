@@ -21,11 +21,16 @@ appId: ${APP_ID}
 - inputText: ${SERVER}
 - hideKeyboard
 - tapOn: "Look up"
-- tapOn:
-    id: "phone-name"
-- eraseText: 40
-- inputText: ${PHONE_NAME}
-- hideKeyboard
+# iOS's simulator is named as the phone is, and the app suggests that; Android's is a model id.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: "phone-name"
+      - eraseText: 40
+      - inputText: ${PHONE_NAME}
+      - hideKeyboard
 - scrollUntilVisible:
     element: "Sign in"
 - tapOn: "Sign in"
