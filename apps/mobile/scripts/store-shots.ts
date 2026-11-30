@@ -67,11 +67,15 @@ async function standIn(): Promise<{
   };
 }
 
+/** Where Maestro keeps each run's record (its screens and hierarchy), for a failure to be read. */
+let debugOutput: string | undefined;
+
 function maestro(flow: string, vars: Record<string, string>, device?: string, out?: string): void {
   const args = [
     ...(device ? ["--device", device] : []),
     "test",
     ...(out ? ["--test-output-dir", out] : []),
+    ...(debugOutput ? ["--debug-output", join(debugOutput, flow.replace(/\.yaml$/, ""))] : []),
     join(FLOWS, flow),
   ];
   for (const [name, value] of Object.entries(vars)) args.push("-e", `${name}=${value}`);
@@ -146,6 +150,7 @@ async function main(): Promise<void> {
   }
   const out = resolve(folder);
   mkdirSync(out, { recursive: true });
+  debugOutput = join(out, "debug");
 
   const stand = await standIn();
   try {
@@ -158,6 +163,10 @@ async function main(): Promise<void> {
       PHONE_NAME: platform === "android" ? "Pixel" : "iPhone",
       HOST: stand.ready.host,
     };
+    // A first launch, its own: a link that also starts the app has more to wait on.
+    if (platform === "ios") run("xcrun", ["simctl", "launch", device ?? "booted", APP_ID], true);
+    else run("adb", ["shell", `monkey -p ${APP_ID} -c android.intent.category.LAUNCHER 1`], true);
+    await new Promise((done) => setTimeout(done, 8_000));
     open(platform, `yardsort://connect?address=${encodeURIComponent(server.origin)}`, device);
     maestro("sign-in.yaml", vars, device);
 
@@ -173,15 +182,16 @@ async function main(): Promise<void> {
     await stand.ask({ op: "agentWaits" });
 
     // Maestro keeps a run's screenshots in a dated folder of its own; the stores want them flat.
-    const run = join(out, "maestro");
-    rmSync(run, { recursive: true, force: true });
-    maestro("shots.yaml", vars, device, run);
-    for (const file of readdirSync(run, { recursive: true, encoding: "utf8" })) {
+    const taken = join(out, "maestro");
+    rmSync(taken, { recursive: true, force: true });
+    maestro("shots.yaml", vars, device, taken);
+    for (const file of readdirSync(taken, { recursive: true, encoding: "utf8" })) {
       if (file.endsWith(".png") && file.includes("takeScreenshot")) {
-        renameSync(join(run, file), join(out, file.split("/").at(-1)!));
+        renameSync(join(taken, file), join(out, file.split("/").at(-1)!));
       }
     }
-    rmSync(run, { recursive: true, force: true });
+    rmSync(taken, { recursive: true, force: true });
+    rmSync(debugOutput, { recursive: true, force: true });
     console.log(`Saved in ${out}`);
   } finally {
     stand.stop();

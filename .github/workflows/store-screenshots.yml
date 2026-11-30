@@ -73,8 +73,10 @@ jobs:
         run: |
           shoot() {
             kind="$1"; folder="$2"
+            # The highest model number, not the last listed: Apple's list is not in model order.
             type="$(xcrun simctl list devicetypes -j | jq -r --arg k "$kind" \
-              '[.devicetypes[] | select(.name | test($k))] | last | .identifier')"
+              '[.devicetypes[] | select(.name | test($k))]
+               | sort_by(.name | [scan("[0-9]+")] | map(tonumber)) | last | .identifier')"
             runtime="$(xcrun simctl list runtimes -j | jq -r \
               '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | last | .identifier')"
             echo "$kind: $type on $runtime"
@@ -83,12 +85,16 @@ jobs:
             xcrun simctl bootstatus "$udid"
             xcrun simctl ui "$udid" appearance dark
             xcrun simctl install "$udid" "$APP"
-            bun scripts/store-shots.ts ios "$RUNNER_TEMP/shots/$folder" "$udid"
+            # On a failure, what the simulator showed, beside Maestro's own record in the folder.
+            if ! bun scripts/store-shots.ts ios "$RUNNER_TEMP/shots/$folder" "$udid"; then
+              xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/shots/$folder/failed.png" || true
+              exit 1
+            fi
             xcrun simctl shutdown "$udid"
             xcrun simctl delete "$udid"
           }
-          shoot 'iPhone [0-9]+ Pro Max' iphone-6.9
-          shoot 'iPad Pro 13-inch' ipad-13
+          shoot '^iPhone [0-9]+ Pro Max$' iphone-6.9
+          shoot '^iPad Pro 13-inch' ipad-13
 
       - uses: actions/upload-artifact@v4
         if: always()
