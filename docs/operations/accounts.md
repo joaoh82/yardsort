@@ -83,7 +83,9 @@ deleted. Nothing on their devices is deleted.
 
 It does not delete the user at the identity provider. If they asked to be forgotten there too,
 delete the user in ZITADEL's console afterwards (their page, _Delete_). Signing in again before
-that makes a new, empty account.
+that makes a new, empty account. ZITADEL then stops using their email and name, but keeps the
+events that recorded them, as it keeps every event ([what Yardsort
+keeps](../privacy/data.md#the-identity-provider)): say so if they ask what is left.
 
 Answer the person at the address they wrote from: it was deleted, when, and that what is on their
 devices is theirs to remove.

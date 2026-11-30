@@ -32,7 +32,7 @@ This policy covers the managed Yardsort service at `remote.yardsort.sh` and its 
 
 | What                                                                                                                                                                 | Why                                                          | How long                                                                                                                                                        |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Your email address, your name, and your password (hashed), at our sign-in service                                                                                    | To sign you in, and to email you a code                      | Until you ask us to delete your sign-in                                                                                                                         |
+| Your email address, your name, your password (hashed), and each sign-in's IP address and browser, at our sign-in service                                             | To sign you in, and to email you a code                      | Until you ask us to delete your sign-in; see below for what stays                                                                                               |
 | Your account's id at the sign-in service                                                                                                                             | To know which account is yours                               | Until you delete your account                                                                                                                                   |
 | Each phone and computer you sign in: its name (a phone suggests its own, which often includes yours), its kind and platform, when it was last seen                   | To show and manage your devices                              | Until you delete your account                                                                                                                                   |
 | Which phones may reach which computers, and for which projects                                                                                                       | To let only your phones in                                   | Until you delete your account                                                                                                                                   |
@@ -58,8 +58,12 @@ internal ids for the account and its devices, computers and permissions, the rea
 revocation, and the time, so that restoring a backup cannot bring the account back; and hashes of your
 devices' credentials, linked to nothing, for up to 90 days, so a device is told why it was signed
 out. Database backups keep a deleted account for up to one day, then it is gone from them too.
-**[Our sign-in service keeps a history of its own changes: what deleting a user there removes, to
-be checked before this is published.]**
+When we delete your sign-in at our sign-in service, you can no longer sign in and it no longer
+shows or uses your email and name. The service keeps its records as a history of changes that it
+does not erase, so the entries that created your sign-in, with your email and name, and your
+sign-ins' IP addresses and browsers, stay in its database.
+**[Counsel: whether this is acceptable as it stands, or needs a retention period, a different
+identity provider, or editing that history by hand.]**
 
 ## Who processes it for us
 
