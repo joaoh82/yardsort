@@ -781,9 +781,24 @@ text that are buttons with too little to press (in Chat), now reaching 12 points
 pressable, a label on every field and switch, and no text that refuses the system's size. The
 phone's guide has an Accessibility section. Not done: a run with VoiceOver and TalkBack on a phone.
 
+**The store assets** ([`apps/mobile/store/`](../../apps/mobile/store/README.md)). The listing's
+words, a draft for the owner, every claim one the phone guide makes, no price and no other
+company's name among the keywords. Play's feature graphic and icon. And screenshots that nothing
+real is in: the stand-in gained a demo (`YARDSORT_STAND_IN_DEMO=1`): a computer called
+Workstation with three made-up projects, each workspace a real worktree of a throwaway repository,
+an agent's finished turn in its terminal, `alex@example.com` on a server called Yardsort. A
+screenshots build of the app (`APP_VARIANT=shots`, the release's identity with plain HTTP allowed to
+this machine, never uploaded) is signed in, paired and walked by
+[Maestro](https://maestro.dev) (2.12.1, from its release with its checksum checked) through
+`store/flows/` by `scripts/store-shots.ts`: a computer's workspaces, a workspace, its agent's
+terminal, Notifications. Play's four were taken on this computer's emulator on 2026-11-30, at
+1080×2160 since Play refuses anything longer than twice its width. The App Store's come from the
+**Store screenshots** workflow on simulators, the newest 6.9" iPhone and 13" iPad, which can run
+only once the workflow is on `main`.
+
 **Proof.** `test/lib/play.test.ts`: version codes; the gate naming a permission asked for and not
 listed, and one listed and no longer asked for; the committed list naming nothing the release
 blocks; the release keeping Firebase Messaging from starting by itself; and the upload's calls
 against a stand-in that checks the service account's signature. Not yet: a run of the workflow (the
-`play` environment's secrets are the owner's), the store assets, and the slice's own proof, both
-apps accepted.
+`play` environment's secrets are the owner's), the App Store's screenshots from the workflow, and
+the slice's own proof, both apps accepted.

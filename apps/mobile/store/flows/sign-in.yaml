@@ -1,0 +1,30 @@
+# Sign the screenshots build in to the stand-in, from its connect screen (scripts/store-shots.ts
+# opens it with the address filled in). The stand-in's identity provider signs in at once.
+appId: ${APP_ID}
+---
+# iOS may ask before it opens a link in the app.
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Look up"
+    timeout: 60000
+- tapOn: "Look up"
+- tapOn: "Name this phone"
+- eraseText: 40
+- inputText: ${PHONE_NAME}
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Sign in"
+- tapOn: "Sign in"
+# iOS asks before a sign-in session opens the browser.
+- runFlow:
+    when:
+      visible: "Continue"
+    commands:
+      - tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Pair a computer"
+    timeout: 60000

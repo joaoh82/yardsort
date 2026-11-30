@@ -1,0 +1,98 @@
+name: Store screenshots
+
+# The App Store's iPhone and iPad screenshots, taken the same way each time: the app's screenshots
+# build on iOS simulators, signed in to the stand-in dressed as a demo, walked through by Maestro
+# (apps/mobile/scripts/store-shots.ts, apps/mobile/store/). It signs nothing and needs no secret.
+# Play's come from the same script on an Android emulator (apps/mobile/store/README.md).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-screenshots
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    name: iPhone and iPad
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      APP_VARIANT: shots
+      MAESTRO_VERSION: 2.12.1
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      # Maestro runs on Java 17.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Maestro, at a pinned version, its checksum checked
+        run: |
+          cd "$RUNNER_TEMP"
+          base="https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION"
+          curl -fsSLO "$base/maestro.zip"
+          curl -fsSLO "$base/checksums_sha256.txt"
+          grep ' maestro.zip' checksums_sha256.txt | shasum -a 256 -c -
+          unzip -q maestro.zip
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+
+      - name: The stand-in
+        working-directory: .
+        run: cargo build -p yardsort-server --example stand-in
+
+      - run: bun install --frozen-lockfile
+
+      - name: Build for the simulator
+        run: |
+          bunx expo prebuild --platform ios --clean
+          xcodebuild -workspace ios/Yardsort.xcworkspace -scheme Yardsort -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO -quiet
+          echo "APP=$(ls -d "$RUNNER_TEMP"/build/Build/Products/Release-iphonesimulator/*.app)" >> "$GITHUB_ENV"
+
+      # The App Store's largest sizes, which it scales down for the rest: a 6.9" iPhone and a 13"
+      # iPad. The newest of each this Xcode has.
+      - name: Take them
+        run: |
+          shoot() {
+            kind="$1"; folder="$2"
+            type="$(xcrun simctl list devicetypes -j | jq -r --arg k "$kind" \
+              '[.devicetypes[] | select(.name | test($k))] | last | .identifier')"
+            runtime="$(xcrun simctl list runtimes -j | jq -r \
+              '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | last | .identifier')"
+            echo "$kind: $type on $runtime"
+            udid="$(xcrun simctl create shots "$type" "$runtime")"
+            xcrun simctl boot "$udid"
+            xcrun simctl bootstatus "$udid"
+            xcrun simctl ui "$udid" appearance dark
+            xcrun simctl install "$udid" "$APP"
+            bun scripts/store-shots.ts ios "$RUNNER_TEMP/shots/$folder" "$udid"
+            xcrun simctl shutdown "$udid"
+            xcrun simctl delete "$udid"
+          }
+          shoot 'iPhone [0-9]+ Pro Max' iphone-6.9
+          shoot 'iPad Pro 13-inch' ipad-13
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-screenshots-ios
+          path: ${{ runner.temp }}/shots
+          retention-days: 30

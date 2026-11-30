@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- Google Play's feature graphic, 1024×500. Rendered to feature-graphic.png by README.md's
+     command: the app icon's mark and the app's own fonts, nothing else. -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: Inter;
+        font-weight: 600;
+        src: url("../assets/fonts/Inter-SemiBold.ttf");
+      }
+      @font-face {
+        font-family: Inter;
+        font-weight: 400;
+        src: url("../assets/fonts/Inter-Regular.ttf");
+      }
+      @font-face {
+        font-family: Mono;
+        src: url("../assets/fonts/JetBrainsMono-Regular.ttf");
+      }
+      html,
+      body {
+        margin: 0;
+        width: 1024px;
+        height: 500px;
+        background: #0f1115;
+        overflow: hidden;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        gap: 56px;
+        padding: 0 88px;
+        box-sizing: border-box;
+      }
+      svg {
+        width: 220px;
+        height: 220px;
+        flex: none;
+      }
+      h1 {
+        font: 600 76px/1 Inter;
+        color: #e8eaed;
+        margin: 0 0 22px;
+        letter-spacing: -1.5px;
+      }
+      p {
+        font: 400 30px/1.35 Inter;
+        color: #9aa3af;
+        margin: 0;
+        max-width: 560px;
+      }
+      code {
+        font: 22px Mono;
+        color: #f5b83d;
+        display: block;
+        margin-top: 28px;
+      }
+    </style>
+  </head>
+  <body>
+    <svg viewBox="0 0 1024 1024" aria-hidden="true">
+      <rect width="1024" height="1024" rx="230" fill="#14171c" />
+      <g transform="translate(512 512) scale(1.26) translate(-512 -512)">
+        <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="56">
+          <path d="M232 512 H380 C470 512 470 312 560 312 H792" stroke="#e8eaed" />
+          <path d="M232 512 H380 C470 512 470 712 560 712 H792" stroke="#e8eaed" />
+          <path d="M232 512 H792" stroke="#f5b83d" />
+        </g>
+        <circle cx="232" cy="512" r="48" fill="#f5b83d" />
+        <g fill="#14171c" stroke-width="28">
+          <circle cx="792" cy="312" r="40" stroke="#e8eaed" />
+          <circle cx="792" cy="512" r="40" stroke="#f5b83d" />
+          <circle cx="792" cy="712" r="40" stroke="#e8eaed" />
+        </g>
+      </g>
+    </svg>
+    <div>
+      <h1>Yardsort</h1>
+      <p>The coding agents on your computer, from your phone.</p>
+      <code>watch · answer · start new work</code>
+    </div>
+  </body>
+</html>

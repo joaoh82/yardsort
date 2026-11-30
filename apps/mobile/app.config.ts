@@ -6,12 +6,16 @@
  * its own name and bundle identifier, the same `yardsort` scheme (31 §5). The system's sign-in
  * session hands its answer to the app that opened it, so two apps with one scheme do not mix.
  * `APP_VARIANT=release` builds the release identity, which `just mobile-testflight` does.
+ * `APP_VARIANT=shots` builds it too, for the stores' screenshots only (scripts/store-shots.ts):
+ * a release that may also reach a server on this machine over plain HTTP, as the stand-in serves.
+ * Never uploaded anywhere.
  */
 
 import type { ConfigContext, ExpoConfig } from "expo/config";
 import { AndroidConfig, type ConfigPlugin, withAndroidManifest } from "expo/config-plugins";
 
-const release = process.env.APP_VARIANT === "release";
+const shots = process.env.APP_VARIANT === "shots";
+const release = process.env.APP_VARIANT === "release" || shots;
 const identifier = release ? "dev.yardsort.mobile" : "dev.yardsort.mobile.development";
 
 /**
@@ -95,6 +99,7 @@ const app = ({ config }: ConfigContext): ExpoConfig => ({
     config: { usesNonExemptEncryption: false },
     // A release build talks to production APNs. A development build talks to the sandbox.
     entitlements: { "aps-environment": release ? "production" : "development" },
+    ...(shots ? { infoPlist: { NSAppTransportSecurity: { NSAllowsLocalNetworking: true } } } : {}),
   },
   android: {
     package: identifier,
@@ -159,4 +164,15 @@ const app = ({ config }: ConfigContext): ExpoConfig => ({
   ],
 });
 
-export default (context: ConfigContext): ExpoConfig => withoutMessagingAutoInit(app(context));
+/** A screenshots build reaches the stand-in on this machine, which serves plain HTTP. */
+const withLocalHttp: ConfigPlugin = (config) =>
+  withAndroidManifest(config, (manifest) => {
+    const app = AndroidConfig.Manifest.getMainApplicationOrThrow(manifest.modResults);
+    app.$["android:usesCleartextTraffic"] = "true";
+    return manifest;
+  });
+
+export default (context: ConfigContext): ExpoConfig => {
+  const config = withoutMessagingAutoInit(app(context));
+  return shots ? withLocalHttp(config) : config;
+};

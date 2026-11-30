@@ -60,6 +60,11 @@
 //! managed server does (`yardsort_server::entitlements`), and sends it
 //! `YARDSORT_ENTITLEMENTS_TOKEN` when that is set too. Unset, everything is allowed.
 //!
+//! With `YARDSORT_STAND_IN_DEMO=1`, it is dressed for the stores' screenshots
+//! (`apps/mobile/scripts/store-shots.ts`): the host is a "Workstation" with made-up projects and
+//! workspaces, and its terminal shows an agent's finished turn instead of printing lines back. No
+//! test uses it; nothing in it is real.
+//!
 //! It stops when stdin closes, so a test that dies takes it with it. Nothing here is a secret
 //! worth keeping: the server, its keys and its accounts last as long as the process.
 
@@ -130,9 +135,9 @@ async fn main() -> Result<(), String> {
         entitlements()?,
     )
     .await;
-    let credentials = served
-        .sign_in("someone", "Stand-in host", DeviceKind::Host)
-        .await;
+    let demo = std::env::var_os("YARDSORT_STAND_IN_DEMO").is_some();
+    let host_name = if demo { DEMO_HOST } else { "Stand-in host" };
+    let credentials = served.sign_in("someone", host_name, DeviceKind::Host).await;
     let client = Client::new(served.base.as_str()).map_err(|e| e.to_string())?;
     let session = Arc::new(tokio::sync::Mutex::new(Session::new(
         client.clone(),
@@ -144,12 +149,15 @@ async fn main() -> Result<(), String> {
             &shared.now().await?,
             &HostRegistration {
                 host: None,
-                name: "Stand-in host".into(),
+                name: host_name.into(),
             },
         )
         .await
         .map_err(|e| e.to_string())?;
-    let here = Here::new(&host)?;
+    let here = Here::new(&host, demo)?;
+    if demo {
+        here.converse(DEMO_ASKED)?;
+    }
     let mut connector = Some(connect(&host, &session, &here).await?);
     say(json!({"ready": {
         "server": served.base.as_str(),
@@ -474,26 +482,70 @@ struct Here {
 }
 
 impl Here {
-    /// A throwaway workspace with one program in it, watched from here.
-    fn new(host: &HostSummary) -> Result<Arc<Self>, String> {
+    /// A throwaway workspace with one program in it, watched from here. Dressed for the stores'
+    /// screenshots when `demo`: more projects and workspaces, and an agent's turn on screen.
+    fn new(host: &HostSummary, demo: bool) -> Result<Arc<Self>, String> {
         let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
         let store = Store::open(&dir.path().join("yardsort.db")).map_err(|e| e.to_string())?;
+        let at = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+        let (project_name, workspace_name, branch) = if demo {
+            ("storefront", "checkout-redesign", Some("checkout-redesign"))
+        } else {
+            ("demo", "work", None)
+        };
+        if demo {
+            demo_git(
+                &at(project_name),
+                Some((workspace_name, &at(&format!("{project_name}-wt")))),
+            )?;
+        }
         let project = store
-            .add_project("demo", &dir.path().join("demo").to_string_lossy())
+            .add_project(project_name, &at(project_name))
             .map_err(|e| e.to_string())?;
         let workspace = store
             .add_worktree(
                 &project.id,
-                "work",
-                &dir.path().join("demo-wt").to_string_lossy(),
-                None,
-                None,
+                workspace_name,
+                &at(&format!("{project_name}-wt")),
+                branch,
+                branch.map(|_| "main"),
             )
             .map_err(|e| e.to_string())?;
+        if demo {
+            for (name, workspaces) in DEMO_PROJECTS {
+                demo_git(&at(name), None)?;
+                let id = if *name == project_name {
+                    project.id.clone()
+                } else {
+                    store
+                        .add_project(name, &at(name))
+                        .map_err(|e| e.to_string())?
+                        .id
+                };
+                for workspace in *workspaces {
+                    demo_git(
+                        &at(name),
+                        Some((workspace, &at(&format!("{name}-{workspace}")))),
+                    )?;
+                    store
+                        .add_worktree(
+                            &id,
+                            workspace,
+                            &at(&format!("{name}-{workspace}")),
+                            Some(workspace),
+                            Some("main"),
+                        )
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+        }
         let terminals = PtyHost::new(Arc::new(|_| {}));
-        let program = terminals
-            .spawn(echo_lines(&workspace.id))
-            .map_err(|e| e.to_string())?;
+        let plan = if demo && !cfg!(windows) {
+            demo_turn(&workspace.id)
+        } else {
+            echo_lines(&workspace.id)
+        };
+        let program = terminals.spawn(plan).map_err(|e| e.to_string())?;
         let seen = Arc::new(Mutex::new(String::new()));
         let watching = Arc::clone(&seen);
         // Watched, not attached as a terminal: a terminal is the one left to answer the
@@ -701,6 +753,86 @@ impl Serving for Here {
             pulls: None,
             notifications: Some(&self.notifications),
         });
+    }
+}
+
+/// The demo's computer, projects and the workspaces beside the one with a terminal.
+const DEMO_HOST: &str = "Workstation";
+const DEMO_ASKED: &str = "Line up the checkout summary's totals";
+const DEMO_PROJECTS: &[(&str, &[&str])] = &[
+    ("storefront", &["cart-totals", "gift-cards"]),
+    ("api", &["rate-limits", "webhooks-retry"]),
+    ("docs-site", &["search-index"]),
+];
+
+/// A demo project's repository at `root`, made once with one commit on `main`, and a worktree on
+/// a branch of its own when `worktree` names one, so each workspace has a folder and a branch.
+fn demo_git(root: &str, worktree: Option<(&str, &str)>) -> Result<(), String> {
+    let git = |args: &[&str]| -> Result<(), String> {
+        let done = std::process::Command::new("git")
+            .args([
+                "-c",
+                "user.name=Demo",
+                "-c",
+                "user.email=demo@example.com",
+                "-C",
+                root,
+            ])
+            .args(args)
+            .output()
+            .map_err(|e| e.to_string())?;
+        if done.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&done.stderr).into_owned())
+        }
+    };
+    if !std::path::Path::new(root).join(".git").exists() {
+        std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
+        git(&["init", "-q", "-b", "main"])?;
+        std::fs::write(
+            std::path::Path::new(root).join("README.md"),
+            "A demo project.\n",
+        )
+        .map_err(|e| e.to_string())?;
+        git(&["add", "README.md"])?;
+        git(&["commit", "-q", "-m", "Start"])?;
+    }
+    if let Some((branch, path)) = worktree {
+        git(&["worktree", "add", "-q", "-b", branch, path])?;
+    }
+    Ok(())
+}
+
+/// An agent's finished turn, as a terminal shows one, then quiet: what the demo's screenshots
+/// show. Made up, and drawn by no real program.
+fn demo_turn(workspace: &str) -> LaunchPlan {
+    let script = r#"stty -echo
+cat <<'TURN'
+storefront · checkout-redesign
+
+> Line up the checkout summary's totals, tax and shipping
+
+  Read    src/checkout/Summary.tsx
+  Read    src/checkout/totals.ts
+  Edit    src/checkout/Summary.tsx   +48 −21
+  Run     bun test checkout
+
+  ✓ totals add tax after discounts
+  ✓ shipping is free over the threshold
+  ✓ the summary lines up at every width
+  3 passed (412 ms)
+
+  Subtotal, discount, tax and shipping now sit in one
+  aligned column, and the total is bold. Shall I open
+  a pull request?
+
+TURN
+exec cat > /dev/null"#;
+    LaunchPlan {
+        program: "/bin/sh".into(),
+        args: vec!["-c".into(), script.into()],
+        ..echo_lines(workspace)
     }
 }
 

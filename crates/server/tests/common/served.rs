@@ -172,7 +172,13 @@ impl Served {
         let service = ControlService::new(
             ServerConfig {
                 server: ServerId::new("srv-test").unwrap(),
-                name: "Test server".into(),
+                // The stand-in's demo, for the stores' screenshots (examples/stand-in.rs), names
+                // the managed service; every test is served as the test server.
+                name: if std::env::var_os("YARDSORT_STAND_IN_DEMO").is_some() {
+                    "Yardsort".into()
+                } else {
+                    "Test server".into()
+                },
                 public_url: base.clone(),
                 provider: ProviderConfig {
                     issuer: idp.issuer(),
