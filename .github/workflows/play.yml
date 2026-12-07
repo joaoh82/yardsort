@@ -128,7 +128,9 @@ jobs:
               echo "android.injected.signing.key.alias=$ANDROID_UPLOAD_KEY_ALIAS"
               echo "android.injected.signing.key.password=$ANDROID_UPLOAD_KEY_PASSWORD"
             } > "$props"
-            cat "$props" >> gradle.properties
+            # Expo's gradle.properties ends without a newline: without one here, the first line
+            # joins its last, `expo.inlineModules.watchedDirectories=[]`, and autolinking fails.
+            { echo; cat "$props"; } >> gradle.properties
           elif [ "$UPLOAD" = "true" ]; then
             echo "::error::No upload key, and the bundle is to be uploaded."
             exit 1
