@@ -1,21 +1,43 @@
-# Sign the screenshots build in to the stand-in, from its connect screen (scripts/store-shots.ts
-# opens it with the address filled in). The stand-in's identity provider signs in at once.
+# Sign the screenshots build in to the stand-in, from the connect screen a first launch shows
+# (scripts/store-shots.ts). The stand-in's identity provider signs in at once.
 appId: ${APP_ID}
 ---
-# iOS may ask before it opens a link in the app.
-- runFlow:
-    when:
+# iOS asks before it opens a link in the app; a tap while its prompt still moves is missed.
+- repeat:
+    while:
       visible: "Open"
+    times: 5
     commands:
+      - waitForAnimationToEnd
       - tapOn: "Open"
 - extendedWaitUntil:
     visible: "Look up"
     timeout: 60000
-- tapOn: "Look up"
-- tapOn: "Name this phone"
-- eraseText: 40
-- inputText: ${PHONE_NAME}
+# Typed, not given in a link: the connect screen reads a link's address only as it opens. Each
+# field by its testID: on iOS, its words are a label of their own, and a tap there types nowhere.
+# A simulator sometimes drops what is typed into a field it has just focused: type again until
+# the field holds the address.
+- repeat:
+    while:
+      notVisible: ${SERVER}
+    times: 3
+    commands:
+      - tapOn:
+          id: "server-address"
+      - eraseText: 60
+      - inputText: ${SERVER}
 - hideKeyboard
+- tapOn: "Look up"
+# iOS's simulator is named as the phone is, and the app suggests that; Android's is a model id.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: "phone-name"
+      - eraseText: 40
+      - inputText: ${PHONE_NAME}
+      - hideKeyboard
 - scrollUntilVisible:
     element: "Sign in"
 - tapOn: "Sign in"

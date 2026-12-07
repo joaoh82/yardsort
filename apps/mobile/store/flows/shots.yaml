@@ -6,10 +6,12 @@ appId: ${APP_ID}
     timeout: 30000
 - tapOn: "Done"
 - openLink: "yardsort://notification-list"
-- runFlow:
-    when:
+- repeat:
+    while:
       visible: "Open"
+    times: 5
     commands:
+      - waitForAnimationToEnd
       - tapOn: "Open"
 - extendedWaitUntil:
     visible: "(?i)needs you"
@@ -17,10 +19,12 @@ appId: ${APP_ID}
 - waitForAnimationToEnd
 - takeScreenshot: 4-notifications
 - openLink: "yardsort://computer?host=${HOST}"
-- runFlow:
-    when:
+- repeat:
+    while:
       visible: "Open"
+    times: 5
     commands:
+      - waitForAnimationToEnd
       - tapOn: "Open"
 - extendedWaitUntil:
     visible: "checkout-redesign.*"
@@ -37,5 +41,11 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: "Take control"
     timeout: 30000
+# The terminal draws its text a moment after the screen opens. Wait for the agent's last line;
+# where the text is not visible to Maestro, this waits out its timeout instead.
+- extendedWaitUntil:
+    visible: ".*pull request\\?.*"
+    timeout: 15000
+    optional: true
 - waitForAnimationToEnd
 - takeScreenshot: 3-terminal

@@ -2,7 +2,7 @@ name: Store screenshots
 
 # The App Store's iPhone and iPad screenshots, taken the same way each time: the app's screenshots
 # build on iOS simulators, signed in to the stand-in dressed as a demo, walked through by Maestro
-# (apps/mobile/scripts/store-shots.ts, apps/mobile/store/). It signs nothing and needs no secret.
+# (apps/mobile/scripts/store-shots.ts, apps/mobile/store/). It signs ad hoc only, and needs no secret.
 # Play's come from the same script on an Android emulator (apps/mobile/store/README.md).
 
 on:
@@ -26,6 +26,9 @@ jobs:
     env:
       APP_VARIANT: shots
       MAESTRO_VERSION: 2.12.1
+      # Maestro's driver can take longer to start on a fresh simulator than its default allows: the
+      # iPad's did on 2026-11-30.
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: 180000
     steps:
       - uses: actions/checkout@v5
 
@@ -59,12 +62,15 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
+      # Signed ad hoc ("sign to run locally"), with no team or secret: an app built unsigned has no
+      # entitlements, and the simulator then refuses it the Keychain, where its sign-ins live.
       - name: Build for the simulator
         run: |
           bunx expo prebuild --platform ios --clean
           xcodebuild -workspace ios/Yardsort.xcworkspace -scheme Yardsort -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO -quiet
+            -derivedDataPath "$RUNNER_TEMP/build" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= -quiet
           echo "APP=$(ls -d "$RUNNER_TEMP"/build/Build/Products/Release-iphonesimulator/*.app)" >> "$GITHUB_ENV"
 
       # The App Store's largest sizes, which it scales down for the rest: a 6.9" iPhone and a 13"
@@ -72,27 +78,39 @@ jobs:
       - name: Take them
         run: |
           shoot() {
-            kind="$1"; folder="$2"
+            kind="$1"; folder="$2"; name="$3"
+            # The highest model number, not the last listed: Apple's list is not in model order.
             type="$(xcrun simctl list devicetypes -j | jq -r --arg k "$kind" \
-              '[.devicetypes[] | select(.name | test($k))] | last | .identifier')"
+              '[.devicetypes[] | select(.name | test($k))]
+               | sort_by(.name | [scan("[0-9]+")] | map(tonumber)) | last | .identifier')"
             runtime="$(xcrun simctl list runtimes -j | jq -r \
               '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | last | .identifier')"
             echo "$kind: $type on $runtime"
-            udid="$(xcrun simctl create shots "$type" "$runtime")"
+            # Named as the phone would be: the app suggests the device's name for itself.
+            udid="$(xcrun simctl create "$name" "$type" "$runtime")"
             xcrun simctl boot "$udid"
             xcrun simctl bootstatus "$udid"
             xcrun simctl ui "$udid" appearance dark
             xcrun simctl install "$udid" "$APP"
-            bun scripts/store-shots.ts ios "$RUNNER_TEMP/shots/$folder" "$udid"
+            # On a failure, what the simulator showed, beside Maestro's own record in the folder.
+            if ! bun scripts/store-shots.ts ios "$RUNNER_TEMP/shots/$folder" "$udid"; then
+              xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/shots/$folder/failed.png" || true
+              exit 1
+            fi
             xcrun simctl shutdown "$udid"
             xcrun simctl delete "$udid"
           }
-          shoot 'iPhone [0-9]+ Pro Max' iphone-6.9
-          shoot 'iPad Pro 13-inch' ipad-13
+          # Typing through Apple's test framework is dropped while the simulator believes a hardware
+          # keyboard is connected.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          shoot '^iPhone [0-9]+ Pro Max$' iphone-6.9 iPhone
+          shoot '^iPad Pro 13-inch' ipad-13 iPad
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: store-screenshots-ios
           path: ${{ runner.temp }}/shots
+          # Maestro keeps a failed run's record in a folder named .maestro.
+          include-hidden-files: true
           retention-days: 30
