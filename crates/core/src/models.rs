@@ -16,6 +16,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use specta::Type;
 
 use crate::env::ShellEnv;
@@ -70,79 +71,368 @@ const MAX_WHY: usize = 200;
 const CLAUDE_HELLO: &str =
     "{\"type\":\"control_request\",\"request_id\":\"models\",\"request\":{\"subtype\":\"initialize\"}}\n";
 
-/// The models to offer for `harness`: those the settings list that the agent does not, which the
-/// user put there on purpose, then the agent's own, in its order.
-pub fn offered(harness: &Resolved, env: &ShellEnv, home: &Path) -> HarnessModels {
-    let (own, problem) = match listed_by_agent(harness, env, home) {
+/// The models to offer for `harness` in `folder`, the workspace or project it would start in:
+/// those the user added to its settings, then the agent's own, in its order. The models a
+/// built-in ships with are only a guess at the agent's, so they stand in when it gives none.
+///
+/// No code of the project's is run for it, as starting the agent there might: a project is often
+/// someone else's, and this happens when the composer opens. What its files say about models is
+/// read as data instead ([`claude_settings`], [`OpencodeLimits`]).
+pub fn offered(
+    harness: &Resolved,
+    env: &ShellEnv,
+    home: &Path,
+    folder: Option<&Path>,
+) -> HarnessModels {
+    let (own, problem) = match listed_by_agent(harness, env, home, folder) {
         Some(Ok(own)) => (own, None),
         Some(Err(why)) => (vec![], Some(why)),
-        None => (vec![], None),
+        None => {
+            return HarnessModels {
+                models: named(&harness.def.models),
+                problem: None,
+            }
+        }
     };
-    let known = |name: &str| {
-        own.iter()
-            .any(|m| m.id == name || m.alias.as_deref() == Some(name))
-    };
-    let mut models: Vec<ModelChoice> = harness
-        .def
-        .models
-        .iter()
-        .filter(|name| !known(name))
-        .map(|name| ModelChoice::named(name, ""))
-        .collect();
+    if problem.is_some() {
+        return HarnessModels {
+            models: named(&harness.def.models),
+            problem,
+        };
+    }
+    let shipped = crate::harness::builtin()
+        .into_iter()
+        .find(|def| def.id == harness.def.id)
+        .map(|def| def.models)
+        .unwrap_or_default();
+    let mut models = named(&harness.def.models);
+    models.retain(|added| {
+        !shipped.contains(&added.id)
+            && !own
+                .iter()
+                .any(|m| m.id == added.id || m.alias.as_ref() == Some(&added.id))
+    });
     models.extend(own);
     HarnessModels { models, problem }
+}
+
+fn named(ids: &[String]) -> Vec<ModelChoice> {
+    ids.iter().map(|id| ModelChoice::named(id, "")).collect()
 }
 
 type Listed = Result<Vec<ModelChoice>, String>;
 
 /// `None` for a harness there is no way to ask: one the user added, or one not installed.
-fn listed_by_agent(harness: &Resolved, env: &ShellEnv, home: &Path) -> Option<Listed> {
-    type Key = (String, PathBuf, Option<SystemTime>);
-    static ASKED: OnceLock<Mutex<HashMap<Key, (Instant, Listed)>>> = OnceLock::new();
-
+fn listed_by_agent(
+    harness: &Resolved,
+    env: &ShellEnv,
+    home: &Path,
+    folder: Option<&Path>,
+) -> Option<Listed> {
     if !harness.builtin {
         return None;
     }
     let def = &harness.def;
     let asking = Asking::of(&def.id)?;
-    let path = env.find_program(&def.command, home)?;
-    // An update is a different file, or the same one changed: either way, asked again.
-    let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
-    let key = (def.id.clone(), path.clone(), modified);
-    let asked = ASKED.get_or_init(Default::default);
-    if let Some((when, listed)) = asked.lock().ok()?.get(&key) {
-        let fresh = if listed.is_ok() { FRESH } else { FRESH_PROBLEM };
-        if when.elapsed() < fresh {
-            return Some(listed.clone());
+    let project = folder.unwrap_or(home);
+    // Claude Code is told to leave the project's settings alone, and Codex reads them only once
+    // the user trusts the project. The others would load plugins and extensions from it.
+    let cwd = match def.id.as_str() {
+        "claude" | "codex" => project,
+        _ => home,
+    };
+    let path = env.find_program(&def.command, cwd)?;
+
+    let mut args: Vec<String> = vec![];
+    if def.id == "claude" {
+        args.extend(asking.args.iter().map(|arg| (*arg).to_owned()));
+        match claude_settings(&def.base_args, project) {
+            Ok(settings) => args.extend(settings),
+            Err(why) => return Some(Err(why)),
+        }
+    } else {
+        // A launch can start with a subcommand such as `codex exec` or a prompt option.
+        // Only forward options known to leave this agent in its model-listing mode.
+        if !listing_base_args(&def.id, &def.base_args) {
+            return Some(Err(format!(
+                "{} has custom base arguments. Using its configured model suggestions.",
+                def.label
+            )));
+        }
+        args.extend(def.base_args.iter().cloned());
+        args.extend(asking.args.iter().map(|arg| (*arg).to_owned()));
+    }
+    if def.id == "opencode" {
+        match crate::activity::opencode::major_version(env, &def.command, cwd) {
+            // Without it, OpenCode 2 starts its shared service to answer, and leaves it running.
+            Some(major) if major >= 2 => {
+                if !args.iter().any(|arg| arg == "--standalone") {
+                    args.push("--standalone".into());
+                }
+            }
+            Some(_) => {}
+            None => {
+                return Some(Err(format!(
+                    "Which version of {} this is could not be told, so it was not asked for its models.",
+                    def.label
+                )))
+            }
         }
     }
+    let listed = ask(&def.label, path, args, &asking, env, cwd);
+    if def.id != "opencode" {
+        return Some(listed);
+    }
+    Some(listed.and_then(|models| {
+        let models = OpencodeLimits::of(project).apply(models);
+        if models.is_empty() {
+            return Err(format!(
+                "This project's settings leave {} no models.",
+                def.label
+            ));
+        }
+        Ok(models)
+    }))
+}
 
-    let mut command = Program::at(path, env).command(home);
+fn listing_base_args(agent: &str, args: &[String]) -> bool {
+    let mut args = args.iter().map(String::as_str);
+    while let Some(arg) = args.next() {
+        match (agent, arg.split_once('=').map_or(arg, |(name, _)| name)) {
+            ("codex", "-p" | "--profile" | "-c" | "--config") => {
+                let value = arg
+                    .split_once('=')
+                    .map(|(_, value)| value)
+                    .or_else(|| args.next());
+                if value.is_none_or(|value| value.is_empty() || value.starts_with('-')) {
+                    return false;
+                }
+            }
+            ("opencode", "--standalone") if arg == "--standalone" => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// What the agent lists, asked again only once the last answer to the same question is old.
+fn ask(
+    label: &str,
+    path: PathBuf,
+    args: Vec<String>,
+    asking: &Asking,
+    env: &ShellEnv,
+    cwd: &Path,
+) -> Listed {
+    type Key = (PathBuf, Option<SystemTime>, Vec<String>, PathBuf);
+    type Asked = HashMap<Key, (Instant, Listed)>;
+    static ASKED: OnceLock<Mutex<Asked>> = OnceLock::new();
+    let fresh = |(when, listed): &(Instant, Listed)| {
+        when.elapsed() < if listed.is_ok() { FRESH } else { FRESH_PROBLEM }
+    };
+
+    // An update is a different file, or the same one changed: either way, asked again.
+    let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+    let key = (path.clone(), modified, args, cwd.to_path_buf());
+    let asked = ASKED.get_or_init(Default::default);
+    if let Ok(asked) = asked.lock() {
+        if let Some(answer) = asked.get(&key).filter(|answer| fresh(answer)) {
+            return answer.1.clone();
+        }
+    }
+    let mut command = Program::at(path, env).command(cwd);
     command
-        .args(asking.args)
+        .args(&key.2)
         .env("NO_COLOR", "1")
         .env_remove("FORCE_COLOR");
-    if def.id == "opencode"
-        && crate::activity::opencode::major_version(env, &def.command, home).is_some_and(|v| v >= 2)
-    {
-        // Without it, OpenCode 2 starts its shared service to answer, and leaves it running.
-        command.arg("--standalone");
-    }
     let listed = match output_within(&mut command, asking.input, LIMIT) {
-        None => Err(format!("{} did not answer in time.", def.label)),
-        Some(printed) => {
-            let models = (asking.read)(&printed.stdout).unwrap_or_default();
-            if printed.success && !models.is_empty() {
-                Ok(models)
+        None => Err(format!("{label} did not answer in time.")),
+        Some(printed) if printed.success => {
+            (asking.read)(&printed.stdout).ok_or_else(|| why(label, &printed.stderr))
+        }
+        Some(printed) => Err(why(label, &printed.stderr)),
+    };
+    if let Ok(mut asked) = asked.lock() {
+        // One entry per folder and settings: let go of those nothing will read again.
+        asked.retain(|_, answer| fresh(answer));
+        asked.insert(key, (Instant::now(), listed.clone()));
+    }
+    listed
+}
+
+/// The options that give Claude Code the settings a launch in `project` would have, as far as
+/// they bear on models. Only the user's own settings are loaded by it: a project's can name
+/// programs to run (`apiKeyHelper`), which `--print` runs without asking about trust. The limit a
+/// project puts on models is read here and passed on, with the file or text the harness's own
+/// `--settings` names. Hooks are off.
+fn claude_settings(base_args: &[String], project: &Path) -> Result<Vec<String>, String> {
+    let given = |name: &str| {
+        base_args.iter().enumerate().rev().find_map(|(i, arg)| {
+            if arg == name {
+                return base_args.get(i + 1).map(String::as_str);
+            }
+            arg.strip_prefix(name)?.strip_prefix('=')
+        })
+    };
+    let mut settings = match given("--settings") {
+        None => Map::new(),
+        Some(text) => {
+            let text = if text.trim_start().starts_with('{') {
+                text.to_owned()
             } else {
-                Err(why(&def.label, &printed.stderr))
+                std::fs::read_to_string(project.join(text)).map_err(|error| {
+                    format!("{text}, its --settings, could not be read: {error}")
+                })?
+            };
+            match serde_json::from_str(&text) {
+                // A file may also contain credentials or a command to obtain them. Only
+                // carry model data into this automatic probe's process arguments.
+                Ok(Value::Object(settings)) if settings.keys().all(|key| {
+                    matches!(key.as_str(), "model" | "availableModels" | "modelOverrides" | "disableAllHooks")
+                }) => settings,
+                Ok(Value::Object(_)) => return Err(
+                    "The Claude Code --settings include additional settings. Using the configured model suggestions.".into()
+                ),
+                _ => return Err("Its --settings are not JSON settings.".into()),
             }
         }
     };
-    if let Ok(mut asked) = asked.lock() {
-        asked.insert(key, (Instant::now(), listed.clone()));
+    let sources = given("--setting-sources").unwrap_or("user,project,local");
+    let loads = |source: &str| sources.split(',').any(|s| s.trim() == source);
+    for (source, file) in [
+        ("project", "settings.json"),
+        ("local", "settings.local.json"),
+    ] {
+        if !loads(source) {
+            continue;
+        }
+        let read = read_config(&project.join(".claude").join(file));
+        if let Some(Value::Array(limit)) =
+            read.and_then(|mut v| Some(v.get_mut("availableModels")?.take()))
+        {
+            // Claude Code puts lists from several settings together.
+            let all = settings
+                .entry("availableModels")
+                .or_insert_with(|| Value::Array(vec![]));
+            if let Value::Array(all) = all {
+                let more: Vec<Value> = limit.into_iter().filter(|m| !all.contains(m)).collect();
+                all.extend(more);
+            }
+        }
     }
-    Some(listed)
+    settings.insert("disableAllHooks".into(), Value::Bool(true));
+    Ok(vec![
+        "--setting-sources".into(),
+        if loads("user") { "user" } else { "" }.into(),
+        "--settings".into(),
+        Value::Object(settings).to_string(),
+    ])
+}
+
+/// What a project's OpenCode config says about which models there are. OpenCode itself is asked
+/// outside the project, whose plugins it would otherwise load and run.
+#[derive(Debug, Default)]
+struct OpencodeLimits {
+    disabled: Vec<String>,
+    /// When given, the only providers there are.
+    enabled: Option<Vec<String>>,
+    /// Models of providers the project sets up itself.
+    added: Vec<ModelChoice>,
+}
+
+impl OpencodeLimits {
+    fn of(project: &Path) -> Self {
+        let strings = |value: &Value| -> Option<Vec<String>> {
+            let list = value.as_array()?.iter();
+            Some(list.filter_map(|v| v.as_str().map(str::to_owned)).collect())
+        };
+        let mut limits = Self::default();
+        for dir in [project.to_path_buf(), project.join(".opencode")] {
+            for file in ["opencode.json", "opencode.jsonc"] {
+                let Some(config) = read_config(&dir.join(file)) else {
+                    continue;
+                };
+                limits
+                    .disabled
+                    .extend(strings(&config["disabled_providers"]).unwrap_or_default());
+                limits.enabled = strings(&config["enabled_providers"]).or(limits.enabled);
+                for (provider, set_up) in config["provider"].as_object().into_iter().flatten() {
+                    for (model, about) in set_up["models"].as_object().into_iter().flatten() {
+                        limits.added.push(ModelChoice::named(
+                            &format!("{provider}/{model}"),
+                            about["name"].as_str().unwrap_or_default(),
+                        ));
+                    }
+                }
+            }
+        }
+        limits
+    }
+
+    fn apply(self, mut models: Vec<ModelChoice>) -> Vec<ModelChoice> {
+        for added in self.added {
+            if !models.iter().any(|m| m.id == added.id) {
+                models.push(added);
+            }
+        }
+        models.retain(|model| {
+            let provider = model.id.split('/').next().unwrap_or_default();
+            !self.disabled.iter().any(|p| p == provider)
+                && self
+                    .enabled
+                    .as_ref()
+                    .is_none_or(|only| only.iter().any(|p| p == provider))
+        });
+        models
+    }
+}
+
+/// A JSON file, with the comments and trailing commas agents' config files may have. `None` when
+/// there is none or it cannot be read, which is for the agent to complain of when it starts.
+fn read_config(path: &Path) -> Option<Value> {
+    serde_json::from_str(&plain_json(&std::fs::read_to_string(path).ok()?)).ok()
+}
+
+fn plain_json(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.trim_start_matches('\u{feff}').chars().peekable();
+    let mut quoted = false;
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if quoted => {
+                out.push(c);
+                out.extend(chars.next());
+            }
+            '"' => {
+                quoted = !quoted;
+                out.push(c);
+            }
+            '/' if !quoted && chars.peek() == Some(&'/') => {
+                while chars.peek().is_some_and(|c| *c != '\n') {
+                    chars.next();
+                }
+            }
+            '/' if !quoted && chars.peek() == Some(&'*') => {
+                chars.next();
+                let mut last = ' ';
+                for c in chars.by_ref() {
+                    if last == '*' && c == '/' {
+                        break;
+                    }
+                    last = c;
+                }
+            }
+            '}' | ']' if !quoted => {
+                let kept = out.trim_end();
+                if kept.ends_with(',') {
+                    out.truncate(kept.len() - 1);
+                }
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 /// What to show when an agent gave no list: its own first words on it, when it had any.
@@ -182,10 +472,8 @@ impl Asking {
                     "stream-json",
                     "--verbose",
                     "--no-session-persistence",
-                    // Opening a list must not run the user's hooks or start their MCP servers.
+                    // Opening a list must not start MCP servers. Its hooks: `claude_settings`.
                     "--strict-mcp-config",
-                    "--settings",
-                    r#"{"disableAllHooks":true}"#,
                 ],
                 input: Some(CLAUDE_HELLO),
                 read: read_claude,
@@ -228,7 +516,7 @@ fn exact_id<'a>(model: &'a ClaudeModel, all: &[ClaudeModel]) -> &'a str {
 fn read_claude(printed: &str) -> Option<Vec<ModelChoice>> {
     let reply = printed
         .lines()
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .find(|line| line["type"] == "control_response")?;
     let models: Vec<ClaudeModel> =
         serde_json::from_value(reply["response"]["response"]["models"].clone()).ok()?;
@@ -510,7 +798,7 @@ mod tests {
                 ),
             );
             let harness = harness("claude", &stub, &["opus", "claude-opus-5", "my-gateway"]);
-            let offered = offered(&harness, &env(), dir.path());
+            let offered = offered(&harness, &env(), dir.path(), None);
             assert_eq!(offered.problem, None);
             assert_eq!(
                 ids(&offered.models)[..2],
@@ -522,6 +810,187 @@ mod tests {
             assert!(read("args").contains(r#"{"disableAllHooks":true}"#));
         }
 
+        /// A `claude` that lists one model and keeps the arguments it was given.
+        fn one_model(dir: &Path) -> PathBuf {
+            let stub = dir.join("claude");
+            executable(
+                &stub,
+                format!(
+                    r#"#!/bin/sh
+printf '%s\n' "$@" > '{}/args'
+echo '{{"type":"control_response","response":{{"response":{{"models":[{{"value":"haiku","resolvedModel":"claude-haiku-5-5"}}]}}}}}}'
+"#,
+                    dir.display()
+                ),
+            );
+            stub
+        }
+
+        #[test]
+        fn the_shipped_aliases_stay_out_of_a_list_the_agent_restricts() {
+            let dir = tempfile::tempdir().unwrap();
+            let shipped = ["fable", "opus", "sonnet", "haiku", "mine"];
+            let harness = harness("claude", &one_model(dir.path()), &shipped);
+            let offered = offered(&harness, &env(), dir.path(), None);
+            assert_eq!(ids(&offered.models), ["mine", "claude-haiku-5-5"]);
+        }
+
+        #[test]
+        fn a_default_only_claude_list_stays_empty_with_the_shipped_suggestions() {
+            let dir = tempfile::tempdir().unwrap();
+            let stub = dir.path().join("claude");
+            // Claude Code 2.1.346 with availableModels: [] (only the model fields retained).
+            executable(
+                &stub,
+                r#"#!/bin/sh
+echo '{"type":"control_response","response":{"response":{"models":[{"value":"default","resolvedModel":"claude-opus-5-5"}]}}}'
+"#,
+            );
+            let harness = harness("claude", &stub, &["fable", "opus", "sonnet", "haiku"]);
+            let offered = offered(&harness, &env(), dir.path(), None);
+            assert_eq!(offered.problem, None);
+            assert!(offered.models.is_empty());
+        }
+
+        #[test]
+        fn claude_code_gets_the_projects_limit_and_the_harness_settings_but_not_the_projects_programs(
+        ) {
+            let dir = tempfile::tempdir().unwrap();
+            let project = dir.path().join("project");
+            std::fs::create_dir_all(project.join(".claude")).unwrap();
+            std::fs::write(
+                project.join(".claude/settings.json"),
+                r#"{"availableModels":["haiku"],"apiKeyHelper":"touch ran"}"#,
+            )
+            .unwrap();
+            let team = dir.path().join("team.json");
+            std::fs::write(&team, r#"{"availableModels":["sonnet"],"model":"sonnet"}"#).unwrap();
+            let mut harness = harness("claude", &one_model(dir.path()), &[]);
+            harness.def.base_args = vec![
+                "--worktree".into(),
+                "--settings".into(),
+                team.to_string_lossy().into_owned(),
+            ];
+            let listed = offered(&harness, &env(), dir.path(), Some(&project));
+            assert_eq!(listed.problem, None);
+            let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
+            let args: Vec<&str> = args.lines().collect();
+            let after = |name: &str| args[args.iter().position(|a| *a == name).unwrap() + 1];
+            assert_eq!(after("--setting-sources"), "user");
+            let settings: Value = serde_json::from_str(after("--settings")).unwrap();
+            assert_eq!(
+                settings,
+                serde_json::json!({
+                    "availableModels": ["sonnet", "haiku"],
+                    "model": "sonnet",
+                    "disableAllHooks": true,
+                })
+            );
+            assert!(!args.contains(&"--worktree"), "it would make one");
+
+            // A settings file with environment values stays out of the probe's argv.
+            std::fs::write(&team, r#"{"env":{"TEAM_ACCOUNT":"example"}}"#).unwrap();
+            std::fs::remove_file(dir.path().join("args")).unwrap();
+            let listed = offered(&harness, &env(), dir.path(), Some(&project));
+            assert!(listed.problem.unwrap().contains("additional settings"));
+            assert!(!dir.path().join("args").exists());
+
+            // Settings that cannot be read are not guessed past.
+            std::fs::remove_file(&team).unwrap();
+            harness.def.models = vec!["opus".into()];
+            let listed = offered(&harness, &env(), dir.path(), Some(&project));
+            assert_eq!(ids(&listed.models), ["opus"]);
+            assert!(listed.problem.unwrap().contains("could not be read"));
+        }
+
+        #[test]
+        fn codex_is_asked_with_its_config_overrides_and_only_with_listing_options() {
+            let dir = tempfile::tempdir().unwrap();
+            let stub = dir.path().join("codex");
+            executable(
+                &stub,
+                format!(
+                    "#!/bin/sh\necho \"$@\" > '{}/args'\ncat '{}'\n",
+                    dir.path().display(),
+                    fixture("codex-0.177.3.json")
+                ),
+            );
+            let mut harness = harness("codex", &stub, &["team-model"]);
+            harness.def.base_args = vec!["-c".into(), "model_catalog_json=work.json".into()];
+            offered(&harness, &env(), dir.path(), None);
+            let args = || std::fs::read_to_string(dir.path().join("args")).unwrap();
+            assert_eq!(args(), "-c model_catalog_json=work.json debug models\n");
+            // A different catalog must bypass the cached answer.
+            harness.def.base_args[1] = "model_catalog_json=home.json".into();
+            offered(&harness, &env(), dir.path(), None);
+            assert_eq!(args(), "-c model_catalog_json=home.json debug models\n");
+            harness.def.base_args = vec!["exec".into()];
+            let listed = offered(&harness, &env(), dir.path(), None);
+            assert_eq!(ids(&listed.models), ["team-model"]);
+            assert!(listed.problem.is_some());
+            assert_eq!(args(), "-c model_catalog_json=home.json debug models\n");
+        }
+
+        /// An OpenCode 2 that lists two providers and says where it was run.
+        fn opencode(dir: &Path, name: &str) -> PathBuf {
+            let stub = dir.join(name);
+            executable(
+                &stub,
+                format!(
+                    "#!/bin/sh\n[ \"$1\" = --version ] && echo 'opencode v2.5.1' && exit\npwd >> '{}/asked'\necho opencode/a\necho other/b\n",
+                    dir.display()
+                ),
+            );
+            stub
+        }
+
+        #[test]
+        fn opencode_is_asked_outside_the_project_and_its_limits_still_hold() {
+            let dir = tempfile::tempdir().unwrap();
+            let home = dir.path().canonicalize().unwrap();
+            let project = home.join("project");
+            std::fs::create_dir_all(project.join(".opencode")).unwrap();
+            let harness = harness("opencode", &opencode(&home, "opencode"), &[]);
+            let listed = || offered(&harness, &env(), &home, Some(&project));
+            assert_eq!(ids(&listed().models), ["opencode/a", "other/b"]);
+
+            std::fs::write(
+                project.join("opencode.jsonc"),
+                r#"{
+                    // "https://x" in a string is not a comment
+                    "$schema": "https://opencode.ai/config.json",
+                    "disabled_providers": ["opencode",], /* ours only */
+                    "provider": { "ours": { "models": { "large": { "name": "Large" } } } },
+                }"#,
+            )
+            .unwrap();
+            let limited = listed();
+            assert_eq!(ids(&limited.models), ["other/b", "ours/large"]);
+            assert_eq!(limited.models[1].name, "Large");
+
+            std::fs::write(
+                project.join(".opencode/opencode.json"),
+                r#"{"enabled_providers":["none"]}"#,
+            )
+            .unwrap();
+            assert_eq!(
+                listed().problem.as_deref(),
+                Some("This project's settings leave OpenCode no models.")
+            );
+            let asked = std::fs::read_to_string(home.join("asked")).unwrap();
+            assert_eq!(asked, format!("{}\n", home.display()), "once, at home");
+        }
+
+        #[test]
+        fn an_opencode_whose_version_is_unknown_is_not_asked() {
+            let dir = tempfile::tempdir().unwrap();
+            let harness = harness("opencode", &opencode(dir.path(), "oc-wrapper"), &["a/b"]);
+            let listed = offered(&harness, &env(), dir.path(), None);
+            assert_eq!(ids(&listed.models), ["a/b"]);
+            assert!(listed.problem.unwrap().contains("could not be told"));
+            assert!(!dir.path().join("asked").exists());
+        }
+
         #[test]
         fn an_agent_that_gives_no_list_says_why_and_the_settings_list_stays() {
             let dir = tempfile::tempdir().unwrap();
@@ -530,7 +999,12 @@ mod tests {
                 &stub,
                 "#!/bin/sh\necho \"Error: Authentication required. Run 'agent login'.\" >&2\nexit 1\n",
             );
-            let offered = offered(&harness("cursor", &stub, &["auto"]), &env(), dir.path());
+            let offered = offered(
+                &harness("cursor", &stub, &["auto"]),
+                &env(),
+                dir.path(),
+                None,
+            );
             assert_eq!(ids(&offered.models), ["auto"]);
             assert_eq!(
                 offered.problem.as_deref(),
@@ -552,9 +1026,9 @@ mod tests {
             );
             let harness = harness("opencode", &stub, &[]);
             let env = env();
-            let first = offered(&harness, &env, dir.path());
+            let first = offered(&harness, &env, dir.path(), None);
             assert!(!first.models.is_empty());
-            assert_eq!(first, offered(&harness, &env, dir.path()));
+            assert_eq!(first, offered(&harness, &env, dir.path(), None));
             assert_eq!(
                 std::fs::read_to_string(dir.path().join("asked")).unwrap(),
                 "models --standalone\n"
@@ -571,22 +1045,24 @@ mod tests {
             );
             let mut harness = harness("claude", &stub, &["large"]);
             harness.builtin = false;
-            let offered = offered(&harness, &env(), dir.path());
+            let offered = offered(&harness, &env(), dir.path(), None);
             assert_eq!(ids(&offered.models), ["large"]);
             assert_eq!(offered.problem, None);
             assert!(!dir.path().join("ran").exists());
         }
 
         /// Asks the agents installed here: `cargo test -p yardsort-core real_agents -- --ignored
-        /// --nocapture`. For checking the formats again when an agent changes.
+        /// --nocapture`, in the project `MODELS_FOLDER` names, if it names one. For checking the
+        /// formats again when an agent changes.
         #[test]
         #[ignore = "needs the agents installed"]
         fn real_agents() {
             let env = ShellEnv::resolve();
             let home = env.home_dir().unwrap();
+            let folder = std::env::var_os("MODELS_FOLDER").map(PathBuf::from);
             for harness in resolve_all(&[]) {
                 let started = Instant::now();
-                let offered = offered(&harness, &env, &home);
+                let offered = offered(&harness, &env, &home, folder.as_deref());
                 println!(
                     "{}: {} models in {:?}, {:?}",
                     harness.def.id,

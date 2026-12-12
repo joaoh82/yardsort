@@ -13,8 +13,6 @@ const matches = (model: ModelChoice, query: string) => {
     .every((word) => text.includes(word));
 };
 
-const means = (model: ModelChoice, name: string) => model.id === name || model.alias === name;
-
 /** `id` is what is passed, when the name does not say it; `note` is said of a row with none. */
 type Row = { value: string; name: string; id?: string; note?: string; title?: string };
 
@@ -62,11 +60,15 @@ export function ModelPicker({
   const panel = useRef<HTMLDivElement>(null);
   const listId = useId();
 
-  const chosen = value ? models.find((model) => means(model, value)) : undefined;
+  const chosen = value ? models.find((model) => model.id === value) : undefined;
   const shown = value ? (chosen?.name ?? value) : "default";
 
   const typed = query.trim();
-  const found = typed ? models.filter((model) => matches(model, typed)) : models;
+  const found = typed
+    ? models
+        .filter((model) => matches(model, typed))
+        .sort((a, b) => Number(b.id === typed) - Number(a.id === typed))
+    : models;
   const listed = found.slice(0, MAX_ROWS);
   const rows: Row[] = [
     ...(typed ? [] : [{ value: "", name: "Default", note: "what the agent is set to" }]),
@@ -80,7 +82,7 @@ export function ModelPicker({
       ? [{ value: typed, name: `Use “${typed}”`, note: "as typed" }]
       : []),
   ];
-  const ticked = (row: Row) => row.value === (chosen?.id ?? value);
+  const ticked = (row: Row) => row.value === value;
   const active =
     index === null ? Math.max(0, rows.findIndex(ticked)) : Math.min(index, rows.length - 1);
 

@@ -57,14 +57,19 @@ describe("ModelPicker", () => {
     expect(submitted).not.toHaveBeenCalled();
   });
 
-  it("names a model picked as an alias, and opens on it", async () => {
-    render(<Held start="opus" />);
-    expect(screen.getByRole("button", { name: "Model: Opus 5.5" })).toHaveAttribute(
-      "title",
-      "Opus 5.5 (opus)",
-    );
+  it("takes the exact id even when many earlier ids contain it", async () => {
+    const variants = Array.from({ length: 120 }, (_, i) => model(`claude-opus-5-${i}`));
+    render(<Held models={[...variants, model("claude-opus-5")]} />);
     const user = await open();
-    expect(active()).toHaveTextContent("✓Opus 5.5");
+    await user.keyboard("claude-opus-5{Enter}");
+    expect(screen.getByRole("button", { name: "Model: claude-opus-5" })).toHaveFocus();
+  });
+
+  it("keeps a saved alias distinct from its current version", async () => {
+    render(<Held start="opus" />);
+    expect(screen.getByRole("button", { name: "Model: opus" })).toBeInTheDocument();
+    const user = await open();
+    expect(active()).toHaveTextContent("✓opus");
     await user.keyboard("{ArrowUp}{Enter}");
     expect(screen.getByRole("button", { name: "Model: default" })).toBeInTheDocument();
   });
@@ -91,7 +96,7 @@ describe("ModelPicker", () => {
     const user = await open();
     await user.keyboard("{ArrowDown}{Escape}");
     expect(screen.queryByRole("listbox")).toBeNull();
-    expect(screen.getByRole("button", { name: "Model: Opus 5.5" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Model: opus" })).toHaveFocus();
     expect(outside.mock.calls.map(([event]) => event.key)).not.toContain("Escape");
   });
 

@@ -45,11 +45,12 @@ export const commands = {
 	uiStateSave: (key: string, value: string) => typedError<null, IpcError>(__TAURI_INVOKE("ui_state_save", { key, value })),
 	harnessesList: () => typedError<HarnessInfo[], IpcError>(__TAURI_INVOKE("harnesses_list")),
 	/**
-	 *  The models to offer for a harness: what the agent itself lists, and what the settings add.
+	 *  The models to offer for a harness in a workspace, or in a new one of a project: what the agent
+	 *  itself lists, within that project's limits, and what the settings add.
 	 *  Runs the agent's own listing, which can take a few seconds, so it is asked for one harness at
 	 *  a time and apart from [`harnesses_list`]. No prompt is sent.
 	 */
-	harnessModels: (id: string) => typedError<HarnessModels, IpcError>(__TAURI_INVOKE("harness_models", { id })),
+	harnessModels: (id: string, projectId: string, workspaceId: string | null) => typedError<HarnessModels, IpcError>(__TAURI_INVOKE("harness_models", { id, projectId, workspaceId })),
 	/**
 	 *  Save a harness definition. For a built-in only the differences from the shipped definition
 	 *  are stored; saving one identical to it removes the override.

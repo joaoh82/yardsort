@@ -206,8 +206,23 @@ weeks and knows nothing of the account, so each built-in is asked when the compo
 - The formats are not promised to anyone. One that is not understood, a failure, or no answer in 15
   seconds leaves the settings' own `models`, with the reason shown. `cargo test -p yardsort-core
 real_agents -- --ignored --nocapture` asks the agents installed, to check them again.
-- It is for built-ins only: a custom harness's program is never run to find out. The agent's
-  `base_args` are not passed, so a provider or profile chosen there is not reflected.
+- **Opening the composer must not run a project's code.** Checked on 2026-12-12 with a project that
+  marks a file when its code runs: listing models there ran Claude Code's `apiKeyHelper` (with hooks
+  off), OpenCode's `.opencode/plugin` and OMP's `.omp/extensions`. So Claude Code gets
+  `--setting-sources user`, and OpenCode, OMP, Grok, Cursor and Pi are asked in the home folder. The
+  project's `availableModels`, and its OpenCode providers, are read from its files as data. What other
+  project config says about models (OMP's, for one) is not reflected.
+- Claude Code uses model-only `--settings`, merged with the model limits and hook settings, and
+  `--setting-sources`. Codex receives config and profile arguments before its listing command.
+  A Claude settings override with other fields uses the configured suggestions, so credentials
+  and commands from a file stay out of the probe's arguments.
+  Codex 0.177.3 refuses `--profile` there, so the picker falls back to configured suggestions.
+  OpenCode accepts an explicit `--standalone`. Other base arguments on these non-Claude
+  listings also use the fallback, since a subcommand or prompt argument could start a session.
+- An OpenCode whose version cannot be told (a renamed wrapper) is not asked.
+- The models a built-in ships with (`fable`, `opus`…) stand in for a missing list; they are not
+  added to one the agent gave, which may be restricted. Models the user added are.
+- It is for built-ins only: a custom harness's program is never run to find out.
 - Not done: the models each agent has on **another** computer (`harness.list` carries the settings'
   list, without names), and efforts per model, which Claude Code and Codex both report.
 

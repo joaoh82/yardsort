@@ -591,6 +591,10 @@ describe("Composer", () => {
   });
 
   it("hides effort for harnesses without it and forgets a model when the harness changes", async () => {
+    core.harnessModels.mockResolvedValue({
+      models: [{ id: "opus", name: "opus", description: null, alias: null }],
+      problem: null,
+    });
     const user = await renderComposer();
     await user.click(screen.getByRole("button", { name: "Model: default" }));
     await user.click(screen.getByRole("option", { name: /^opus/ }));
@@ -615,6 +619,13 @@ describe("Composer", () => {
     expect(screen.getByRole("combobox", { name: "Effort" })).toHaveValue("low");
   });
 
+  it("offers only Default when the agent reports no selectable models", async () => {
+    const user = await renderComposer();
+    await user.click(screen.getByRole("button", { name: "Model: default" }));
+    expect(within(screen.getByRole("listbox")).getAllByRole("option")).toHaveLength(1);
+    expect(within(screen.getByRole("listbox")).getByRole("option")).toHaveTextContent("Default");
+  });
+
   it("lists the models the agent says it has, by name, and passes the one picked", async () => {
     let answer = (_: unknown) => {};
     core.harnessModels.mockReturnValue(new Promise((resolve) => (answer = resolve)));
@@ -629,7 +640,7 @@ describe("Composer", () => {
     // What the settings list, until the agent has answered.
     expect(screen.getByRole("status")).toHaveTextContent("Asking CLAUDE for its models…");
     expect(screen.getAllByRole("option", { name: /^(opus|sonnet)/ })).toHaveLength(2);
-    expect(core.harnessModels).toHaveBeenCalledWith("claude");
+    expect(core.harnessModels).toHaveBeenCalledWith("claude", "p-app", null);
 
     await act(async () =>
       answer({

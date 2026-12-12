@@ -257,7 +257,7 @@ export function Composer({ project, runIn }: { project: Project; runIn?: Workspa
     installed.find((h) => h.id === last.harness) ??
     installed[0] ??
     harnesses[0];
-  const listed = useHarnessModels(harness);
+  const listed = useHarnessModels(harness, project.id, runIn?.id ?? null);
   const effortChoice = harness?.efforts.includes(effort) ? effort : "";
 
   const chooseHarness = (id: string) => {

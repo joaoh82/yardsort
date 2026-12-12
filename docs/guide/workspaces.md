@@ -26,7 +26,8 @@ Press **+** on a project row, or `Ctrl+Shift+N` / `⌘N` for the project you are
 ### Picking a model
 
 Press **Model** for the models the agent has, each with its name and, on the right, the exact id
-it is started with. Type to narrow the list, by any part of the name or id, and press `Enter`.
+it is started with. Type to narrow the list by any part of the name or id. When you enter a full
+id, it comes first, so pressing `Enter` picks that exact model.
 
 Yardsort asks the agent itself, so the list is the one for the version you have installed and the
 account and providers it is set up with. No prompt is sent. While the agent answers, which takes
@@ -35,7 +36,15 @@ minutes, so a model that has just come out can take that long to appear.
 
 - **An exact model is picked, not "the newest".** _Opus 5.5_ starts Claude Code with
   `claude-opus-5-5`, and still does after a newer Opus comes out. To follow the newest instead,
-  type its alias, `opus`, and choose **Use “opus”**.
+  type its alias, `opus`, and choose **Use “opus”**. The button then shows `opus`, and reopening
+  the list puts the checkmark beside that alias.
+- **The project's limits hold.** A list keeps to the models the project's Claude Code settings
+  (`availableModels`) or OpenCode config (`enabled_providers`, `disabled_providers`, and models of
+  its own `provider` entries) allow. Yardsort reads those settings as data. OpenCode, Grok, OMP,
+  Cursor and Pi list models from your home folder, so their project-local plugins stay unloaded.
+- **Harness arguments can change the list.** The picker uses a model-only Claude Code `--settings`
+  file and Codex's `-c` configuration overrides. When the listing command cannot use the harness's
+  arguments, the picker explains why and shows its configured suggestions.
 - **Any name can be used.** Type one that is not listed and choose **Use “…”** at the end of the
   list.
 - **When the agent gives no list**, the reason is under the list, in the agent's words: Cursor, for

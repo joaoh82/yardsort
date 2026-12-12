@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { hasCore, ipc, type HarnessInfo, type HarnessModels, type ModelChoice } from "@/lib/ipc";
+import { hasCore, ipc, type HarnessInfo, type ModelChoice } from "@/lib/ipc";
 
 /** A model known only by its name, as the settings list them. */
 export const namedModel = (id: string): ModelChoice => ({
@@ -10,31 +10,39 @@ export const namedModel = (id: string): ModelChoice => ({
 });
 
 /**
- * The models to offer for `harness`. The core asks the agent itself, which takes a moment, so
+ * The models to offer for `harness` in a workspace, or in a new one of the project. The core asks the agent itself, which takes a moment, so
  * what the settings list is offered until it answers.
  */
-export function useHarnessModels(harness: HarnessInfo | undefined) {
+export function useHarnessModels(
+  harness: HarnessInfo | undefined,
+  projectId: string,
+  workspaceId: string | null,
+) {
   // Kept with the harness it is about, so an answer for the one picked before is ignored.
-  const [answer, setAnswer] = useState<(HarnessModels & { id: string }) | null>(null);
+  const [answer, setAnswer] = useState<{
+    id: string;
+    models: ModelChoice[] | null;
+    problem: string | null;
+  } | null>(null);
   const id = harness?.resolvedPath ? harness.id : undefined;
   useEffect(() => {
     if (!id || !hasCore()) return;
     let stale = false;
-    ipc.harnessModels(id).then(
+    ipc.harnessModels(id, projectId, workspaceId).then(
       (read) => !stale && setAnswer({ ...read, id }),
       (reason) =>
-        !stale && setAnswer({ id, models: [], problem: reason?.message ?? String(reason) }),
+        !stale && setAnswer({ id, models: null, problem: reason?.message ?? String(reason) }),
     );
     return () => {
       stale = true;
     };
-  }, [id]);
+  }, [id, projectId, workspaceId]);
 
   const suggested = harness?.models;
   return useMemo(() => {
     const own = answer && answer.id === id ? answer : null;
     return {
-      models: own?.models.length ? own.models : (suggested ?? []).map(namedModel),
+      models: own?.models ?? (suggested ?? []).map(namedModel),
       problem: own?.problem ?? null,
       asking: !!id && !own,
     };
