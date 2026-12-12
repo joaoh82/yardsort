@@ -114,7 +114,7 @@ Press the **+** on the project row (or `Ctrl+Shift+N` / `⌘N`) and say what you
 
 ![The composer](images/composer.png)
 
-Pick the agent, optionally a model and effort level, and press **Enter**. Yardsort then:
+Pick the agent, optionally one of its models and an effort level, and press **Enter**. Yardsort then:
 
 1. creates a new branch and a **git worktree** for it — a separate folder, so the agent cannot
    disturb your own checkout or any other agent — named as the **Name** field under your message

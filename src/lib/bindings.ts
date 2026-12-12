@@ -45,6 +45,12 @@ export const commands = {
 	uiStateSave: (key: string, value: string) => typedError<null, IpcError>(__TAURI_INVOKE("ui_state_save", { key, value })),
 	harnessesList: () => typedError<HarnessInfo[], IpcError>(__TAURI_INVOKE("harnesses_list")),
 	/**
+	 *  The models to offer for a harness: what the agent itself lists, and what the settings add.
+	 *  Runs the agent's own listing, which can take a few seconds, so it is asked for one harness at
+	 *  a time and apart from [`harnesses_list`]. No prompt is sent.
+	 */
+	harnessModels: (id: string) => typedError<HarnessModels, IpcError>(__TAURI_INVOKE("harness_models", { id })),
+	/**
 	 *  Save a harness definition. For a built-in only the differences from the shipped definition
 	 *  are stored; saving one identical to it removes the override.
 	 */
@@ -1947,6 +1953,13 @@ export type HarnessInfo = {
 	modified: boolean,
 } & HarnessDef;
 
+/**  What to offer for one harness. */
+export type HarnessModels = {
+	models: ModelChoice[],
+	/**  Why the agent's own list is missing, when it should have had one. */
+	problem: string | null,
+};
+
 /**  The exact command lines a definition produces, for the settings form to show. */
 export type HarnessPreview = {
 	resolvedPath: string | null,
@@ -2279,6 +2292,18 @@ export type MergeMethod = "squash" | "merge" | "rebase";
  *  push to either side, so `Unknown` is an ordinary answer for a while and not an error.
  */
 export type Mergeable = "mergeable" | "conflicting" | "unknown";
+
+/**  One model to choose. */
+export type ModelChoice = {
+	/**  What to start the agent with, as `{model}`. */
+	id: string,
+	/**  What to show: the agent's own name for it, or the id when it gives none. */
+	name: string,
+	/**  The agent's own line about it, when it has one. */
+	description: string | null,
+	/**  A shorter name that means this model today and a newer one later: `opus`. */
+	alias: string | null,
+};
 
 export type ModelUsage = {
 	model: string,

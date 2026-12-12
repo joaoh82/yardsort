@@ -1041,7 +1041,8 @@ describe("a new workspace on another computer", () => {
       /^developys\/kept$/,
     );
     await userEvent.type(within(form).getByRole("textbox", { name: "Name" }), "tidy spacing");
-    await userEvent.type(within(form).getByRole("combobox", { name: "Model" }), "opus");
+    await userEvent.click(within(form).getByRole("button", { name: "Model: default" }));
+    await userEvent.click(within(form).getByRole("option", { name: "opus" }));
     await userEvent.selectOptions(within(form).getByRole("combobox", { name: "Effort" }), "high");
     await userEvent.selectOptions(branch, "new:develop");
     await userEvent.click(within(form).getByRole("button", { name: "Start" }));

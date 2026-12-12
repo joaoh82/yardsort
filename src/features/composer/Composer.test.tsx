@@ -20,6 +20,7 @@ vi.mock("@tauri-apps/api/webview", () => ({
 
 const core = vi.hoisted(() => ({
   harnessesList: vi.fn(),
+  harnessModels: vi.fn(),
   projectBranches: vi.fn(),
   workspaceCreate: vi.fn(),
   uiStateSave: vi.fn(),
@@ -134,6 +135,7 @@ describe("Composer", () => {
       harness("opencode"),
       harness("grok", { resolvedPath: null }),
     ]);
+    core.harnessModels.mockResolvedValue({ models: [], problem: null });
     core.outcomesAgents.mockResolvedValue([]);
     core.triggerPresets.mockResolvedValue([]);
     core.testListInProject.mockResolvedValue([]);
@@ -421,7 +423,10 @@ describe("Composer", () => {
     const user = await renderComposer();
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Harness" }), "codex");
-    await user.type(screen.getByRole("combobox", { name: "Model" }), " gpt-next ");
+    await user.click(screen.getByRole("button", { name: "Model: default" }));
+    await user.type(screen.getByRole("combobox", { name: "Find a model" }), " gpt-next {Enter}");
+    // Enter there takes the model; it does not start the form it is in.
+    expect(core.workspaceCreate).not.toHaveBeenCalled();
     await user.selectOptions(screen.getByRole("combobox", { name: "Effort" }), "medium");
     await user.selectOptions(screen.getByRole("combobox", { name: "Branch" }), "new:develop");
     await user.click(screen.getByRole("button", { name: "Start" }));
@@ -587,12 +592,14 @@ describe("Composer", () => {
 
   it("hides effort for harnesses without it and forgets a model when the harness changes", async () => {
     const user = await renderComposer();
-    await user.type(screen.getByRole("combobox", { name: "Model" }), "opus");
+    await user.click(screen.getByRole("button", { name: "Model: default" }));
+    await user.click(screen.getByRole("option", { name: /^opus/ }));
+    expect(screen.getByRole("button", { name: "Model: opus" })).toHaveFocus();
     expect(screen.getByRole("combobox", { name: "Effort" })).toBeInTheDocument();
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Harness" }), "opencode");
     expect(screen.queryByRole("combobox", { name: "Effort" })).not.toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Model" })).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Model: default" })).toBeInTheDocument();
   });
 
   it("offers harnesses that are not installed as disabled, and recalls the last picks", async () => {
@@ -604,8 +611,40 @@ describe("Composer", () => {
     await renderComposer();
     expect(screen.getByRole("option", { name: /GROK — not installed/ })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Harness" })).toHaveValue("codex");
-    expect(screen.getByRole("combobox", { name: "Model" })).toHaveValue("m");
+    expect(screen.getByRole("button", { name: "Model: m" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Effort" })).toHaveValue("low");
+  });
+
+  it("lists the models the agent says it has, by name, and passes the one picked", async () => {
+    let answer = (_: unknown) => {};
+    core.harnessModels.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const created = worktree("app", "x");
+    core.workspaceCreate.mockResolvedValue({
+      workspace: created,
+      session: session(created.id),
+      refusedPresets: [],
+    });
+    const user = await renderComposer();
+    await user.click(screen.getByRole("button", { name: "Model: default" }));
+    // What the settings list, until the agent has answered.
+    expect(screen.getByRole("status")).toHaveTextContent("Asking CLAUDE for its models…");
+    expect(screen.getAllByRole("option", { name: /^(opus|sonnet)/ })).toHaveLength(2);
+    expect(core.harnessModels).toHaveBeenCalledWith("claude");
+
+    await act(async () =>
+      answer({
+        models: [
+          { id: "claude-opus-5-5", name: "Opus 5.5", description: null, alias: "opus" },
+          { id: "claude-opus-5", name: "Opus 5", description: null, alias: null },
+        ],
+        problem: null,
+      }),
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    await user.click(screen.getByRole("option", { name: /^Opus 5 ?claude-opus-5$/ }));
+    expect(screen.getByRole("button", { name: "Model: Opus 5" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(core.workspaceCreate.mock.calls[0]![0].harness.model).toBe("claude-opus-5");
   });
 
   it("does not offer harnesses that are switched off", async () => {

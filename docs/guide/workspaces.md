@@ -18,10 +18,30 @@ Press **+** on a project row, or `Ctrl+Shift+N` / `⌘N` for the project you are
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Message** | The agent's first prompt. `Enter` starts, `Shift+Enter` makes a new line. Leave it empty to just open the agent. Drop a file here to insert its path — see below. After **Hand off…** it starts as what Yardsort recorded about the workspace — see [handing work to another agent](terminals-and-sessions.md#handing-work-to-another-agent). After **Fork into new workspace…** it starts empty, and the record goes after it — see [Fork](#fork-into-new-workspace). |
 | **Harness** | Which agent to run. The list comes from [settings](settings.md).                                                                                                                                                                                                                                                                                                                                                                                                       |
-| **Model**   | Free text with suggestions. Empty means "let the agent use its default" — no flag is passed at all.                                                                                                                                                                                                                                                                                                                                                                    |
+| **Model**   | Which of the agent's models to start with, by name: _Opus 5.5_, _GPT-6.2-Sol_. See [Picking a model](#picking-a-model). _Default_ lets the agent use its own: no flag is passed at all.                                                                                                                                                                                                                                                                                |
 | **Effort**  | Offered only for agents that have the concept.                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | **Branch**  | Under _New branch from_, pick the branch to start from. Under _Open existing branch_, pick a branch to check out in a workspace as it is — no new branch is made.                                                                                                                                                                                                                                                                                                      |
 | **Name**    | The new workspace's folder, and its branch after the prefix. Filled in as you type — see [How a workspace is named](#how-a-workspace-is-named) — and yours to change. Shown only when a new branch is made: a task names its own workspace, and an existing branch is named after itself.                                                                                                                                                                              |
+
+### Picking a model
+
+Press **Model** for the models the agent has, each with its name and, on the right, the exact id
+it is started with. Type to narrow the list, by any part of the name or id, and press `Enter`.
+
+Yardsort asks the agent itself, so the list is the one for the version you have installed and the
+account and providers it is set up with. No prompt is sent. While the agent answers, which takes
+about a second, the models in its [settings](settings.md) are offered. A list is kept for ten
+minutes, so a model that has just come out can take that long to appear.
+
+- **An exact model is picked, not "the newest".** _Opus 5.5_ starts Claude Code with
+  `claude-opus-5-5`, and still does after a newer Opus comes out. To follow the newest instead,
+  type its alias, `opus`, and choose **Use “opus”**.
+- **Any name can be used.** Type one that is not listed and choose **Use “…”** at the end of the
+  list.
+- **When the agent gives no list**, the reason is under the list, in the agent's words: Cursor, for
+  one, lists nothing until you have signed in with `cursor-agent login`. The models in its settings
+  are offered, and any name can be typed. An agent you added yourself is not asked: list its models
+  in its settings.
 
 Under the pickers, **Import worktrees…** opens the same dialog as the project menu, for worktrees
 that already exist — see [Worktrees made elsewhere](#worktrees-made-elsewhere).

@@ -30,7 +30,7 @@ auto_mode   = false                                # the user's choice; off by d
 model_args  = ["--model", "{model}"]               # omitted when model = default
 effort_args = ["--effort", "{effort}"]             # omitted when effort = default
 efforts     = ["low", "medium", "high", "xhigh", "max"]
-models      = ["fable", "opus", "sonnet"]          # suggestions only; free text allowed
+models      = ["fable", "opus", "sonnet"]          # beside what the agent lists; free text allowed
 
 session_args = ["--session-id", "{session_id}"]    # omitted unless session_id_mode = "assigned"
 context_args = ["--append-system-prompt", "{context}"]  # background context; see doc 29
@@ -178,7 +178,38 @@ OMP and Pi treat an argument beginning with `@` as a file attachment even after 
 Their prompt templates prefix a literal space (the quotes in the table denote one argv entry).
 Cursor drafting is disabled: there is no verified ephemeral print mode, and a saved draft chat
 could replace the `--continue` target. This also avoids headless trust failures in fresh worktrees.
-Model names are free text for all three; no provider-specific model suggestions are imposed.
+Model names are free text for all three; no provider-specific model suggestions are imposed. Since
+2026-12-12 their own lists are offered: see below.
+
+### Asking an agent for its models
+
+Added on 2026-12-12 (`crates/core/src/models.rs`). A list shipped with Yardsort is out of date within
+weeks and knows nothing of the account, so each built-in is asked when the composer shows it:
+
+| Agent       | Version checked    | Asked with                                                              |
+| ----------- | ------------------ | ----------------------------------------------------------------------- |
+| Claude Code | 2.1.346            | an `initialize` control request on `--print --input-format stream-json` |
+| Codex       | 0.177.3            | `debug models` (JSON; `visibility: "list"` only)                        |
+| Grok        | 1.0.106            | `models`                                                                |
+| OpenCode    | 2.5.1              | `models`, with `--standalone` on version 2                              |
+| OMP         | 19.5.1             | `models --json`                                                         |
+| Cursor      | 2026.11.05-86047df | `models` (read from its code: it was signed out, so not run)            |
+| Pi          | 1.10.0             | `--list-models`                                                         |
+
+- None of these sends a prompt. Claude Code has no listing command; the control request is how its
+  SDK learns the same thing, and the conversation ends there. It runs `SessionStart` hooks and MCP
+  servers unless told not to, so it gets `disableAllHooks` and `--strict-mcp-config`.
+- `opencode models` on version 2 starts the shared background service and leaves it running;
+  `--standalone` does not.
+- The id passed is the exact one (`claude-opus-5-5`), not the alias (`opus`), which becomes another
+  model later. The alias still names the row and can be typed.
+- The formats are not promised to anyone. One that is not understood, a failure, or no answer in 15
+  seconds leaves the settings' own `models`, with the reason shown. `cargo test -p yardsort-core
+real_agents -- --ignored --nocapture` asks the agents installed, to check them again.
+- It is for built-ins only: a custom harness's program is never run to find out. The agent's
+  `base_args` are not passed, so a provider or profile chosen there is not reflected.
+- Not done: the models each agent has on **another** computer (`harness.list` carries the settings'
+  list, without names), and efforts per model, which Claude Code and Codex both report.
 
 ## Settings
 

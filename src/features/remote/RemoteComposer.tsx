@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { errorMessage, ipc, type LocalRepository, type OtherBranches } from "@/lib/ipc";
+import { ModelPicker } from "@/features/composer/ModelPicker";
+import { namedModel } from "@/features/composer/useHarnessModels";
 import { HarnessIcon } from "@/features/harness/HarnessIcon";
 import { linkText } from "@/features/sidebar/otherComputersText";
 import { thereKey, useOtherComputersStore } from "@/stores/otherComputers";
@@ -68,7 +70,6 @@ export function RemoteComposer({
   const [picked, setPicked] = useState(false);
   const projectFieldId = useId();
   const nameFieldId = useId();
-  const modelsId = useId();
   const messageRef = useRef<HTMLTextAreaElement>(null);
   // Taken before anything is awaited: a second Start while the first is on its way would start
   // a second agent on the same task.
@@ -377,23 +378,14 @@ export function RemoteComposer({
 
           {manages && (
             <>
-              <input
-                aria-label="Model"
-                placeholder="model: default"
-                list={modelsId}
+              <ModelPicker
+                agent={harness?.name ?? "The agent"}
                 value={model}
+                onChange={setModel}
+                models={(harness?.models ?? []).map(namedModel)}
                 maxLength={64}
                 disabled={busy !== null}
-                spellCheck={false}
-                autoComplete="off"
-                onChange={(event) => setModel(event.target.value)}
-                className={`${control} w-40 select-text`}
               />
-              <datalist id={modelsId}>
-                {harness?.models.map((suggested) => (
-                  <option key={suggested} value={suggested} />
-                ))}
-              </datalist>
               {harness && harness.efforts.length > 0 && (
                 <select
                   aria-label="Effort"

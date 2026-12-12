@@ -83,6 +83,7 @@ fn ipc_builder() -> Builder<tauri::Wry> {
             projects::commands::ui_state_load,
             projects::commands::ui_state_save,
             workspaces::commands::harnesses_list,
+            workspaces::commands::harness_models,
             workspaces::commands::harness_save,
             workspaces::commands::harness_reset,
             workspaces::commands::harness_preview,
