@@ -6,7 +6,8 @@
  * made without Xcode's own account: `.github/workflows/testflight.yml` runs it after
  * `expo prebuild`. It installs the profile where Xcode looks, sets the app's target (Release only)
  * to sign by hand with it, as EAS does, and writes the options for `xcodebuild -exportArchive`: an
- * App Store Connect build, for internal testers only, exported to a file for `altool` to upload.
+ * App Store Connect build, exported to a file for `altool` to upload. TestFlight offers it to internal
+ * testers, and it can also be attached to an App Store version for review.
  * Xcode would otherwise give the build a number of its own, and ask for an account to do it.
  *
  * Run with `bun`: `bun scripts/ios-signing.ts <profile.mobileprovision> <ExportOptions.plist>`.
@@ -93,7 +94,11 @@ export function readProfile(bytes: Uint8Array): Profile {
   return { name, uuid, teamId, bundleId: appId.slice(teamId.length + 1), expires };
 }
 
-/** The options `xcodebuild -exportArchive` takes: what Xcode's TestFlight Internal Only would do. */
+/**
+ * The options `xcodebuild -exportArchive` takes: what Xcode's **App Store Connect** distribution
+ * would do. Not TestFlight Internal Only: a build marked for internal testing only can never be
+ * submitted, and App Store Connect greys it out in an App Store version's **Add Build**.
+ */
 export function exportOptions(profile: Profile): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -104,7 +109,7 @@ export function exportOptions(profile: Profile): string {
   <key>destination</key>
   <string>export</string>
   <key>testFlightInternalTestingOnly</key>
-  <true/>
+  <false/>
   <key>manageAppVersionAndBuildNumber</key>
   <false/>
   <key>teamID</key>
