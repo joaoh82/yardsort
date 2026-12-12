@@ -1,0 +1,6 @@
+provider    model                                               context  max-out  thinking  images
+openrouter  ~anthropic/claude-fable-latest                      1M       128K     yes       yes   
+openrouter  ~anthropic/claude-haiku-latest                      1M       128K     yes       yes   
+openrouter  ~anthropic/claude-opus-latest                       1M       128K     yes       yes   
+openrouter  ~anthropic/claude-sonnet-latest                     1M       128K     yes       yes   
+openrouter  ~deepseek/deepseek-flash-latest                     1.0M     943.7K   yes       yes   

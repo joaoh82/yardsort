@@ -5,6 +5,12 @@ has the downloads and the full commit lists.
 
 ## Unreleased
 
+- **Pick the exact model.** The composer's **Model** is now a list you can search of the models the
+  agent really has, by name and version: _Opus 5.5_ and _Opus 5_ rather than `opus`, and Codex's,
+  Grok's, OpenCode's, OMP's, Cursor's and Pi's, which had no list at all. Yardsort asks the agent
+  itself, for the version and account you have, without sending a prompt. Entering a full model
+  ID selects that version. A saved alias such as `opus` stays visible by its own name. See
+  [Picking a model](docs/guide/workspaces.md#picking-a-model).
 - **A server's operator can delete an account for someone** (Remote, under development).
   `yardsort-server delete-account --subject <user id>` says what the account has and deletes
   nothing; with `--yes` it deletes it as the person's own deletion does, and each of their devices

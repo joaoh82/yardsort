@@ -16,6 +16,7 @@ use crate::state::{blocking, AppState};
 use crate::tasks::delegate::{self, TaskRef};
 use crate::terminal::{spawn_in_workspace, HarnessRequest, Launch};
 use crate::triggers::commands::PresetPick;
+use yardsort_core::models::{self, HarnessModels};
 use yardsort_core::workspaces::naming;
 
 /// A harness definition plus whether its command can be found on this machine.
@@ -164,6 +165,35 @@ pub(crate) fn list_harnesses(state: &AppState) -> Vec<HarnessInfo> {
             modified: resolved.modified,
         })
         .collect()
+}
+
+/// The models to offer for a harness in a workspace, or in a new one of a project: what the agent
+/// itself lists, within that project's limits, and what the settings add.
+/// Runs the agent's own listing, which can take a few seconds, so it is asked for one harness at
+/// a time and apart from [`harnesses_list`]. No prompt is sent.
+#[tauri::command]
+#[specta::specta]
+pub async fn harness_models(
+    app: AppHandle,
+    id: String,
+    project_id: String,
+    workspace_id: Option<String>,
+) -> IpcResult<HarnessModels> {
+    blocking(app, move |state| {
+        let harness = harness::resolve_all(&state.settings.get().harnesses)
+            .into_iter()
+            .find(|resolved| resolved.def.id == id)
+            .ok_or_else(|| IpcError::new("unknown_harness", "That harness no longer exists."))?;
+        let env = state.env();
+        let home = env.home_dir().unwrap_or_else(std::env::temp_dir);
+        let folder = match &workspace_id {
+            Some(id) => state.store.workspace(id)?.map(|w| w.path),
+            None => state.store.project(&project_id)?.map(|p| p.root_path),
+        };
+        let folder = folder.map(PathBuf::from).filter(|path| path.is_dir());
+        Ok(models::offered(&harness, &env, &home, folder.as_deref()))
+    })
+    .await
 }
 
 fn save_failed(error: std::io::Error) -> IpcError {
