@@ -92,6 +92,13 @@ impl Starting for Lent {
     fn harnesses(&self) -> Vec<remote_proto::HarnessSummary> {
         self.with(|s| s.harnesses())
     }
+    fn models(
+        &self,
+        harness: &str,
+        project: Option<&str>,
+    ) -> crate::error::IpcResult<remote_proto::HarnessModels> {
+        self.with(|s| s.models(harness, project))
+    }
     fn workspace(
         &self,
         new: &crate::remote::start::NewWorkspace,
@@ -909,6 +916,121 @@ fn a_start_says_a_name_a_model_an_effort_and_the_branch_to_start_from_or_to_open
         json!({"project": fx.elsewhere}),
     );
     assert_eq!(reply["error"]["code"], "not_found", "{reply}");
+}
+
+#[test]
+fn a_harness_yardsort_cannot_ask_gives_the_models_of_this_hosts_settings() {
+    let fx = Started::new();
+    fx.approve(&CONTROL);
+    let out = Recorded::new(usize::MAX);
+    let visitor = fx.visitor(&out);
+    let welcome = &out.texts()[0]["welcome"]["host"]["capabilities"];
+    assert!(welcome
+        .as_array()
+        .unwrap()
+        .contains(&json!("harness.models")));
+    let ask = |id: &str, params: Value| fx.ask(&visitor, &out, id, "harness.models", params);
+    let listed = ask("m1", json!({"harness": "sh-teller", "project": fx.project}));
+    assert_eq!(
+        listed["result"],
+        json!({"kind": "models", "models": [{"id": "large"}]}),
+        "{listed}"
+    );
+    // Only what this host would start, and only for a project the device is let into.
+    let off = ask("m2", json!({"harness": "claude"}));
+    assert_eq!(off["error"]["code"], "invalid_request", "{off}");
+    let beyond = ask(
+        "m3",
+        json!({"harness": "sh-teller", "project": fx.elsewhere}),
+    );
+    assert_eq!(beyond["error"]["code"], "not_found", "{beyond}");
+}
+
+#[test]
+fn a_device_that_only_watches_has_no_agent_asked() {
+    let fx = Started::new();
+    fx.approve(&[Scope::WorkspaceRead, Scope::TerminalRead]);
+    let out = Recorded::new(usize::MAX);
+    let visitor = fx.visitor(&out);
+    let refused = fx.ask(
+        &visitor,
+        &out,
+        "m1",
+        "harness.models",
+        json!({"harness": "sh-teller"}),
+    );
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+}
+
+/// A host whose `grok` is the script `body`.
+#[cfg(unix)]
+fn with_grok(body: &str) -> (Started, tempfile::TempDir) {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = tempfile::tempdir().unwrap();
+    let program = bin.path().join("grok");
+    std::fs::write(&program, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut fx = Started::with(git, Some(bin.path()));
+    Arc::get_mut(&mut fx.lent)
+        .unwrap()
+        .settings
+        .harnesses
+        .retain(|h| h.id != "grok");
+    fx.approve(&CONTROL);
+    (fx, bin)
+}
+
+#[cfg(unix)]
+#[test]
+fn this_hosts_agent_is_asked_for_its_models_by_a_device() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/models/grok-1.0.106.txt");
+    let (fx, _bin) = with_grok(&format!(
+        "[ \"$*\" = models ] && cat '{}'",
+        fixture.display()
+    ));
+    let out = Recorded::new(usize::MAX);
+    let visitor = fx.visitor(&out);
+    let listed = fx.ask(
+        &visitor,
+        &out,
+        "m1",
+        "harness.models",
+        json!({"harness": "grok", "project": fx.project}),
+    );
+    assert_eq!(listed["result"].get("problem"), None, "{listed}");
+    let ids: Vec<_> = listed["result"]["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["grok-4.6", "grok-4.5"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn why_an_agent_gave_no_list_is_told_without_this_hosts_folders() {
+    for (said, told) in [
+        ("Not signed in. Run grok login.", "Not signed in"),
+        (
+            "Cannot read /home/someone/.grok/auth.json",
+            "gave no list of its models there",
+        ),
+    ] {
+        let (fx, _bin) = with_grok(&format!("echo '{said}' >&2; exit 1"));
+        let out = Recorded::new(usize::MAX);
+        let visitor = fx.visitor(&out);
+        let listed = fx.ask(
+            &visitor,
+            &out,
+            "m1",
+            "harness.models",
+            json!({"harness": "grok"}),
+        );
+        let problem = listed["result"]["problem"].as_str().unwrap();
+        assert!(problem.contains(told), "{problem}");
+        assert!(!problem.contains("/home"), "{problem}");
+    }
 }
 
 #[test]

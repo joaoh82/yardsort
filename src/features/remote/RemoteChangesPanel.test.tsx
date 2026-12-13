@@ -35,6 +35,7 @@ const there: OtherHostView = {
   mayStart: true,
   mayResume: true,
   mayManage: true,
+  mayAskModels: true,
   mayLook: true,
   mayPublish: false,
   readAt: 1_000,

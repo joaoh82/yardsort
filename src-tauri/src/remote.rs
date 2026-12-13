@@ -248,6 +248,14 @@ impl Starting for AppStarting {
             .unwrap_or_default()
     }
 
+    fn models(
+        &self,
+        harness: &str,
+        project: Option<&str>,
+    ) -> IpcResult<remote_proto::HarnessModels> {
+        self.with(|starter| starter.models(harness, project))
+    }
+
     fn workspace(
         &self,
         new: &yardsort_core::remote::start::NewWorkspace,

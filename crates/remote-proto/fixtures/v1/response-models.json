@@ -1,0 +1,13 @@
+{
+  "requestId": "r-50",
+  "result": {
+    "kind": "models",
+    "models": [
+      { "id": "claude-opus-5-5", "name": "Opus 5.5", "alias": "opus" },
+      { "id": "claude-opus-5", "name": "Opus 5" },
+      { "id": "grok-4.6" }
+    ],
+    "problem": "Claude Code did not answer in time.",
+    "more": true
+  }
+}

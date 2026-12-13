@@ -73,6 +73,87 @@ pub struct HarnessList {
     pub harnesses: Vec<HarnessSummary>,
 }
 
+/// The most models one `harness.models` reply lists.
+pub const MAX_MODELS: usize = 1000;
+/// The most they come to as JSON, in bytes: the reply stays within [`crate::MAX_CONTROL_FRAME`].
+pub const MAX_MODELS_BYTES: usize = 48 * 1024;
+
+/// `harness.models`: the models a harness has, asked of the agent itself on the host, which runs
+/// its listing and sends no prompt. The reply can take some seconds. Needs `terminal:control`, as
+/// starting the agent does. Since minor 16.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HarnessModelsParams {
+    /// A harness from `harness.list`.
+    pub harness: String,
+    /// The project it would start in, whose settings may limit its models.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<ProjectId>,
+}
+
+/// A model a harness can be started with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelSummary {
+    /// What `workspace.start` names it by: at most [`crate::MAX_LABEL`].
+    pub id: String,
+    /// What to show, when that is not its id. At most [`crate::MAX_TEXT`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// A shorter name that means this model today, and a newer one later. At most
+    /// [`crate::MAX_LABEL`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alias: Option<String>,
+}
+
+/// The reply to `harness.models`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HarnessModels {
+    /// At most [`MAX_MODELS`], and [`MAX_MODELS_BYTES`] together.
+    pub models: Vec<ModelSummary>,
+    /// Why the agent's own list is missing, when it is: `models` are then those of the host's
+    /// settings. At most [`crate::MAX_TEXT`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+    /// The agent has more models than are listed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub more: bool,
+}
+
+/// Keep a host's model list within what one reply carries: those a start could name, in the
+/// agent's order, and whether any were left out.
+pub fn bounded_models(
+    models: impl IntoIterator<Item = ModelSummary>,
+    problem: Option<String>,
+) -> HarnessModels {
+    let fits = |label: &String| label_valid(Some(label), "").is_ok();
+    let (mut listed, mut more, mut bytes) = (vec![], false, 0);
+    for mut model in models {
+        model.name = model
+            .name
+            .filter(|name| !name.is_empty() && *name != model.id)
+            .map(|name| crate::clip(&name, crate::MAX_TEXT));
+        model.alias = model.alias.filter(fits);
+        // With the comma after it.
+        let size = serde_json::to_string(&model).map_or(usize::MAX, |json| json.len() + 1);
+        if !fits(&model.id)
+            || listed.len() >= MAX_MODELS
+            || size > MAX_MODELS_BYTES.saturating_sub(bytes)
+        {
+            more = true;
+            continue;
+        }
+        bytes += size;
+        listed.push(model);
+    }
+    HarnessModels {
+        models: listed,
+        problem: problem.map(|why| crate::clip(&why, crate::MAX_TEXT)),
+        more,
+    }
+}
+
 /// `workspace.start`: a new workspace in `project` — a branch named after `prompt`, from the
 /// project's default branch, and its worktree — with an agent given `prompt` as its first
 /// message. Needs `terminal:control`.
@@ -286,6 +367,12 @@ impl WorkspaceStartParams {
             return invalid("An existing branch is opened as it is: it takes no name and no base.");
         }
         Ok(())
+    }
+}
+
+impl HarnessModelsParams {
+    pub(crate) fn validate(&self) -> Result<(), RemoteError> {
+        harness_valid(Some(&self.harness))
     }
 }
 

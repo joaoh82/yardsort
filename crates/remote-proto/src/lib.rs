@@ -78,10 +78,10 @@ pub use manage::{
 };
 pub use model::*;
 pub use start::{
-    HarnessList, HarnessSummary, SessionResumeParams, SessionStartParams, Started, Upload,
-    UploadBeginParams, UploadChunkParams, UploadId, Uploaded, WorkspaceStartParams, MAX_BRANCH,
-    MAX_CHOICES, MAX_PROMPT, MAX_UPLOAD, MAX_UPLOADS, MAX_UPLOAD_CHUNK, MAX_UPLOAD_NAME,
-    MAX_WORKSPACE_NAME,
+    HarnessList, HarnessModels, HarnessModelsParams, HarnessSummary, ModelSummary,
+    SessionResumeParams, SessionStartParams, Started, Upload, UploadBeginParams, UploadChunkParams,
+    UploadId, Uploaded, WorkspaceStartParams, MAX_BRANCH, MAX_CHOICES, MAX_PROMPT, MAX_UPLOAD,
+    MAX_UPLOADS, MAX_UPLOAD_CHUNK, MAX_UPLOAD_NAME, MAX_WORKSPACE_NAME,
 };
 pub use terminal::{
     AcquireRequest, AttachRequest, AttachStart, Attached, ControlChanged, Controller,
@@ -115,7 +115,8 @@ pub const PROTOCOL_MAJOR: u16 = 1;
 ///   `pull_request.merge`.
 /// - 15: `notification.list`, `notification.seen`, `notification.follow` and
 ///   `notification.unfollow`, and the `notifications.changed` event ([`notification`]).
-pub const PROTOCOL_MINOR: u16 = 15;
+/// - 16: `harness.models`.
+pub const PROTOCOL_MINOR: u16 = 16;
 /// `workflow:read` and `workflow:decide` arrived in this minor. A host is shown
 /// those scope names when it stated this minor or a newer minor of this major.
 pub const WORKFLOW_SCOPES_MINOR: u16 = 7;
@@ -601,6 +602,9 @@ pub enum Operation {
     /// Since minor 15.
     #[serde(rename = "notification.unfollow")]
     NotificationUnfollow,
+    /// Since minor 16.
+    #[serde(rename = "harness.models")]
+    HarnessModels(HarnessModelsParams),
 }
 
 /// Every operation's wire name, in [`Operation`]'s order.
@@ -654,6 +658,7 @@ pub const OPERATIONS: &[&str] = &[
     "notification.seen",
     "notification.follow",
     "notification.unfollow",
+    "harness.models",
 ];
 
 impl Operation {
@@ -708,6 +713,7 @@ impl Operation {
             Self::NotificationSeen(_) => 46,
             Self::NotificationFollow => 47,
             Self::NotificationUnfollow => 48,
+            Self::HarnessModels(_) => 49,
         };
         OPERATIONS[index]
     }
@@ -760,7 +766,8 @@ impl Operation {
             | Self::WorkspaceCommit(_)
             | Self::WorkspacePush(_)
             | Self::PullRequestOpen(_)
-            | Self::PullRequestMerge(_) => Scope::TerminalControl,
+            | Self::PullRequestMerge(_)
+            | Self::HarnessModels(_) => Scope::TerminalControl,
             Self::WorkflowRunList(_) | Self::WorkflowRunGet(_) => Scope::WorkflowRead,
             Self::WorkflowChallenge(_) | Self::WorkflowDecide(_) => Scope::WorkflowDecide,
         })
@@ -795,6 +802,7 @@ impl Operation {
             Self::UploadBegin(upload) => upload.validate(),
             Self::UploadChunk(chunk) => chunk.validate(),
             Self::SessionResume(resume) => resume.validate(),
+            Self::HarnessModels(models) => models.validate(),
             Self::ProjectClone(clone) => clone.validate(),
             Self::WorkspaceRename(rename) => rename.validate(),
             Self::WorkspaceFiles(files) => files.validate(),
@@ -912,6 +920,8 @@ pub enum Reply {
     PullRequestOpened(publish::PullRequestOpened),
     /// Since minor 15.
     Notifications(notification::NotificationPage),
+    /// Since minor 16.
+    Models(HarnessModels),
     Done,
 }
 

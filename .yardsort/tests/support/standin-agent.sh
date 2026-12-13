@@ -8,14 +8,14 @@
 # After that it reads lines, adds each to the conversation, and says it heard it.
 #
 # A harness that passes a model or an effort puts them first, as `model=<name>` and
-# `effort=<level>` (run-on-full.yaml): it says them back with the first message.
+# `effort=<level>` (run-on-full.yaml): it says each back on a line of its own, before the first
+# message, since a line longer than the window is wide is cut where it ends.
 set -u
 mkdir -p .standin
-said=""
 while :; do
   case "${1:-}" in
     model=* | effort=*)
-      said="$said $1"
+      echo "$1"
       shift
       ;;
     *) break ;;
@@ -26,7 +26,7 @@ case "$1" in
     id=$2
     shift 2
     echo "$*" > ".standin/$id"
-    echo "conversation $id begins:$said $*"
+    echo "conversation $id begins: $*"
     ;;
   resume)
     id=$2

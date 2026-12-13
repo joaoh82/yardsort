@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { errorMessage, ipc, type LocalRepository, type OtherBranches } from "@/lib/ipc";
 import { ModelPicker } from "@/features/composer/ModelPicker";
-import { namedModel } from "@/features/composer/useHarnessModels";
+import { useModelsThere } from "@/features/composer/useHarnessModels";
 import { HarnessIcon } from "@/features/harness/HarnessIcon";
 import { linkText } from "@/features/sidebar/otherComputersText";
 import { thereKey, useOtherComputersStore } from "@/stores/otherComputers";
@@ -140,6 +140,7 @@ export function RemoteComposer({
 
   const chosen = agent ?? agents?.[0]?.id ?? null;
   const harness = agents?.find((a) => a.id === chosen);
+  const models = useModelsThere(hostId, harness, targetId, manages && !!view?.mayAskModels);
   const effortChoice = harness?.efforts.includes(effort) ? effort : "";
   const [mode, branch] = [base.slice(0, base.indexOf(":")), base.slice(base.indexOf(":") + 1)];
   const openable = listed?.branches.filter((b) => !listed.checkedOut.includes(b)) ?? [];
@@ -382,7 +383,12 @@ export function RemoteComposer({
                 agent={harness?.name ?? "The agent"}
                 value={model}
                 onChange={setModel}
-                models={(harness?.models ?? []).map(namedModel)}
+                models={models.models}
+                asking={models.asking}
+                problem={
+                  models.problem ??
+                  (models.more ? `${name} has more models than are listed: type any name.` : null)
+                }
                 maxLength={64}
                 disabled={busy !== null}
               />

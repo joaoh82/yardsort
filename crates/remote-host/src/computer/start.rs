@@ -15,9 +15,10 @@ use std::sync::Arc;
 use remote_client::channel::ChannelError;
 use remote_client::Channel;
 use remote_proto::{
-    ErrorCode, HarnessSummary, ProjectBranches, ProjectCloneParams, ProjectCloned, ProjectId,
-    ProjectRef, SessionRecordId, SessionResumeParams, SessionStartParams, ShellStartParams,
-    Started, WorkspaceId, WorkspaceRemoveParams, WorkspaceRenameParams, WorkspaceStartParams,
+    ErrorCode, HarnessModels, HarnessModelsParams, HarnessSummary, ProjectBranches,
+    ProjectCloneParams, ProjectCloned, ProjectId, ProjectRef, SessionRecordId, SessionResumeParams,
+    SessionStartParams, ShellStartParams, Started, WorkspaceId, WorkspaceRemoveParams,
+    WorkspaceRenameParams, WorkspaceStartParams,
 };
 
 use super::{lock, ComputerHome};
@@ -31,6 +32,9 @@ pub const RESUME: &str = "session.resume";
 /// branches, clones, starts a shell, and renames, archives and deletes a workspace: one from
 /// before minor 12 does none of them.
 pub const MANAGE: &str = "project.branches";
+
+/// What the host answers that asks its agents for their models: one from before minor 16 does not.
+pub const MODELS: &str = "harness.models";
 
 /// What a new workspace on another computer may say beyond its project and its first message.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -50,6 +54,26 @@ pub async fn harnesses<H: ComputerHome>(
 ) -> Result<Vec<HarnessSummary>, Failure> {
     let channel = open(home.as_ref(), host, START)?;
     channel.harnesses().await.map_err(|e| refused(&e, false))
+}
+
+/// The models `harness` has on `host`, asked of the agent there, for `project` when one is chosen.
+pub async fn models<H: ComputerHome>(
+    home: &Arc<H>,
+    host: &str,
+    harness: &str,
+    project: Option<&str>,
+) -> Result<HarnessModels, Failure> {
+    let project = project
+        .map(|id| ProjectId::new(id.to_owned()).map_err(|_| no_such()))
+        .transpose()?;
+    let channel = open(home.as_ref(), host, MODELS)?;
+    channel
+        .models(HarnessModelsParams {
+            harness: harness.to_owned(),
+            project,
+        })
+        .await
+        .map_err(|e| refused(&e, false))
 }
 
 /// A new workspace in `project` on `host`, with an agent given `prompt`. What else is `said`
@@ -247,7 +271,9 @@ pub(super) fn open(
             if capability == RESUME {
                 "That computer's Yardsort is too old to resume a conversation from here. Update it, \
                  then try again."
-            } else if [MANAGE, super::look::LOOK, super::publish::PUBLISH].contains(&capability) {
+            } else if [MANAGE, MODELS, super::look::LOOK, super::publish::PUBLISH]
+                .contains(&capability)
+            {
                 "That computer's Yardsort is too old for this from here. Update it, then try again."
             } else {
                 "That computer's Yardsort is too old to start work from here. Update it, then try \

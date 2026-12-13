@@ -58,6 +58,7 @@ import {
   MAX_ID_LEN,
   MAX_INPUT_BYTES,
   MAX_LABEL,
+  MAX_MODELS,
   MAX_LINK,
   MAX_LISTED_BYTES,
   MAX_NOTE,
@@ -1967,7 +1968,8 @@ export type Operation =
   | { op: "notification.list"; params: Record<string, never> }
   | { op: "notification.seen"; params: NotificationSeenParams }
   | { op: "notification.follow" }
-  | { op: "notification.unfollow" };
+  | { op: "notification.unfollow" }
+  | { op: "harness.models"; params: HarnessModelsParams };
 
 export type OperationName = Operation["op"];
 
@@ -2022,6 +2024,7 @@ export const OPERATIONS: readonly OperationName[] = [
   "notification.seen",
   "notification.follow",
   "notification.unfollow",
+  "harness.models",
 ];
 
 const leaseRefFields = { terminal: id<TerminalId>(), lease: id<LeaseId>(), generation: u64 };
@@ -2168,6 +2171,7 @@ const params: Record<string, Decoder<unknown>> = {
     ids: orElse(array(text()), () => []),
     all: orElse(bool, () => false),
   }),
+  "harness.models": object({ harness: text(), project: optional(id<ProjectId>()) }),
 };
 
 /** The operations that carry no `params` at all. */
@@ -2510,6 +2514,52 @@ const harnessListFields = {
   ),
 };
 
+/**
+ * `harness.models`: the models a harness has, asked of the agent itself on the computer. Needs
+ * `terminal:control`. Minor 16.
+ */
+export interface HarnessModelsParams {
+  /** A harness from `harness.list`. */
+  harness: string;
+  /** The project it would start in, whose settings may limit its models. */
+  project?: ProjectId;
+}
+
+/** A model a harness can be started with. */
+export interface ModelSummary {
+  /** What `workspace.start` names it by. */
+  id: string;
+  /** What to show, when that is not its id. */
+  name?: string;
+  /** A shorter name that means this model today, and a newer one later. */
+  alias?: string;
+}
+
+/** The reply to `harness.models`. */
+export interface HarnessModels {
+  models: ModelSummary[];
+  /**
+   * Why the agent's own list is missing, when it is: `models` are then those of the computer's
+   * settings.
+   */
+  problem?: string;
+  /** The agent has more models than are listed. Absent when it has not. */
+  more?: boolean;
+}
+
+const harnessModelsFields = {
+  models: array(
+    object({
+      id: text(MAX_LABEL),
+      name: optional(text(MAX_TEXT)),
+      alias: optional(text(MAX_LABEL)),
+    }),
+    MAX_MODELS,
+  ),
+  problem: optional(text(MAX_TEXT)),
+  more: flag,
+};
+
 /** Where an agent or a shell a device started runs, to watch it. Minor 5. */
 export interface Started {
   workspace: WorkspaceId;
@@ -2555,6 +2605,7 @@ export type Reply =
   | ({ kind: "publish" } & PublishState)
   | ({ kind: "pullRequestOpened" } & PullRequestOpened)
   | ({ kind: "notifications" } & NotificationPage)
+  | ({ kind: "models" } & HarnessModels)
   | { kind: "done" };
 
 export const reply: Decoder<Reply> = tagged<Reply>("kind", {
@@ -2587,6 +2638,7 @@ export const reply: Decoder<Reply> = tagged<Reply>("kind", {
   pulls: variant("kind", "pulls", pullPageFields),
   pull: variant("kind", "pull", pullDetailFields),
   branches: variant("kind", "branches", projectBranchesFields),
+  models: variant("kind", "models", harnessModelsFields),
   cloned: variant("kind", "cloned", { project: id<ProjectId>(), name: text(MAX_TEXT) }),
   changes: variant("kind", "changes", workspaceChangesFields),
   files: variant("kind", "files", fileListFields),

@@ -64,6 +64,13 @@ pub struct NewWorkspace {
 pub trait Starting: Send + Sync {
     /// The harnesses a device may start, the default first.
     fn harnesses(&self) -> Vec<HarnessSummary>;
+    /// The models `harness` has, asked of the agent itself, as the window's composer lists them
+    /// for `project`. Can take as long as the agent does to answer.
+    fn models(
+        &self,
+        harness: &str,
+        project: Option<&str>,
+    ) -> IpcResult<remote_proto::HarnessModels>;
     /// A new workspace with its agent: the workspace's id, and the agent.
     fn workspace(&self, new: &NewWorkspace) -> IpcResult<(String, SessionInfo)>;
     /// This host's shell in `workspace`.
@@ -170,6 +177,43 @@ impl Starter<'_> {
                 efforts: choices(h.def.efforts),
             })
             .collect()
+    }
+
+    pub fn models(
+        &self,
+        harness: &str,
+        project: Option<&str>,
+    ) -> IpcResult<remote_proto::HarnessModels> {
+        let harness = harness::resolve_all(&self.settings.harnesses)
+            .into_iter()
+            .find(|h| h.def.id == harness)
+            .ok_or_else(|| IpcError::new("unknown_harness", "That harness no longer exists."))?;
+        let folder = match project {
+            Some(id) => self.store.project(id)?.map(|p| PathBuf::from(p.root_path)),
+            None => None,
+        };
+        let folder = folder.filter(|path| path.is_dir());
+        let home = self.env.home_dir().unwrap_or_else(std::env::temp_dir);
+        let offered = crate::models::offered(&harness, self.env, &home, folder.as_deref());
+        let problem = offered.problem.map(|why| {
+            // Often the agent's own words, which can name a folder of this computer's.
+            if names_a_folder(&why) {
+                format!("{} gave no list of its models there.", harness.def.label)
+            } else {
+                why
+            }
+        });
+        Ok(remote_proto::start::bounded_models(
+            offered
+                .models
+                .into_iter()
+                .map(|m| remote_proto::ModelSummary {
+                    id: m.id,
+                    name: Some(m.name),
+                    alias: m.alias,
+                }),
+            problem,
+        ))
     }
 
     fn workspaces(&self) -> Workspaces<'_> {
@@ -425,6 +469,19 @@ pub fn definitions(harnesses: &[harness::HarnessOverride], env: &ShellEnv) -> Ve
         .map(|h| h.def)
         .filter(|def| env.find_program(&def.command, &cwd).is_some())
         .collect()
+}
+
+/// Whether `text` has a word that is a place on a disk: `/home/…`, `~/…`, `C:\…` or `file://…`.
+fn names_a_folder(text: &str) -> bool {
+    text.split(|c: char| c.is_whitespace() || "\"'`()[]<>=,;".contains(c))
+        .any(|word| {
+            let word = word.trim_start_matches(':');
+            ["/", "~/", "~\\", "\\\\", "file:"]
+                .iter()
+                .any(|start| word.starts_with(start))
+                || word.contains(":\\")
+                || word.contains(":/") && !word.contains("://")
+        })
 }
 
 /// A harness's models or efforts as one reply lists them: those that fit, and not too many.

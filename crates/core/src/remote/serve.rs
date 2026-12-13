@@ -27,7 +27,7 @@
 //! - **Following the Notifications list** is one remembered state of it, nothing more: each
 //!   [`Visitor::poll`] looks at how the list stands, and says `notifications.changed` when that
 //!   is not what the device was last told of. The device reads the list again.
-//! - **Starting and uploading** (`harness.list`, `workspace.start`, `session.start`,
+//! - **Starting and uploading** (`harness.list`, `harness.models`, `workspace.start`, `session.start`,
 //!   `upload.begin`, `upload.chunk`) are answered when the app lends a [`Starting`]: see
 //!   [`start`]. A start runs on a thread of its own, since a workspace's setup can take minutes
 //!   and the channel must go on answering meanwhile; its reply comes when it is done. An upload

@@ -601,6 +601,7 @@ describe("looking after projects and workspaces", () => {
     const { client, asked } = relay((request, socket) => {
       const results: Record<string, unknown> = {
         "project.branches": { kind: "branches", branches: ["main", "dev"], default: "main" },
+        "harness.models": { kind: "models", models: [{ id: "opus-5", name: "Opus 5" }] },
         "project.clone": { kind: "cloned", project: "p2", name: "app" },
         "shell.start": { kind: "started", workspace: "w", terminal: "t", harness: "" },
         "workspace.start": { kind: "started", workspace: "w2", terminal: "t2", harness: "claude" },
@@ -610,6 +611,9 @@ describe("looking after projects and workspaces", () => {
     });
     const channel = await openChannel(client, access, HOST, { client: "test/1" });
     expect(await channel.branches(PROJECT)).toEqual({ branches: ["main", "dev"], default: "main" });
+    expect(await channel.models({ harness: "claude", project: PROJECT })).toEqual({
+      models: [{ id: "opus-5", name: "Opus 5" }],
+    });
     expect(await channel.cloneProject({ remote: "https://example.com/app.git" })).toEqual({
       project: "p2" as ProjectId,
       name: "app",
@@ -625,6 +629,7 @@ describe("looking after projects and workspaces", () => {
     await channel.renameWorkspace({ workspace: WORKSPACE, name: "Login spacing" });
     expect(asked.map(({ op, params }) => ({ op, params }))).toEqual([
       { op: "project.branches", params: { project: "p" } },
+      { op: "harness.models", params: { harness: "claude", project: "p" } },
       { op: "project.clone", params: { remote: "https://example.com/app.git" } },
       { op: "shell.start", params: { workspace: "w" } },
       {
