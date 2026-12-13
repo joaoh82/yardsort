@@ -58,6 +58,8 @@ import {
   type FileReview,
   type HarnessDef,
   type HarnessInfo,
+  type HarnessModels,
+  type ModelChoice,
   type HarnessPreview,
   type HarnessRequest,
   type HostEvent,
@@ -332,6 +334,8 @@ export type {
   FileReview,
   HarnessDef,
   HarnessInfo,
+  HarnessModels,
+  ModelChoice,
   HarnessPreview,
   HarnessRequest,
   HostEvent,
@@ -548,6 +552,9 @@ export const ipc = {
   uiStateSave: (key: string, value: string) => done(commands.uiStateSave(key, value)),
 
   harnessesList: () => unwrap(commands.harnessesList()),
+  /** The models a harness offers, asked of the agent itself: can take a few seconds. */
+  harnessModels: (id: string, projectId: string, workspaceId: string | null) =>
+    unwrap(commands.harnessModels(id, projectId, workspaceId)),
   /** Save a definition; built-ins keep only their differences. Resolves to the new list. */
   harnessSave: (def: HarnessDef) => unwrap(commands.harnessSave(def)),
   /** Restore a built-in, or delete a custom harness. Resolves to the new list. */

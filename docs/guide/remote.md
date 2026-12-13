@@ -461,7 +461,8 @@ Choosing a computer keeps what you have typed and changes the rest of the compos
 computer's:
 
 - **Harness**, **Model** and **Effort** list that computer's agents, the models its settings
-  suggest and the efforts each agent takes there.
+  suggest and the efforts each agent takes there. Its agents are not asked for their own models, as
+  this computer's are: type any other name in the model's list and choose **Use “…”**.
 - **Branch** lists that project's branches on that computer: start a new branch from one, or open
   one that no workspace there has out.
 - **Name** is the new workspace's folder there and its branch after that computer's prefix. Left

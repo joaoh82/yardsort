@@ -54,7 +54,11 @@ const BROAD_AUTO: Record<string, string> = {
 
 const LIST_FIELDS = [
   ["efforts", "Effort levels", "Comma-separated. Leave empty to hide the effort picker."],
-  ["models", "Model suggestions", "Comma-separated. Any model name can still be typed."],
+  [
+    "models",
+    "Model suggestions",
+    "Comma-separated. Offered beside the models the agent lists itself.",
+  ],
 ] as const;
 
 /** The form edits text; this is the text for one definition. */

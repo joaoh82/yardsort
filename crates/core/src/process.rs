@@ -125,6 +125,82 @@ impl Group {
     }
 }
 
+/// What a short-lived program printed, and whether it ended well.
+#[derive(Debug)]
+pub struct Printed {
+    pub success: bool,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+/// Run `command`, give it `input` (or leave its standard input as the command has it), and wait
+/// at most `limit` for it to end. `None` when it would not start or was still running then. It
+/// runs in a group of its own, ended when it is still running at the limit, or when something it
+/// started (`cmd.exe` running a `.cmd` shim starts node) still holds its output after it exited.
+/// Only then: a group that has ended has nothing left to signal.
+pub fn output_within(
+    command: &mut Command,
+    input: Option<&str>,
+    limit: std::time::Duration,
+) -> Option<Printed> {
+    use std::io::{Read, Write};
+    use std::process::Stdio;
+    use std::sync::mpsc;
+
+    fn collect(mut from: impl Read + Send + 'static) -> mpsc::Receiver<String> {
+        let (sender, read) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            let _ = from.read_to_end(&mut bytes);
+            let _ = sender.send(String::from_utf8_lossy(&bytes).into_owned());
+        });
+        read
+    }
+
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    if input.is_some() {
+        command.stdin(Stdio::piped());
+    }
+    let started = std::time::Instant::now();
+    let mut child = Group::spawn(command).ok()?;
+    let stdout = collect(child.stdout()?);
+    let stderr = collect(child.stderr()?);
+    if let (Some(input), Some(mut stdin)) = (input, child.stdin()) {
+        // On a thread of its own: a program that reads nothing must not hold this one. Dropped
+        // after, which is the end of the input.
+        let input = input.to_owned();
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(input.as_bytes());
+        });
+    }
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let left = || limit.saturating_sub(started.elapsed());
+                let printed = stdout
+                    .recv_timeout(left())
+                    .and_then(|out| Ok((out, stderr.recv_timeout(left())?)));
+                let Ok((stdout, stderr)) = printed else {
+                    child.kill_tree();
+                    return None;
+                };
+                return Some(Printed {
+                    success: status.success(),
+                    stdout,
+                    stderr,
+                });
+            }
+            Ok(None) if started.elapsed() < limit => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            _ => {
+                child.kill_tree();
+                return None;
+            }
+        }
+    }
+}
+
 /// When the process `pid` started, as a token to compare, if it is running and the platform
 /// says. On Windows the job object has already ended an orphan, so there is nothing to find.
 pub fn fingerprint(pid: u32) -> Option<String> {

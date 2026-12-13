@@ -1,0 +1,7 @@
+Available models
+
+auto - Auto (current, default)
+claude-opus-4-8 - Claude Opus 4.8 (Thinking)
+gpt-5.5
+
+Tip: use --model <id> (or /model <id> in interactive mode) to switch. Parameterized models also accept quoted overrides, e.g. --model 'claude-opus-4-8[context=1m,effort=high,fast=false]'.

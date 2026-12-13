@@ -643,7 +643,18 @@ switch (doing) {
       ),
     );
     await setField(`${form} input[placeholder^="named by"]`, "tidy");
-    await setField(`${form} input[aria-label="Model"]`, "large");
+    await page(
+      `document.querySelector(${JSON.stringify(`${form} button[aria-label^="Model:"]`)}).click()`,
+    );
+    await until("that agent's models", () =>
+      page(`(() => {
+        const row = [...document.querySelectorAll('[role="listbox"][aria-label="Models"] [role="option"]')].find(
+          (option) => option.textContent.startsWith("large"),
+        );
+        row?.click();
+        return Boolean(row);
+      })()`),
+    );
     await setField(`${form} select[aria-label="Effort"]`, "high");
     await setField(`${form} select[aria-label="Branch"]`, "new:develop");
     console.log("saw: a name, a model, an effort and a branch to choose, from its own lists");

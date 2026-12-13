@@ -17,6 +17,7 @@ const core = vi.hoisted(() => ({
   onSessionStarted: vi.fn(),
   appInfo: vi.fn(),
   harnessesList: vi.fn(),
+  harnessModels: vi.fn(),
   uiStateSave: vi.fn(),
   workspaceHandoff: vi.fn(),
   workspaceFork: vi.fn(),
@@ -63,6 +64,7 @@ const feature = worktree("alpha", "feature");
 beforeEach(() => {
   vi.clearAllMocks();
   core.ptyList.mockResolvedValue([]);
+  core.harnessModels.mockResolvedValue({ models: [], problem: null });
   core.sessionsList.mockResolvedValue([]);
   core.onHostEvent.mockResolvedValue(() => {});
   core.onSessionStarted.mockResolvedValue(() => {});

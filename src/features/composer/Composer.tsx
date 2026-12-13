@@ -25,6 +25,8 @@ import {
 import { useFileDrop } from "@/lib/useFileDrop";
 import { useShortcutLabel } from "@/stores/preferences";
 import { insertDroppedPaths } from "./drop";
+import { ModelPicker } from "./ModelPicker";
+import { useHarnessModels } from "./useHarnessModels";
 import { useWorkspaceName } from "./useWorkspaceName";
 import { useDraftStore } from "@/stores/draft";
 import { assistOn, useAssistStore } from "@/stores/assist";
@@ -106,7 +108,6 @@ export function Composer({ project, runIn }: { project: Project; runIn?: Workspa
   }, [message]);
   // Where to put the caret after a drop has been written into `message`.
   const caretAfterDrop = useRef<number | null>(null);
-  const modelsId = useId();
   const nameId = useId();
   const assist = useAssistStore((s) => s.status);
   // Kept together with the message it was asked about, so an answer for older text is ignored.
@@ -256,6 +257,7 @@ export function Composer({ project, runIn }: { project: Project; runIn?: Workspa
     installed.find((h) => h.id === last.harness) ??
     installed[0] ??
     harnesses[0];
+  const listed = useHarnessModels(harness, project.id, runIn?.id ?? null);
   const effortChoice = harness?.efforts.includes(effort) ? effort : "";
 
   const chooseHarness = (id: string) => {
@@ -597,22 +599,15 @@ export function Composer({ project, runIn }: { project: Project; runIn?: Workspa
             </select>
           </span>
 
-          <input
-            aria-label="Model"
-            placeholder="model: default"
-            list={modelsId}
+          <ModelPicker
+            agent={harness?.label ?? "The agent"}
             value={model}
+            onChange={setModel}
+            models={listed.models}
+            asking={listed.asking}
+            problem={listed.problem}
             disabled={busy}
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(event) => setModel(event.target.value)}
-            className={`${control} w-40 select-text`}
           />
-          <datalist id={modelsId}>
-            {harness?.models.map((name) => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
 
           {harness && harness.efforts.length > 0 && (
             <select

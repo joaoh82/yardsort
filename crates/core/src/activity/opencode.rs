@@ -184,57 +184,14 @@ pub fn major_version(env: &crate::env::ShellEnv, program: &str, cwd: &Path) -> O
         }
     }
     let mut command = crate::program::Program::at(path, env).command(cwd);
-    command
-        .arg("--version")
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null());
-    let major = output_within(&mut command, Duration::from_secs(5))
-        .as_deref()
-        .and_then(parse_major)?;
+    command.arg("--version");
+    let major = crate::process::output_within(&mut command, None, Duration::from_secs(5))
+        .filter(|printed| printed.success)
+        .and_then(|printed| parse_major(&printed.stdout))?;
     if let Ok(mut asked) = asked.lock() {
         asked.insert(key, (Instant::now(), major));
     }
     Some(major)
-}
-
-/// What a short-lived program printed, or `None` if it failed or was still running at
-/// `limit`. It runs in a process group of its own, ended when it is still running then, or when
-/// something it started (`cmd.exe` running a `.cmd` shim starts node) still holds the pipe after
-/// it exited. Only then: a group that has ended has nothing left to signal.
-fn output_within(
-    command: &mut std::process::Command,
-    limit: std::time::Duration,
-) -> Option<String> {
-    use std::io::Read;
-    let mut child = crate::process::Group::spawn(command).ok()?;
-    let mut stdout = child.stdout()?;
-    let (sender, read) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut text = String::new();
-        let _ = sender.send(stdout.read_to_string(&mut text).map(|_| text));
-    });
-    let started = std::time::Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                let left = limit.saturating_sub(started.elapsed());
-                return match read.recv_timeout(left) {
-                    Ok(text) => text.ok().filter(|_| status.success()),
-                    Err(_) => {
-                        child.kill_tree();
-                        None
-                    }
-                };
-            }
-            Ok(None) if started.elapsed() < limit => {
-                std::thread::sleep(std::time::Duration::from_millis(10))
-            }
-            _ => {
-                child.kill_tree();
-                return None;
-            }
-        }
-    }
 }
 
 /// Give an OpenCode launch its plugin: write the file and return the variable to set. Refuses
