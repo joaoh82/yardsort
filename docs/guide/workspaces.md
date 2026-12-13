@@ -26,8 +26,8 @@ Press **+** on a project row, or `Ctrl+Shift+N` / `⌘N` for the project you are
 ### Picking a model
 
 Press **Model** for the models the agent has, each with its name and, on the right, the exact id
-it is started with. Type to narrow the list by any part of the name or id. When you enter a full
-id, it comes first, so pressing `Enter` picks that exact model.
+it is started with. Type to narrow the list by any part of the name or id. A name or id
+typed in full comes first, so `opus 5` and `Enter` picks _Opus 5_, not _Opus 5.5_.
 
 Yardsort asks the agent itself, so the list is the one for the version you have installed and the
 account and providers it is set up with. No prompt is sent. While the agent answers, which takes

@@ -13,6 +13,15 @@ const matches = (model: ModelChoice, query: string) => {
     .every((word) => text.includes(word));
 };
 
+/** How well a model fits what was typed, best first: one typed in full comes before those that only
+ *  contain it, as "Opus 5.5" does "opus 5", since Enter takes the first. */
+const rank = (model: ModelChoice, query: string) => {
+  if (model.id === query) return 0;
+  const typed = query.toLowerCase();
+  if (model.id.toLowerCase() === typed) return 1;
+  return model.name.toLowerCase() === typed ? 2 : 3;
+};
+
 /** `id` is what is passed, when the name does not say it; `note` is said of a row with none. */
 type Row = { value: string; name: string; id?: string; note?: string; title?: string };
 
@@ -67,7 +76,7 @@ export function ModelPicker({
   const found = typed
     ? models
         .filter((model) => matches(model, typed))
-        .sort((a, b) => Number(b.id === typed) - Number(a.id === typed))
+        .sort((a, b) => rank(a, typed) - rank(b, typed))
     : models;
   const listed = found.slice(0, MAX_ROWS);
   const rows: Row[] = [

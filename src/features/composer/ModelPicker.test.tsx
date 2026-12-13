@@ -65,6 +65,13 @@ describe("ModelPicker", () => {
     expect(screen.getByRole("button", { name: "Model: claude-opus-5" })).toHaveFocus();
   });
 
+  it("takes the model whose name was typed, in any case, not a newer one containing it", async () => {
+    render(<Held />);
+    const user = await open();
+    await user.keyboard("opus 5{Enter}");
+    expect(screen.getByRole("button", { name: "Model: Opus 5" })).toHaveFocus();
+  });
+
   it("keeps a saved alias distinct from its current version", async () => {
     render(<Held start="opus" />);
     expect(screen.getByRole("button", { name: "Model: opus" })).toBeInTheDocument();
