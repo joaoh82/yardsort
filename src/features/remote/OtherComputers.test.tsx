@@ -1098,6 +1098,36 @@ describe("a new workspace on another computer", () => {
     });
   });
 
+  it("starts with the destination's default after switching projects with a model selected", async () => {
+    core.otherHostModels.mockImplementation(async (_host, _agent, project) => {
+      const id = project === "p-1" ? "first-only" : "second-only";
+      return {
+        models: [{ id, name: id, alias: null, description: null }],
+        problem: null,
+        more: false,
+      };
+    });
+    core.otherHostStartWorkspace.mockResolvedValue({
+      workspaceId: "w-9",
+      terminal: "t-9",
+      harness: "claude",
+    });
+    const form = fromHere("p-service", "p-1", "Fix the spacing", {
+      ...twoThere,
+      mayManage: true,
+      mayAskModels: true,
+    });
+    await userEvent.click(await within(form).findByRole("button", { name: "Model: default" }));
+    await userEvent.click(await within(form).findByRole("option", { name: "first-only" }));
+    await userEvent.selectOptions(field(form), "service-fork");
+    expect(within(form).getByRole("button", { name: "Model: default" })).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole("button", { name: "Start" }));
+    expect(core.otherHostStartWorkspace.mock.calls[0]?.[1]).toMatchObject({
+      projectId: "p-2",
+      model: null,
+    });
+  });
+
   it("says why that computer's agent gave no list, and offers its settings' models", async () => {
     core.otherHostModels.mockRejectedValue({ code: "remote_offline", message: "It went away." });
     const form = fromHere("p-service", "p-1", "Fix the spacing", {

@@ -12,7 +12,8 @@ has the downloads and the full commit lists.
   ID selects that version. A saved alias such as `opus` stays visible by its own name. See
   [Picking a model](docs/guide/workspaces.md#picking-a-model). For a workspace on
   [another computer](docs/guide/remote.md#run-on), that computer's agents are asked, once its
-  Yardsort is this version or newer.
+  Yardsort is this version or newer. A model chosen for one remote project applies only to that
+  project. Detailed agent errors stay on the host.
 - **A server's operator can delete an account for someone** (Remote, under development).
   `yardsort-server delete-account --subject <user id>` says what the account has and deletes
   nothing; with `--yes` it deletes it as the person's own deletion does, and each of their devices

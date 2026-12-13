@@ -195,13 +195,21 @@ impl Starter<'_> {
         let folder = folder.filter(|path| path.is_dir());
         let home = self.env.home_dir().unwrap_or_else(std::env::temp_dir);
         let offered = crate::models::offered(&harness, self.env, &home, folder.as_deref());
+        // Agent stderr and settings errors can contain paths, credentials or account details.
+        // Only fixed messages cross the pairing. The local composer still shows the diagnostic.
         let problem = offered.problem.map(|why| {
-            // Often the agent's own words, which can name a folder of this computer's.
-            if names_a_folder(&why) {
-                format!("{} gave no list of its models there.", harness.def.label)
+            let reason = why.to_ascii_lowercase();
+            if ["not signed in", "not logged in", "authentication required"]
+                .iter()
+                .any(|message| reason.contains(message))
+            {
+                "Sign in to the agent on that computer to list its models."
+            } else if why == format!("{} did not answer in time.", harness.def.label) {
+                "The agent on that computer did not answer in time."
             } else {
-                why
+                "The agent could not list its models. Check its settings on that computer."
             }
+            .to_owned()
         });
         Ok(remote_proto::start::bounded_models(
             offered
@@ -469,19 +477,6 @@ pub fn definitions(harnesses: &[harness::HarnessOverride], env: &ShellEnv) -> Ve
         .map(|h| h.def)
         .filter(|def| env.find_program(&def.command, &cwd).is_some())
         .collect()
-}
-
-/// Whether `text` has a word that is a place on a disk: `/home/…`, `~/…`, `C:\…` or `file://…`.
-fn names_a_folder(text: &str) -> bool {
-    text.split(|c: char| c.is_whitespace() || "\"'`()[]<>=,;".contains(c))
-        .any(|word| {
-            let word = word.trim_start_matches(':');
-            ["/", "~/", "~\\", "\\\\", "file:"]
-                .iter()
-                .any(|start| word.starts_with(start))
-                || word.contains(":\\")
-                || word.contains(":/") && !word.contains("://")
-        })
 }
 
 /// A harness's models or efforts as one reply lists them: those that fit, and not too many.

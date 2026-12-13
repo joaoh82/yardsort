@@ -1009,13 +1009,16 @@ fn this_hosts_agent_is_asked_for_its_models_by_a_device() {
 
 #[cfg(unix)]
 #[test]
-fn why_an_agent_gave_no_list_is_told_without_this_hosts_folders() {
+fn a_device_gets_a_sign_in_hint_or_a_generic_model_error_without_host_diagnostics() {
+    let generic = "The agent could not list its models. Check its settings on that computer.";
     for (said, told) in [
-        ("Not signed in. Run grok login.", "Not signed in"),
         (
-            "Cannot read /home/someone/.grok/auth.json",
-            "gave no list of its models there",
+            "Not signed in. Run grok login.",
+            "Sign in to the agent on that computer to list its models.",
         ),
+        ("Cannot read /home/someone/.grok/auth.json", generic),
+        ("Cannot read profiles/team.json", generic),
+        ("Bad token: example-private-value", generic),
     ] {
         let (fx, _bin) = with_grok(&format!("echo '{said}' >&2; exit 1"));
         let out = Recorded::new(usize::MAX);
@@ -1028,8 +1031,7 @@ fn why_an_agent_gave_no_list_is_told_without_this_hosts_folders() {
             json!({"harness": "grok"}),
         );
         let problem = listed["result"]["problem"].as_str().unwrap();
-        assert!(problem.contains(told), "{problem}");
-        assert!(!problem.contains("/home"), "{problem}");
+        assert_eq!(problem, told);
     }
 }
 

@@ -132,6 +132,11 @@ const FIXTURES: Record<string, (name: string) => void> = {
     if (models.op !== "harness.models") throw new Error("not harness.models");
     expect(models.params.harness).toBe("claude");
     expect(scopeOf(models.op)).toBe("terminal:control");
+    const withHarness = (harness: string) =>
+      decode(request, { ...models, params: { ...models.params, harness } });
+    expect(() => withHarness("")).toThrow();
+    expect(() => withHarness("🦊".repeat(64))).not.toThrow();
+    expect(() => withHarness("🦊".repeat(65))).toThrow();
   },
   "response-models.json": (name) => {
     const listed = result(name);

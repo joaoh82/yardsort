@@ -690,8 +690,8 @@ reply has each model's id, its name when that differs, and its alias.
   only watch cannot ask.
 - **A model no start could name is left out**: `workspace.start` takes 64 characters. The list is
   held to 1000 models and 48 KB, so that the reply fits a frame, and says when there are more.
-- **Why there is no list** is often the agent's own words. When they name a folder, the host says
-  only that the agent gave none.
+- **Listing failures** use fixed messages on the wire. The paired computer can show sign-in and
+  timeout hints. The host's local composer retains the detailed diagnostic.
 - A host before minor 16 is not asked (`OtherHostView.mayAskModels`), and its settings' models are
   offered, as before. The phone does not ask: it has no choice of model.
 

@@ -56,7 +56,12 @@ export function RemoteComposer({
   );
   const [busy, setBusy] = useState<"starting" | "cloning" | null>(null);
   const [workspaceName, setWorkspaceName] = useState("");
-  const [model, setModel] = useState("");
+  const [modelPick, setModelPick] = useState<{
+    host: string;
+    project: string | null;
+    harness: string | null;
+    value: string;
+  } | null>(null);
   const [effort, setEffort] = useState("");
   // "new:<branch>" starts a new branch from <branch>; "open:<branch>" opens <branch> itself.
   const [base, setBase] = useState("");
@@ -140,6 +145,10 @@ export function RemoteComposer({
 
   const chosen = agent ?? agents?.[0]?.id ?? null;
   const harness = agents?.find((a) => a.id === chosen);
+  const model =
+    modelPick?.host === hostId && modelPick.project === targetId && modelPick.harness === chosen
+      ? modelPick.value
+      : "";
   const models = useModelsThere(hostId, harness, targetId, manages && !!view?.mayAskModels);
   const effortChoice = harness?.efforts.includes(effort) ? effort : "";
   const [mode, branch] = [base.slice(0, base.indexOf(":")), base.slice(base.indexOf(":") + 1)];
@@ -364,7 +373,7 @@ export function RemoteComposer({
               disabled={busy !== null || !agents || agents.length === 0}
               onChange={(event) => {
                 // A model name means nothing to a different agent.
-                if (event.target.value !== chosen) setModel("");
+                if (event.target.value !== chosen) setModelPick(null);
                 setAgent(event.target.value);
               }}
               className={`${control} ${chosen ? "pl-7" : ""}`}
@@ -382,7 +391,9 @@ export function RemoteComposer({
               <ModelPicker
                 agent={harness?.name ?? "The agent"}
                 value={model}
-                onChange={setModel}
+                onChange={(value) =>
+                  setModelPick({ host: hostId, project: targetId, harness: chosen, value })
+                }
                 models={models.models}
                 asking={models.asking}
                 problem={

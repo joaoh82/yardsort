@@ -466,7 +466,10 @@ computer's:
   [this computer's composer does](workspaces.md#picking-a-model), and sends no prompt. Until it
   answers, and when it gives no list, the models in that computer's settings are offered, and the
   reason is under the list. They are all that is offered when its Yardsort is older than the one
-  that first asks. Type any other name, of up to 64 characters, and choose **Use “…”**.
+  that first asks. A model picked for one project applies only there. After switching projects,
+  choose a model for the new destination or leave **Default** selected. Type any other name, of
+  up to 64 characters, and choose **Use “…”**. If the host runs the desktop app, open its
+  **Model** picker to see the detailed error.
 - **Branch** lists that project's branches on that computer: start a new branch from one, or open
   one that no workspace there has out.
 - **Name** is the new workspace's folder there and its branch after that computer's prefix. Left

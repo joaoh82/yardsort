@@ -2281,6 +2281,8 @@ export function validate(operation: Operation): string | null {
       }
       return null;
     }
+    case "harness.models":
+      return harnessInvalid(operation.params.harness);
     case "session.start":
       return (
         (operation.params.prompt === undefined ? null : promptTooLong(operation.params.prompt)) ??
