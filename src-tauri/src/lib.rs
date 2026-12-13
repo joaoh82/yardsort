@@ -195,6 +195,7 @@ fn ipc_builder() -> Builder<tauri::Wry> {
             computers::other_host_start_session,
             computers::other_host_resume,
             computers::other_host_branches,
+            computers::other_host_models,
             computers::other_host_clone,
             computers::other_host_start_shell,
             computers::other_host_rename_workspace,

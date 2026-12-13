@@ -127,6 +127,24 @@ const FIXTURES: Record<string, (name: string) => void> = {
     expect(branches.op).toBe("project.branches");
     expect(scopeOf(branches.op)).toBe("workspace:read");
   },
+  "request-harness-models.json": (name) => {
+    const models = pinned<Request>(request, name);
+    if (models.op !== "harness.models") throw new Error("not harness.models");
+    expect(models.params.harness).toBe("claude");
+    expect(scopeOf(models.op)).toBe("terminal:control");
+    const withHarness = (harness: string) =>
+      decode(request, { ...models, params: { ...models.params, harness } });
+    expect(() => withHarness("")).toThrow();
+    expect(() => withHarness("🦊".repeat(64))).not.toThrow();
+    expect(() => withHarness("🦊".repeat(65))).toThrow();
+  },
+  "response-models.json": (name) => {
+    const listed = result(name);
+    if (listed.kind !== "models") throw new Error("not models");
+    expect(listed.models[0]).toEqual({ id: "claude-opus-5-5", name: "Opus 5.5", alias: "opus" });
+    expect(listed.models[2]).toEqual({ id: "grok-4.6" });
+    expect([listed.problem, listed.more]).toEqual(["Claude Code did not answer in time.", true]);
+  },
   "request-project-clone.json": (name) => {
     const clone = pinned<Request>(request, name);
     expect(clone.op).toBe("project.clone");

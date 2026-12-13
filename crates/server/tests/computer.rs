@@ -616,6 +616,21 @@ impl Starting for Stand {
             efforts: vec!["high".into()],
         }]
     }
+    fn models(
+        &self,
+        harness: &str,
+        project: Option<&str>,
+    ) -> IpcResult<remote_proto::HarnessModels> {
+        self.note(format!("models {harness} {project:?}"));
+        Ok(remote_proto::start::bounded_models(
+            [remote_proto::ModelSummary {
+                id: "large-2".into(),
+                name: Some("Large 2".into()),
+                alias: Some("large".into()),
+            }],
+            None,
+        ))
+    }
     fn workspace(
         &self,
         new: &yardsort_core::remote::start::NewWorkspace,
@@ -981,6 +996,12 @@ async fn a_computer_starts_agents_there_and_resumes_an_ended_one_by_that_hosts_i
     assert_eq!(branches.branches, ["main", "develop"]);
     assert_eq!(branches.default.as_deref(), Some("main"));
     assert_eq!(branches.checked_out, ["main"]);
+    // Since minor 16: the models its agent has, asked of the agent there.
+    let models = start::models(&desk, host, "stand-in", Some(&project.id))
+        .await
+        .unwrap();
+    assert_eq!(models.models[0].id, "large-2");
+    assert_eq!(models.models[0].alias.as_deref(), Some("large"));
     let shell = start::shell(&desk, host, &workspace.id).await.unwrap();
     assert_eq!(shell.workspace.as_str(), workspace.id);
     assert_eq!(shell.harness, "", "a shell is no harness");
@@ -1020,6 +1041,7 @@ async fn a_computer_starts_agents_there_and_resumes_an_ended_one_by_that_hosts_i
                 project.id
             ),
             format!("branches {}", project.id),
+            format!("models stand-in Some({:?})", project.id),
             format!("shell {}", workspace.id),
             format!("rename {} Login spacing", workspace.id),
             format!("archive {} false", workspace.id),

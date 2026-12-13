@@ -5,11 +5,11 @@ use std::path::PathBuf;
 
 use base64::Engine;
 use remote_proto::{
-    clip, ErrorCode, Grant, HarnessList, Operation, ProjectCloneParams, ProjectCloned,
-    ProjectGrant, ProjectRef, RemoteError, Reply, Request, Response, SessionResumeParams,
-    SessionStartParams, ShellStartParams, Started, Upload, UploadBeginParams, UploadChunkParams,
-    Uploaded, WorkspaceRemoveParams, WorkspaceRenameParams, WorkspaceStartParams, MAX_LABEL,
-    MAX_TEXT, MAX_UPLOADS,
+    clip, ErrorCode, Grant, HarnessList, HarnessModelsParams, Operation, ProjectCloneParams,
+    ProjectCloned, ProjectGrant, ProjectRef, RemoteError, Reply, Request, Response,
+    SessionResumeParams, SessionStartParams, ShellStartParams, Started, Upload, UploadBeginParams,
+    UploadChunkParams, Uploaded, WorkspaceRemoveParams, WorkspaceRenameParams,
+    WorkspaceStartParams, MAX_LABEL, MAX_TEXT, MAX_UPLOADS,
 };
 
 use super::{internal, lock, Context, Visitor};
@@ -55,6 +55,7 @@ pub(super) fn is_start(operation: &Operation) -> bool {
             | Operation::WorkspacePush(_)
             | Operation::PullRequestOpen(_)
             | Operation::PullRequestMerge(_)
+            | Operation::HarnessModels(_)
     )
 }
 
@@ -120,6 +121,20 @@ impl Visitor {
                     let (workspace, session) =
                         starting.workspace(&new).map_err(|e| start_error(&e))?;
                     started(&workspace, &session.id.0, harness)
+                });
+                Ok(None)
+            }
+            Operation::HarnessModels(HarnessModelsParams { harness, project }) => {
+                let project = match project {
+                    Some(project) => Some(facade.reachable_project(grant, project)?.id),
+                    None => None,
+                };
+                let harness = chosen(starting.as_ref(), Some(harness))?;
+                self.later(request, move || {
+                    starting
+                        .models(&harness, project.as_deref())
+                        .map(Reply::Models)
+                        .map_err(|e| start_error(&e))
                 });
                 Ok(None)
             }

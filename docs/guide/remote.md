@@ -460,9 +460,16 @@ workspace reads _New workspace in project on **This computer**_. The last part i
 Choosing a computer keeps what you have typed and changes the rest of the composer to that
 computer's:
 
-- **Harness**, **Model** and **Effort** list that computer's agents, the models its settings
-  suggest and the efforts each agent takes there. Its agents are not asked for their own models, as
-  this computer's are: type any other name in the model's list and choose **Use “…”**.
+- **Harness** and **Effort** list that computer's agents and the efforts each takes there.
+- **Model** lists the models that agent has on that computer, with the version and the account it
+  has there. That computer asks the agent itself, for the project chosen, as
+  [this computer's composer does](workspaces.md#picking-a-model), and sends no prompt. Until it
+  answers, and when it gives no list, the models in that computer's settings are offered, and the
+  reason is under the list. They are all that is offered when its Yardsort is older than the one
+  that first asks. A model picked for one project applies only there. After switching projects,
+  choose a model for the new destination or leave **Default** selected. Type any other name, of
+  up to 64 characters, and choose **Use “…”**. If the host runs the desktop app, open its
+  **Model** picker to see the detailed error.
 - **Branch** lists that project's branches on that computer: start a new branch from one, or open
   one that no workspace there has out.
 - **Name** is the new workspace's folder there and its branch after that computer's prefix. Left

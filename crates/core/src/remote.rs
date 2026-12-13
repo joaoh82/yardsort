@@ -127,6 +127,7 @@ pub const START_OPERATIONS: &[&str] = &[
     "workspace.push",
     "pull_request.open",
     "pull_request.merge",
+    "harness.models",
 ];
 
 /// Reading conversations and answering their agents' questions, answered when the facade knows
@@ -353,7 +354,8 @@ impl HostFacade<'_> {
             | Operation::WorkspaceCommit(_)
             | Operation::WorkspacePush(_)
             | Operation::PullRequestOpen(_)
-            | Operation::PullRequestMerge(_) => Err(RemoteError::new(
+            | Operation::PullRequestMerge(_)
+            | Operation::HarnessModels(_) => Err(RemoteError::new(
                 ErrorCode::Unsupported,
                 self.terminals_later.as_ref().map_or(
                     "Starting agents from here is not available on this host yet.",

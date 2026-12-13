@@ -451,6 +451,11 @@ export const commands = {
 	 */
 	mayManage: boolean,
 	/**
+	 *  Whether that computer asks its agents for their models when this one wants them: this
+	 *  computer may type there, and that computer's Yardsort is new enough.
+	 */
+	mayAskModels: boolean,
+	/**
 	 *  Whether this computer may read that computer's changes and files: it may type, and that
 	 *  computer's Yardsort is new enough.
 	 */
@@ -482,6 +487,11 @@ export const commands = {
 	otherHostResume: (hostId: string, sessionId: string, prompt: string | null) => typedError<OtherStarted, IpcError>(__TAURI_INVOKE("other_host_resume", { hostId, sessionId, prompt })),
 	/**  The branches a new workspace in one of another computer's projects can start from or open. */
 	otherHostBranches: (hostId: string, projectId: string) => typedError<OtherBranches, IpcError>(__TAURI_INVOKE("other_host_branches", { hostId, projectId })),
+	/**
+	 *  The models one of another computer's agents has, for one of its projects when one is chosen.
+	 *  That computer asks the agent itself, which can take a few seconds.
+	 */
+	otherHostModels: (hostId: string, harness: string, projectId: string | null) => typedError<OtherModels, IpcError>(__TAURI_INVOKE("other_host_models", { hostId, harness, projectId })),
 	/**
 	 *  Have another computer clone the repository of one of this computer's projects into its own
 	 *  projects folder and add it there. Only the repository's address goes over, with no
@@ -2586,6 +2596,11 @@ export type OtherHostView = {
 	 */
 	mayManage: boolean,
 	/**
+	 *  Whether that computer asks its agents for their models when this one wants them: this
+	 *  computer may type there, and that computer's Yardsort is new enough.
+	 */
+	mayAskModels: boolean,
+	/**
 	 *  Whether this computer may read that computer's changes and files: it may type, and that
 	 *  computer's Yardsort is new enough.
 	 */
@@ -2608,6 +2623,15 @@ export type OtherLink = { kind: "connecting" } | { kind: "online" } | { kind: "o
 
 /**  How to merge a pull request on another computer. */
 export type OtherMergeMethod = "squash" | "merge" | "rebase";
+
+/**  The models an agent on another computer has, as that agent lists them there. */
+export type OtherModels = {
+	models: ModelChoice[],
+	/**  Why the agent's own list is missing: `models` are then those of that computer's settings. */
+	problem: string | null,
+	/**  It has more than are listed. */
+	more: boolean,
+};
 
 /**  A new workspace on another computer, as its composer here says it. */
 export type OtherNewWorkspace = {

@@ -223,8 +223,9 @@ real_agents -- --ignored --nocapture` asks the agents installed, to check them a
 - The models a built-in ships with (`fable`, `opus`…) stand in for a missing list; they are not
   added to one the agent gave, which may be restricted. Models the user added are.
 - It is for built-ins only: a custom harness's program is never run to find out.
-- Not done: the models each agent has on **another** computer (`harness.list` carries the settings'
-  list, without names), and efforts per model, which Claude Code and Codex both report.
+- **On another computer**, that computer asks its own agent with the same code, through
+  `harness.models` ([44](44-other-computers-like-local.md#the-models-an-agent-has-there)).
+- Not done: efforts per model, which Claude Code and Codex both report.
 
 ## Settings
 

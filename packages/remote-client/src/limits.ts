@@ -8,8 +8,8 @@
 
 /** The major this client speaks. */
 export const PROTOCOL_MAJOR = 1;
-/** The minor this client speaks: 15, a computer's Notifications list. */
-export const PROTOCOL_MINOR = 15;
+/** The minor this client speaks: 16, the models a computer's agents have. */
+export const PROTOCOL_MINOR = 16;
 
 /** The largest JSON message either side reads, in bytes. */
 export const MAX_CONTROL_FRAME = 64 * 1024;
@@ -121,6 +121,8 @@ export const MAX_PULL_WORKSPACES = 8;
 
 /** The most models, and the most efforts, one harness lists. Minor 12. */
 export const MAX_CHOICES = 32;
+/** The most models one `harness.models` reply lists. Minor 16. */
+export const MAX_MODELS = 1000;
 /** Longest name a start or a rename may give a workspace, in characters. Minor 12. */
 export const MAX_WORKSPACE_NAME = 80;
 /** Longest branch name a request or a reply carries, in bytes. Minor 12. */

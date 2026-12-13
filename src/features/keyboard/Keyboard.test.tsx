@@ -101,6 +101,7 @@ const there: OtherHostView = {
   mayStart: true,
   mayResume: true,
   mayManage: false,
+  mayAskModels: false,
   mayLook: false,
   mayPublish: false,
   readAt: 1,

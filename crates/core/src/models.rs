@@ -1073,6 +1073,24 @@ echo '{"type":"control_response","response":{"response":{"models":[{"value":"def
                 for model in offered.models.iter().take(4) {
                     println!("    {} = {} {:?}", model.name, model.id, model.alias);
                 }
+                // What another computer would be told of them.
+                let count = offered.models.len();
+                let told = remote_proto::start::bounded_models(
+                    offered
+                        .models
+                        .into_iter()
+                        .map(|m| remote_proto::ModelSummary {
+                            id: m.id,
+                            name: Some(m.name),
+                            alias: m.alias,
+                        }),
+                    None,
+                );
+                let bytes = serde_json::to_string(&told).unwrap().len();
+                println!(
+                    "    to a device: {} of {count}, {bytes} bytes",
+                    told.models.len()
+                );
             }
         }
     }

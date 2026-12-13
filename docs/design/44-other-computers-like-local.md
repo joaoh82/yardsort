@@ -676,3 +676,28 @@ tests cover it: the next merge is at the commit the forge has now, and a forge t
 answer leaves the pull request in view.
 
 Not run: macOS and Windows, a second real computer, and a real forge on purpose.
+
+## The models an agent has there
+
+**Built on 2026-12-13**, on Linux. Protocol minor 16; the server carries it unread.
+
+`harness.models` names a harness from `harness.list` and, when one is chosen, a project. The host
+asks the agent with what its own composer uses (`models::offered`, see
+[04](04-harnesses.md)), so the same limits and the same care not to run a project's code apply. The
+reply has each model's id, its name when that differs, and its alias.
+
+- **It needs `terminal:control`**, as a start does: it runs a program on the host. A device let
+  only watch cannot ask.
+- **A model no start could name is left out**: `workspace.start` takes 64 characters. The list is
+  held to 1000 models and 48 KB, so that the reply fits a frame, and says when there are more.
+- **Listing failures** use fixed messages on the wire. The paired computer can show sign-in and
+  timeout hints. The host's local composer retains the detailed diagnostic.
+- A host before minor 16 is not asked (`OtherHostView.mayAskModels`), and its settings' models are
+  offered, as before. The phone does not ask: it has no choice of model.
+
+Tested against a host's real store and repository with a stand-in agent, through the real relay
+from a desktop, and in the composer. The longest lists of the agents installed here fit whole: OMP's
+377 models are 27 KB and Pi's 395 are 18 KB. `run-on-full` passed on 2026-12-13, on Linux (35 of 35,
+run 17028a83), with a custom stand-in agent, whose models are its settings'. Its first run (2a42b93d)
+failed where a window 73 columns wide cut the line the stand-in says its effort on; it now says each
+setting on a line of its own. Not run: two real computers.

@@ -23,6 +23,7 @@ use specta::Type;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_opener::OpenerExt;
 use tauri_specta::Event;
+use yardsort_core::models::ModelChoice;
 use yardsort_core::remote::host::CredentialStore;
 use yardsort_core::store::Store;
 
@@ -171,6 +172,9 @@ pub struct OtherHostView {
     /// may clone a project there, start a shell, and rename, archive and delete a workspace: it
     /// may type, and that computer's Yardsort is new enough.
     pub may_manage: bool,
+    /// Whether that computer asks its agents for their models when this one wants them: this
+    /// computer may type there, and that computer's Yardsort is new enough.
+    pub may_ask_models: bool,
     /// Whether this computer may read that computer's changes and files: it may type, and that
     /// computer's Yardsort is new enough.
     pub may_look: bool,
@@ -249,6 +253,17 @@ pub struct OtherHarness {
     pub models: Vec<String>,
     /// The efforts it takes; none when it has no such thing.
     pub efforts: Vec<String>,
+}
+
+/// The models an agent on another computer has, as that agent lists them there.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherModels {
+    pub models: Vec<ModelChoice>,
+    /// Why the agent's own list is missing: `models` are then those of that computer's settings.
+    pub problem: Option<String>,
+    /// It has more than are listed.
+    pub more: bool,
 }
 
 /// A new workspace on another computer, as its composer here says it.
@@ -396,6 +411,7 @@ fn view(host_id: &str, name: String, view: HostView, may_type: bool) -> OtherHos
             may_start: false,
             may_resume: false,
             may_manage: false,
+            may_ask_models: false,
             may_look: false,
             may_publish: false,
             read_at: None,
@@ -508,6 +524,7 @@ fn view(host_id: &str, name: String, view: HostView, may_type: bool) -> OtherHos
         may_start: answers(computer::start::START),
         may_resume: answers(computer::start::RESUME),
         may_manage: answers(computer::start::MANAGE),
+        may_ask_models: answers(computer::start::MODELS),
         may_look: answers(computer::look::LOOK),
         may_publish: answers(computer::publish::PUBLISH),
         link: link(&view.link),
@@ -704,6 +721,35 @@ pub async fn other_host_harnesses(app: AppHandle, host_id: String) -> IpcResult<
             efforts: h.efforts,
         })
         .collect())
+}
+
+/// The models one of another computer's agents has, for one of its projects when one is chosen.
+/// That computer asks the agent itself, which can take a few seconds.
+#[tauri::command]
+#[specta::specta]
+pub async fn other_host_models(
+    app: AppHandle,
+    host_id: String,
+    harness: String,
+    project_id: Option<String>,
+) -> IpcResult<OtherModels> {
+    let listed = computer::start::models(&home(&app), &host_id, &harness, project_id.as_deref())
+        .await
+        .map_err(ipc)?;
+    Ok(OtherModels {
+        models: listed
+            .models
+            .into_iter()
+            .map(|m| ModelChoice {
+                name: m.name.unwrap_or_else(|| m.id.clone()),
+                id: m.id,
+                description: None,
+                alias: m.alias,
+            })
+            .collect(),
+        problem: listed.problem,
+        more: listed.more,
+    })
 }
 
 /// A new workspace in one of another computer's projects, with an agent given its first message.

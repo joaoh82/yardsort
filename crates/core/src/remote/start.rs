@@ -64,6 +64,13 @@ pub struct NewWorkspace {
 pub trait Starting: Send + Sync {
     /// The harnesses a device may start, the default first.
     fn harnesses(&self) -> Vec<HarnessSummary>;
+    /// The models `harness` has, asked of the agent itself, as the window's composer lists them
+    /// for `project`. Can take as long as the agent does to answer.
+    fn models(
+        &self,
+        harness: &str,
+        project: Option<&str>,
+    ) -> IpcResult<remote_proto::HarnessModels>;
     /// A new workspace with its agent: the workspace's id, and the agent.
     fn workspace(&self, new: &NewWorkspace) -> IpcResult<(String, SessionInfo)>;
     /// This host's shell in `workspace`.
@@ -170,6 +177,51 @@ impl Starter<'_> {
                 efforts: choices(h.def.efforts),
             })
             .collect()
+    }
+
+    pub fn models(
+        &self,
+        harness: &str,
+        project: Option<&str>,
+    ) -> IpcResult<remote_proto::HarnessModels> {
+        let harness = harness::resolve_all(&self.settings.harnesses)
+            .into_iter()
+            .find(|h| h.def.id == harness)
+            .ok_or_else(|| IpcError::new("unknown_harness", "That harness no longer exists."))?;
+        let folder = match project {
+            Some(id) => self.store.project(id)?.map(|p| PathBuf::from(p.root_path)),
+            None => None,
+        };
+        let folder = folder.filter(|path| path.is_dir());
+        let home = self.env.home_dir().unwrap_or_else(std::env::temp_dir);
+        let offered = crate::models::offered(&harness, self.env, &home, folder.as_deref());
+        // Agent stderr and settings errors can contain paths, credentials or account details.
+        // Only fixed messages cross the pairing. The local composer still shows the diagnostic.
+        let problem = offered.problem.map(|why| {
+            let reason = why.to_ascii_lowercase();
+            if ["not signed in", "not logged in", "authentication required"]
+                .iter()
+                .any(|message| reason.contains(message))
+            {
+                "Sign in to the agent on that computer to list its models."
+            } else if why == format!("{} did not answer in time.", harness.def.label) {
+                "The agent on that computer did not answer in time."
+            } else {
+                "The agent could not list its models. Check its settings on that computer."
+            }
+            .to_owned()
+        });
+        Ok(remote_proto::start::bounded_models(
+            offered
+                .models
+                .into_iter()
+                .map(|m| remote_proto::ModelSummary {
+                    id: m.id,
+                    name: Some(m.name),
+                    alias: m.alias,
+                }),
+            problem,
+        ))
     }
 
     fn workspaces(&self) -> Workspaces<'_> {

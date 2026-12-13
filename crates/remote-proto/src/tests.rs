@@ -73,6 +73,11 @@ fn requests_match_their_fixtures() {
             Scope::WorkspaceRead,
         ),
         (
+            "request-harness-models.json",
+            "harness.models",
+            Scope::TerminalControl,
+        ),
+        (
             "request-project-clone.json",
             "project.clone",
             Scope::TerminalControl,
@@ -409,6 +414,7 @@ fn responses_match_their_fixtures() {
         "response-notifications.json",
         "response-harnesses-choices.json",
         "response-branches.json",
+        "response-models.json",
         "response-cloned.json",
         "response-started-shell.json",
         "response-done.json",
@@ -734,6 +740,10 @@ fn every_operation_has_the_name_it_is_sent_under() {
         }),
         Operation::NotificationFollow,
         Operation::NotificationUnfollow,
+        Operation::HarnessModels(HarnessModelsParams {
+            harness: "claude".into(),
+            project: None,
+        }),
         Operation::ProjectBranches(ProjectRef {
             project: ProjectId::new("p").unwrap(),
         }),
@@ -1378,6 +1388,68 @@ fn looking_after_projects_and_workspaces_is_bounded() {
     let odd = manage::bounded_branches(vec!["main".into(), "-x".into()], None, vec![]);
     assert_eq!(odd.branches, ["main"]);
     assert!(odd.more);
+}
+
+#[test]
+fn a_model_list_fits_a_reply_and_holds_only_what_a_start_could_name() {
+    let model = |id: &str, name: &str, alias: Option<&str>| ModelSummary {
+        id: id.into(),
+        name: Some(name.into()),
+        alias: alias.map(str::to_owned),
+    };
+    let listed = start::bounded_models(
+        [
+            model("claude-opus-5-5", "Opus 5.5", Some("opus")),
+            model("same", "same", Some("-x")),
+            model(&"m".repeat(MAX_LABEL + 1), "Too long to start", None),
+            model("--yolo", "An option", None),
+        ],
+        None,
+    );
+    assert_eq!(listed.models.len(), 2);
+    assert_eq!(
+        listed.models[0],
+        model("claude-opus-5-5", "Opus 5.5", Some("opus"))
+    );
+    // A name that says no more than the id is not sent, nor an alias no start could give.
+    assert_eq!(
+        (&listed.models[1].name, &listed.models[1].alias),
+        (&None, &None)
+    );
+    assert!(listed.more);
+
+    // However many and however long, quotes and all, the reply fits its frame.
+    let long = (0..start::MAX_MODELS + 500).map(|n| {
+        let mut model = model(&format!("{n:064}"), &"\"".repeat(MAX_TEXT), None);
+        model.alias = Some("a".repeat(MAX_LABEL));
+        model
+    });
+    let listed = start::bounded_models(long, Some("w".repeat(MAX_TEXT * 2)));
+    assert!(listed.more && listed.models.len() > 50);
+    let response = Response {
+        request_id: Some(RequestId::new("r-1").unwrap()),
+        outcome: Outcome::Result(Reply::Models(listed)),
+    };
+    let bytes = encode_response(&response);
+    assert!(bytes.len() < MAX_CONTROL_FRAME);
+    assert!(String::from_utf8(bytes)
+        .unwrap()
+        .contains("\"kind\":\"models\""));
+    let short = start::bounded_models(
+        (0..start::MAX_MODELS + 1).map(|n| model(&n.to_string(), "", None)),
+        None,
+    );
+    assert_eq!((short.models.len(), short.more), (start::MAX_MODELS, true));
+
+    let asks = |harness: &str| {
+        Operation::HarnessModels(HarnessModelsParams {
+            harness: harness.into(),
+            project: None,
+        })
+        .validate()
+    };
+    assert!(asks("claude").is_ok());
+    assert!(asks("").is_err());
 }
 
 #[test]

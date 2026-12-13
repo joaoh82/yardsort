@@ -48,6 +48,8 @@ import {
   type FileList,
   type FileReadParams,
   type FileState,
+  type HarnessModels,
+  type HarnessModelsParams,
   type HarnessSummary,
   event as eventDecoder,
   helloReply,
@@ -367,6 +369,15 @@ export class Channel {
   /** The agents the computer can start, its default first. Minor 5. */
   async harnesses(): Promise<HarnessSummary[]> {
     return expect(await this.ask({ op: "harness.list" }), "harnesses").harnesses;
+  }
+
+  /** The models one of them has, asked of the agent there: it can take some seconds. Minor 16. */
+  async models(params: HarnessModelsParams): Promise<HarnessModels> {
+    const { kind: _, ...models } = expect(
+      await this.ask({ op: "harness.models", params }),
+      "models",
+    );
+    return models;
   }
 
   /**

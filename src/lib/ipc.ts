@@ -146,6 +146,7 @@ import {
   type OtherFiles,
   type OtherCloned,
   type OtherHarness,
+  type OtherModels,
   type OtherMergeMethod,
   type OtherNewWorkspace,
   type OtherPublishState,
@@ -357,6 +358,7 @@ export type {
   OtherCloned,
   OtherFiles,
   OtherHarness,
+  OtherModels,
   OtherMergeMethod,
   OtherNewWorkspace,
   OtherPublishState,
@@ -980,6 +982,9 @@ export const ipc = {
   otherHostHarnesses: (hostId: string) => unwrap(commands.otherHostHarnesses(hostId)),
   otherHostStartWorkspace: (hostId: string, request: OtherNewWorkspace) =>
     unwrap(commands.otherHostStartWorkspace(hostId, request)),
+  /** The models one of its agents has, asked of the agent there: can take a few seconds. */
+  otherHostModels: (hostId: string, harness: string, projectId: string | null) =>
+    unwrap(commands.otherHostModels(hostId, harness, projectId)),
   /** The branches a new workspace in one of that computer's projects can start from or open. */
   otherHostBranches: (hostId: string, projectId: string) =>
     unwrap(commands.otherHostBranches(hostId, projectId)),

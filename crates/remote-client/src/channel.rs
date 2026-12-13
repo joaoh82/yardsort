@@ -27,15 +27,15 @@ use remote_proto::terminal::FrameError;
 use remote_proto::{
     AcquireRequest, ActivityBatch, ActivityListParams, ActivityPage, ActivitySubscribeParams,
     ActivityUnsubscribeParams, AttachRequest, AttachStart, Attached, Controller, Cursor,
-    DetachRequest, ErrorCode, Event, FileChunk, FileList, FileReadParams, HarnessSummary, Hello,
-    HelloReply, HostDescription, HostId, InputRequest, Lease, LeaseRef, Operation, OutputFrame,
-    ProgramExit, ProjectBranches, ProjectCloneParams, ProjectCloned, ProjectRef, ProtocolVersion,
-    RemoteError, Reply, Request, RequestId, ResizeRequest, Response, SessionListParams,
-    SessionPage, SessionResumeParams, SessionStartParams, ShellStartParams, Started, StreamId,
-    StreamPosition, SubscriptionId, TermSize, TerminalId, WorkspaceChanges, WorkspaceDetail,
-    WorkspaceFilesParams, WorkspaceId, WorkspaceListParams, WorkspacePage, WorkspaceRef,
-    WorkspaceRemoveParams, WorkspaceRenameParams, WorkspaceStartParams, MAX_CLIENT_NAME,
-    MAX_CONTROL_FRAME, MAX_OUTPUT_CHUNK, PROTOCOL_MAJOR,
+    DetachRequest, ErrorCode, Event, FileChunk, FileList, FileReadParams, HarnessModels,
+    HarnessModelsParams, HarnessSummary, Hello, HelloReply, HostDescription, HostId, InputRequest,
+    Lease, LeaseRef, Operation, OutputFrame, ProgramExit, ProjectBranches, ProjectCloneParams,
+    ProjectCloned, ProjectRef, ProtocolVersion, RemoteError, Reply, Request, RequestId,
+    ResizeRequest, Response, SessionListParams, SessionPage, SessionResumeParams,
+    SessionStartParams, ShellStartParams, Started, StreamId, StreamPosition, SubscriptionId,
+    TermSize, TerminalId, WorkspaceChanges, WorkspaceDetail, WorkspaceFilesParams, WorkspaceId,
+    WorkspaceListParams, WorkspacePage, WorkspaceRef, WorkspaceRemoveParams, WorkspaceRenameParams,
+    WorkspaceStartParams, MAX_CLIENT_NAME, MAX_CONTROL_FRAME, MAX_OUTPUT_CHUNK, PROTOCOL_MAJOR,
 };
 use tokio::sync::{mpsc, oneshot, watch};
 
@@ -266,6 +266,15 @@ impl Channel {
     pub async fn harnesses(&self) -> Result<Vec<HarnessSummary>> {
         match self.ask(Operation::HarnessList).await? {
             Reply::Harnesses(list) => Ok(list.harnesses),
+            _ => Err(something_else()),
+        }
+    }
+
+    /// The models one of them has, asked of the agent itself there: it can take some seconds.
+    /// Minor 16.
+    pub async fn models(&self, params: HarnessModelsParams) -> Result<HarnessModels> {
+        match self.ask(Operation::HarnessModels(params)).await? {
+            Reply::Models(models) => Ok(models),
             _ => Err(something_else()),
         }
     }

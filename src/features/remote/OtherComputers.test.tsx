@@ -17,6 +17,7 @@ const core = vi.hoisted(() => ({
   otherHostStartSession: vi.fn(),
   otherHostResume: vi.fn(),
   otherHostBranches: vi.fn(),
+  otherHostModels: vi.fn(),
   otherHostClone: vi.fn(),
   otherHostStartShell: vi.fn(),
   otherHostRenameWorkspace: vi.fn(),
@@ -122,6 +123,7 @@ const shown: View = {
   mayStart: false,
   mayResume: false,
   mayManage: false,
+  mayAskModels: false,
   mayLook: false,
   mayPublish: false,
   readAt: 1_790_000_000_000,
@@ -1056,6 +1058,94 @@ describe("a new workspace on another computer", () => {
       baseBranch: "develop",
       existingBranch: null,
     });
+  });
+
+  it("lists the models that computer's agent says it has, and starts with the one picked", async () => {
+    let answer = (_: unknown) => {};
+    core.otherHostModels.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    core.otherHostStartWorkspace.mockResolvedValue({
+      workspaceId: "w-9",
+      terminal: "t-9",
+      harness: "claude",
+    });
+    const form = fromHere("p-service", "p-1", "Fix the spacing", {
+      ...twoThere,
+      mayManage: true,
+      mayAskModels: true,
+    });
+    await userEvent.click(await within(form).findByRole("button", { name: "Model: default" }));
+    // What its settings suggest, until the agent there has answered.
+    expect(within(form).getByRole("status")).toHaveTextContent("Asking Claude Code");
+    expect(within(form).getByRole("option", { name: "sonnet" })).toBeInTheDocument();
+    expect(core.otherHostModels).toHaveBeenCalledWith("h-1", "claude", "p-1");
+    await act(async () =>
+      answer({
+        models: [
+          { id: "claude-opus-5-5", name: "Opus 5.5", description: null, alias: "opus" },
+          { id: "claude-opus-5", name: "Opus 5", description: null, alias: null },
+        ],
+        problem: null,
+        more: true,
+      }),
+    );
+    expect(within(form).queryByRole("option", { name: "sonnet" })).toBeNull();
+    expect(within(form).getByRole("status")).toHaveTextContent("has more models than are listed");
+    await userEvent.click(within(form).getByRole("option", { name: /^Opus 5claude/ }));
+    await userEvent.click(within(form).getByRole("button", { name: "Start" }));
+    expect(core.otherHostStartWorkspace.mock.calls[0]?.[1]).toMatchObject({
+      harness: "claude",
+      model: "claude-opus-5",
+    });
+  });
+
+  it("starts with the destination's default after switching projects with a model selected", async () => {
+    core.otherHostModels.mockImplementation(async (_host, _agent, project) => {
+      const id = project === "p-1" ? "first-only" : "second-only";
+      return {
+        models: [{ id, name: id, alias: null, description: null }],
+        problem: null,
+        more: false,
+      };
+    });
+    core.otherHostStartWorkspace.mockResolvedValue({
+      workspaceId: "w-9",
+      terminal: "t-9",
+      harness: "claude",
+    });
+    const form = fromHere("p-service", "p-1", "Fix the spacing", {
+      ...twoThere,
+      mayManage: true,
+      mayAskModels: true,
+    });
+    await userEvent.click(await within(form).findByRole("button", { name: "Model: default" }));
+    await userEvent.click(await within(form).findByRole("option", { name: "first-only" }));
+    await userEvent.selectOptions(field(form), "service-fork");
+    expect(within(form).getByRole("button", { name: "Model: default" })).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole("button", { name: "Start" }));
+    expect(core.otherHostStartWorkspace.mock.calls[0]?.[1]).toMatchObject({
+      projectId: "p-2",
+      model: null,
+    });
+  });
+
+  it("says why that computer's agent gave no list, and offers its settings' models", async () => {
+    core.otherHostModels.mockRejectedValue({ code: "remote_offline", message: "It went away." });
+    const form = fromHere("p-service", "p-1", "Fix the spacing", {
+      ...twoThere,
+      mayManage: true,
+      mayAskModels: true,
+    });
+    await userEvent.click(await within(form).findByRole("button", { name: "Model: default" }));
+    expect(await within(form).findByText("It went away.")).toBeInTheDocument();
+    expect(within(form).getByRole("option", { name: "opus" })).toBeInTheDocument();
+  });
+
+  it("does not ask a computer whose Yardsort is too old for it", async () => {
+    const form = fromHere("p-service", "p-1", "Fix the spacing", { ...twoThere, mayManage: true });
+    await userEvent.click(await within(form).findByRole("button", { name: "Model: default" }));
+    expect(within(form).getByRole("option", { name: "opus" })).toBeInTheDocument();
+    expect(within(form).queryByRole("status")).toBeNull();
+    expect(core.otherHostModels).not.toHaveBeenCalled();
   });
 
   it("opens an existing branch there as it is, with no name of its own", async () => {
