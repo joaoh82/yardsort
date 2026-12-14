@@ -669,12 +669,8 @@ mod tests {
                 _ => {}
             }
         }
-        send(
-            4,
-            Op::Shutdown {
-                stop_sessions: true,
-            },
-        );
+        // Shutdown would exit the whole test process three seconds later.
+        send(4, Op::Goodbye);
         kinds
     }
 
