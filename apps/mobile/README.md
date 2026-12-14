@@ -191,7 +191,9 @@ fetch --tags` first), and opens it in Xcode. It replaces `ios/`, so `just mobile
 2. In Xcode, select the **Yardsort** target, then **Signing & Capabilities**, tick **Automatically manage
    signing**, and choose the paid team.
 3. Set the destination at the top to **Any iOS Device (arm64)**, then **Product**, **Archive**.
-4. When the Organizer opens, **Distribute App**, **TestFlight Internal Only**, **Distribute**.
+4. When the Organizer opens, **Distribute App**, **App Store Connect**, **Distribute**. Not **TestFlight
+   Internal Only**: a build made that way still reaches internal testers, but can never be submitted
+   to the App Store.
 5. Apple then processes it, and until that is done App Store Connect shows no build at all, though the
    Organizer says it was uploaded. A problem with the build comes by email. Once it is ready, the
    **TestFlight** app on the phone offers it.
@@ -201,7 +203,7 @@ fetch --tags` first), and opens it in Xcode. It replaces `ios/`, so `just mobile
 The **TestFlight** workflow (`.github/workflows/testflight.yml`) does the same with no Mac at hand:
 **Actions**, **TestFlight**, **Run workflow**, from `main`. It generates the release identity,
 signs it by hand with a distribution certificate and an App Store profile, archives it, and uploads it
-for internal testers with an App Store Connect API key. The build number comes from the time in UTC, as
+with an App Store Connect API key, for internal testers and for an App Store version to submit. The build number comes from the time in UTC, as
 the recipe's does, so builds from either never go backwards. The run keeps the `.ipa` for a week, and
 step 5 above follows as it does from Xcode. It first ran on 2026-11-07, with Xcode 26.6, and its build
 reached the iPhone through TestFlight.

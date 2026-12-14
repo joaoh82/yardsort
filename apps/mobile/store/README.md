@@ -9,6 +9,7 @@ words, the screenshots, Play's feature graphic and icon (46 §16). The privacy a
 | [`listing.md`](listing.md)                         | Name, subtitle, descriptions, keywords and the review notes: a draft for the owner |
 | `screenshots/android/`                             | Play's phone screenshots, 1080×2160                                                |
 | `screenshots/iphone-6.9/`, `screenshots/ipad-13/`  | The App Store's, from the **Store screenshots** workflow's artifact                |
+| `screenshots/iphone-6.3/`                          | The App Store's required iPhone size, 1206×2622, scaled down from `iphone-6.9/`    |
 | `feature-graphic.png`, from `feature-graphic.html` | Play's feature graphic, 1024×500                                                   |
 | `play-icon.png`                                    | Play's 512×512 icon, the app's own scaled down                                     |
 | `flows/`                                           | The Maestro flows the screenshots are taken with                                   |
@@ -29,6 +30,18 @@ uploaded.
 **iPhone and iPad**: run **Store screenshots** from Actions. It builds the screenshots build for the
 simulator, takes them on the newest 6.9" iPhone and 13" iPad its Xcode has, in dark mode, and keeps
 them as the run's artifact for 30 days. Copy them into `screenshots/` here.
+
+App Store Connect now asks first for the 6.1" or 6.3" iPhone ("iPhone with Dynamic Island, medium
+display"), and takes no 6.9" shot in that slot. Make those from the 6.9" ones, from this folder:
+
+```sh
+mkdir -p screenshots/iphone-6.3
+for f in screenshots/iphone-6.9/*.png; do
+  magick "$f" -resize '1206x2622!' "screenshots/iphone-6.3/$(basename "$f")"
+done
+```
+
+The two sizes are the same shape to within a pixel, so nothing is stretched.
 
 **Android**, on this computer, with the SDK, JDK 17 and an emulator as
 [`../README.md#on-android`](../README.md#on-android) says, and Maestro on `PATH`:
