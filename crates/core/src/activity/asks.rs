@@ -116,9 +116,10 @@ pub fn post(dir: &Path, ask: &Ask) -> io::Result<()> {
     write_atomically(&path, &serde_json::to_vec(ask)?)
 }
 
-/// Remove a question and any answer to it.
+/// Remove a question and any answer to it. The answer goes first, so [`answer`] can tell a
+/// question closed by the hook that took its answer from one closed before the answer was written.
 pub fn close(dir: &Path, id: &str) {
-    for ext in [ASK_EXT, ANSWER_EXT] {
+    for ext in [ANSWER_EXT, ASK_EXT] {
         if let Some(path) = path_of(dir, id, ext) {
             let _ = std::fs::remove_file(path);
         }
@@ -232,12 +233,20 @@ pub fn answer(
     use std::io::Write;
     file.write_all(&serde_json::to_vec(&decision)?)?;
     file.sync_all()?;
-    // Closed while this was written: the waiting hook is gone, so nothing will take it.
-    if !ask_path.exists() {
-        let _ = std::fs::remove_file(&answer_path);
-        return Ok(false);
+    drop(file);
+    Ok(taken(&ask_path, &answer_path))
+}
+
+/// Whether an answer just written in `answer_path` reaches the hook. The question still open:
+/// the hook will read it. Closed, with the answer gone too: the hook read it and closed both,
+/// which on a slow machine happens before the writer looks. Closed with the answer still there:
+/// the question closed before it was written, so nothing will take it.
+fn taken(ask_path: &Path, answer_path: &Path) -> bool {
+    if ask_path.exists() || !answer_path.exists() {
+        return true;
     }
-    Ok(true)
+    let _ = std::fs::remove_file(answer_path);
+    false
 }
 
 /// Wait for an answer to `id` until `deadline`, or until `moved_on` says the agent went past the
@@ -295,6 +304,26 @@ pub fn close_answered(dir: &Path, session: &str, call: Option<&str>) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn an_answer_the_hook_took_and_closed_before_the_writer_looked_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        let (ask_path, answer_path) = (dir.path().join("a1.json"), dir.path().join("a1.answer"));
+
+        // Still open: the hook will read it.
+        std::fs::write(&ask_path, b"{}").unwrap();
+        std::fs::write(&answer_path, b"\"allow\"").unwrap();
+        assert!(taken(&ask_path, &answer_path));
+
+        // The hook read it and closed the question, answer first.
+        close(dir.path(), "a1");
+        assert!(taken(&ask_path, &answer_path));
+
+        // Closed before the answer was written: refused, and the answer is not left behind.
+        std::fs::write(&answer_path, b"\"allow\"").unwrap();
+        assert!(!taken(&ask_path, &answer_path));
+        assert!(!answer_path.exists());
+    }
 
     fn ask(id: &str, session: &str, at_ms: i64) -> Ask {
         Ask {
