@@ -588,7 +588,8 @@ mod tests {
             serve_with(
                 &serving,
                 "test",
-                Duration::from_secs(60),
+                // Longer than any run: an idle daemon exits its process, which is the tests' here.
+                Duration::from_secs(24 * 60 * 60),
                 ServeOptions::default(),
             )
         });

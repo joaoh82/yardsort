@@ -539,8 +539,12 @@ mod tests {
             Endpoint::Path(dir.path().join("daemon.sock")),
         ];
         let earlier = endpoints[1].clone();
+        // It runs in the test process, and a daemon left idle for its grace exits the process it is
+        // in, with status 0: every test still to run would be dropped, and the run still pass. So
+        // the grace outlasts any run.
+        const OUTLASTS_THE_TESTS: Duration = Duration::from_secs(24 * 60 * 60);
         std::thread::spawn(move || {
-            pty_ipc::serve(&earlier, "earlier", Duration::from_secs(60)).unwrap();
+            pty_ipc::serve(&earlier, "earlier", OUTLASTS_THE_TESTS).unwrap();
         });
         let events: EventSink = Arc::new(|_| {});
         let deadline = Instant::now() + Duration::from_secs(30);
