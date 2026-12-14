@@ -3,7 +3,7 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
-## Unreleased
+## 0.37.0
 
 - **Pick the exact model.** The composer's **Model** is now a list you can search of the models the
   agent really has, by name and version: _Opus 5.5_ and _Opus 5_ rather than `opus`, and Codex's,
