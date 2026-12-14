@@ -588,7 +588,8 @@ mod tests {
             serve_with(
                 &serving,
                 "test",
-                Duration::from_secs(60),
+                // Longer than any run: an idle daemon exits its process, which is the tests' here.
+                Duration::from_secs(24 * 60 * 60),
                 ServeOptions::default(),
             )
         });
@@ -668,12 +669,8 @@ mod tests {
                 _ => {}
             }
         }
-        send(
-            4,
-            Op::Shutdown {
-                stop_sessions: true,
-            },
-        );
+        // Shutdown would exit the whole test process three seconds later.
+        send(4, Op::Goodbye);
         kinds
     }
 
