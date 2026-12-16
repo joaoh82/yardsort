@@ -3,7 +3,7 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
-## Unreleased
+## 0.38.0
 
 - **Standing instructions for every agent.** **Settings → Instructions** holds rules Yardsort gives
   every agent it starts, such as "fetch before starting new work" or "run the checks before saying
