@@ -66,8 +66,17 @@ every harness needing hand-written templates.
   resuming or forking, because Codex resumes with a subcommand that reads its own options.
   `write_args` one-shots (drafting a commit message) never get them: they run no tools.
   The session id has a group of its own so that an empty prompt drops only the prompt.
-  `context_args` sit between `session_args` and `prompt_args` when starting. They carry the note
-  about the workspace's other conversations ([29](29-conversation-context.md#slice-2-what-shipped)).
+  `context_args` sit between `session_args` and `prompt_args` when starting. They carry the user's
+  standing instructions (`crate::instructions`, [guide](../guide/instructions.md)) and, after them,
+  the note about the workspace's other conversations
+  ([29](29-conversation-context.md#slice-2-what-shipped)). A harness without them gets the
+  instructions after the first message, like the note. Resumes pass the instructions too wherever
+  `resume_context_args` are set, so a prompt rebuilt for the note never drops them. A record
+  remembers whether it or its parent ever received them (`sessions.given_instructions`,
+  migration 0049). Every later resume or fork can then override Claude Code's original snapshot
+  even after all rules are off. The prompt moves to stdin when it and the background context
+  together would pass `MAX_ARGV_PROMPT`. Windows also checks the expanded arguments, allowing
+  for quoting, UTF-16 and flags added at launch.
   On a resume or fork, `resume_context_args` come after the resume or fork args: the same as
   `context_args` for an agent that builds its system prompt at each launch (OMP, pi); for Claude
   Code, `--system-prompt-snapshot off` first, since it otherwise sends the prompt a conversation

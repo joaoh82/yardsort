@@ -99,6 +99,12 @@ export const DOCS_NAV: DocSection[] = [
           "Configure Yardsort settings and agent harnesses, including commands, argument templates, models and custom terminal coding agents.",
       },
       {
+        slug: "guide/instructions",
+        title: "Standing instructions",
+        description:
+          "Write rules once in Yardsort and give them to every coding agent, or only some: fetch before new work, run the checks before saying it is done. See how each agent receives them.",
+      },
+      {
         slug: "guide/assist",
         title: "Assist",
         description:

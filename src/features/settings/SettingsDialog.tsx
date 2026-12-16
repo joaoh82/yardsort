@@ -4,6 +4,7 @@ import { buttonClass } from "./fields";
 import { AssistSettings } from "./AssistSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { HarnessSettings } from "./HarnessSettings";
+import { InstructionSettings } from "./InstructionSettings";
 import { RemoteSettings } from "./RemoteSettings";
 import { WorkspaceSettings } from "./WorkspaceSettings";
 
@@ -12,6 +13,7 @@ import { KeyboardSettings } from "./KeyboardSettings";
 
 const SECTIONS = [
   ["harnesses", "Harnesses"],
+  ["instructions", "Instructions"],
   ["workspaces", "Workspaces"],
   ["assist", "Assist"],
   ["general", "General"],
@@ -91,6 +93,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             <KeyboardSettings />
           ) : section === "harnesses" ? (
             <HarnessSettings />
+          ) : section === "instructions" ? (
+            <InstructionSettings />
           ) : section === "workspaces" ? (
             <WorkspaceSettings />
           ) : section === "assist" ? (

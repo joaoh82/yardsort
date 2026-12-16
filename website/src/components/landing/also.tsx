@@ -22,6 +22,10 @@ const POINTS = [
     body: "Short lessons about a project for its agents — the tests need TZ=UTC. You write them; agents propose them with ys memory propose, and those wait for you. Only what you approve reaches an agent, after its first message and in handoffs — unless you turn that off for the project.",
   },
   {
+    title: "Standing instructions for every agent",
+    body: "Write the rules your agents should always follow — fetch before starting new work, run the checks before saying it is done — once, in Settings, for every agent or only some. They go into the agent's system prompt where it has one, and after the first message where it does not. A few come built in, switched off, and every one can be edited.",
+  },
+  {
     title: "Outcomes, in your words",
     body: "After you archive or delete a workspace, one optional click says how it went; a merged pull request counts as kept until you say otherwise. Each agent's history on your own work sits beside the composer's picker, and says too few to say until there is enough of it.",
   },

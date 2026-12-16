@@ -24,6 +24,7 @@ pub mod file_tree;
 pub mod forge;
 pub mod git;
 pub mod harness;
+pub mod instructions;
 pub mod launch;
 pub mod legacy;
 pub mod memory;

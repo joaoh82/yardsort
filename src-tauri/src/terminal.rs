@@ -172,6 +172,7 @@ pub(crate) fn with_launcher<T>(state: &AppState, f: impl FnOnce(&Launcher<'_>) -
         host: state.host.as_ref(),
         env: &env,
         harnesses: &settings.harnesses,
+        instructions: &settings.instructions,
         activity: &settings.activity,
         launched_by: yardsort_core::activity::LaunchedBy::App,
         data_dir: &state.data_dir,

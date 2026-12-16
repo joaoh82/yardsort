@@ -1517,6 +1517,25 @@ two accounts (a browser left signed in as the load test's user). Built the same 
       email comes in the ID token; the userinfo fallback stays for providers that leave it out.
 - [x] The host dashboard's Remote tab shows the account too, and its Overview (2026-11-28).
 
+## M38 — Standing instructions
+
+Asked for by the owner on 2026-12-16: steps such as syncing with the remote before new work were
+sometimes skipped. Rules written once in **Settings → Instructions** go to every agent, or to the
+harnesses each names ([guide](../guide/instructions.md), `crate::instructions`).
+
+- [x] A list in `settings.toml`: built-ins stored as their differences, like harness overrides;
+      the user's own whole, under ids no built-in will take. Seven built-ins, all off.
+- [x] Given through `context_args` with the note from [29](29-conversation-context.md), ahead of
+      it; after the first message for a harness without them. Again on a resume wherever
+      `resume_context_args` are set. The same for the app, `ys`, workflows and a headless host.
+- [x] Capped at 2000 characters each and 8000 for what one agent gets, for Windows' command line;
+      a save that only takes away is always allowed. The first message moves to stdin when it
+      and the background context together would be too long.
+- [x] A resume after every instruction was switched off says so (`given_instructions`, migration
+      0049), since Claude Code otherwise keeps the prompt the conversation began with.
+- [ ] The composer says which instructions a launch will carry, as it does for the memory, with a
+      box to leave them out of one launch.
+
 ## Later (unordered)
 
 - Commit / push / open PR from the UI; show PR + CI status on the workspace row.

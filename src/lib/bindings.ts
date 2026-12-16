@@ -58,6 +58,15 @@ export const commands = {
 	harnessSave: (def: HarnessDef) => typedError<HarnessInfo[], IpcError>(__TAURI_INVOKE("harness_save", { def })),
 	/**  Restore a built-in to its shipped definition, or delete a custom harness. */
 	harnessReset: (id: string) => typedError<HarnessInfo[], IpcError>(__TAURI_INVOKE("harness_reset", { id })),
+	/**  The standing instructions: the built-ins with the user's changes, then the user's own. */
+	instructionsList: () => typedError<StandingInstructionInfo[], IpcError>(__TAURI_INVOKE("instructions_list")),
+	/**
+	 *  Save one standing instruction, a new one when its id is empty. For a built-in only the
+	 *  differences from what ships are stored. Resolves to the new list.
+	 */
+	instructionSave: (instruction: StandingInstruction) => typedError<StandingInstructionInfo[], IpcError>(__TAURI_INVOKE("instruction_save", { instruction })),
+	/**  Restore a built-in instruction to what ships, or delete one of the user's. */
+	instructionReset: (id: string) => typedError<StandingInstructionInfo[], IpcError>(__TAURI_INVOKE("instruction_reset", { id })),
 	/**  What would run for this — possibly unsaved — definition, with sample values filled in. */
 	harnessPreview: (def: HarnessDef) => typedError<HarnessPreview, IpcError>(__TAURI_INVOKE("harness_preview", { def })),
 	/**
@@ -3942,6 +3951,26 @@ export type SpawnRequest = {
 	harness: HarnessRequest | null,
 	size: TermSize,
 };
+
+/**  One instruction as it is in force. */
+export type StandingInstruction = {
+	/**  Stable key. Empty for one the user is adding: it gets an id when saved. */
+	id: string,
+	/**  What the agent is told, in the user's words. */
+	text: string,
+	/**  Given to agents. A built-in starts off. */
+	enabled: boolean,
+	/**  The harness ids it is given to. Empty: every agent. */
+	harnesses: string[],
+};
+
+/**  An instruction as Settings shows it: where it came from, and whether it was changed. */
+export type StandingInstructionInfo = {
+	/**  Ships with Yardsort. It can be changed and restored, not deleted. */
+	builtin: boolean,
+	/**  A built-in the user has changed. */
+	modified: boolean,
+} & StandingInstruction;
 
 /**  A run started from a project: the run, and the workspace made for it. */
 export type StartedInNewWorkspace = {

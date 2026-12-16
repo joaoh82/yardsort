@@ -172,6 +172,11 @@ It is modeled on tools like Conductor and Superset, with the requirement they do
   need `TZ=UTC`". You write them; agents propose them with `ys memory propose`, and those wait for
   you. Only what you approve reaches an agent: after its first message, cited, and in handoffs —
   unless you turn that off for the project. See [Memory](docs/guide/memory.md).
+- **Standing instructions for every agent.** Write the rules your agents should always follow —
+  "fetch before starting new work", "run the checks before saying it is done" — once, in
+  **Settings → Instructions**, for every agent or only some. They go into the agent's system prompt
+  where it has one, and after the first message where it does not. A few come built in, switched
+  off, and every one can be edited. See [Standing instructions](docs/guide/instructions.md).
 - **Outcomes, in your words.** After you archive or delete a workspace, one optional click says
   how it went; a merged pull request counts as kept until you say otherwise. Each agent's history
   on your own work sits beside the composer's picker — and says "too few to say" until there is

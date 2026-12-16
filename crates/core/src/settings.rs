@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::assist::Thresholds;
 use crate::harness::HarnessOverride;
+use crate::instructions::InstructionOverride;
 
 pub const DEFAULT_BRANCH_PREFIX: &str = "ys";
 
@@ -41,6 +42,10 @@ pub struct Settings {
     /// Overrides of built-in harnesses, and whole custom ones. See [`HarnessOverride`].
     #[serde(rename = "harness", skip_serializing_if = "Vec::is_empty")]
     pub harnesses: Vec<HarnessOverride>,
+    /// Standing instructions for the agents: the user's changes to the built-ins, and their own.
+    /// See [`crate::instructions`].
+    #[serde(rename = "instruction", skip_serializing_if = "Vec::is_empty")]
+    pub instructions: Vec<InstructionOverride>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

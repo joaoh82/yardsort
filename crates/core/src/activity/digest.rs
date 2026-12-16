@@ -175,10 +175,16 @@ fn own_words(text: &str) -> String {
     }
     let note = format!("\n\n{NOTE_HEADING}\n");
     let fork = format!("\n\n{FORK_MARKER}");
-    let end = [text.find(MEMORY_MARKER), text.find(&note), text.find(&fork)]
-        .into_iter()
-        .flatten()
-        .min();
+    let instructions = format!("\n\n{}\n", crate::instructions::HEADING);
+    let end = [
+        text.find(MEMORY_MARKER),
+        text.find(&note),
+        text.find(&fork),
+        text.find(&instructions),
+    ]
+    .into_iter()
+    .flatten()
+    .min();
     match end {
         Some(at) => text[..at].trim_end().to_owned(),
         None => text.to_owned(),
@@ -1423,6 +1429,72 @@ mod tests {
     }
 
     #[test]
+    fn a_handoff_omits_cursor_rules_even_for_a_fork_without_a_message() {
+        use crate::launch::{resolve_launch_with, Extras, HarnessRequest, Launch};
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::in_memory();
+        let cwd = Path::new("/tmp/yardsort-fixture/repo-cursor");
+        let ws = workspace(&store, cwd);
+        let sources = more_sources(dir.path());
+        let began = crate::activity::iso_to_ms("2026-10-26T08:58:40Z").unwrap();
+        session(&store, &ws.id, "rec-cursor", "cursor", None);
+        store.set_session_started("rec-cursor", began);
+        store
+            .set_conversations_shared(&ws.project_id, true)
+            .unwrap();
+        let chat = "33333333-3333-4333-8333-333333333333";
+        let file = transcript::cursor_folder(sources.cursor.as_deref().unwrap(), cwd)
+            .join(chat)
+            .join(format!("{chat}.jsonl"));
+        let original = std::fs::read_to_string(&file).unwrap();
+        for prompt in [Some("Fix it"), None] {
+            let packet = prompt
+                .is_none()
+                .then_some("# Forked from Yardsort: private packet");
+            let plan = resolve_launch_with(
+                Launch::Harness(HarnessRequest {
+                    id: "cursor".into(),
+                    prompt: prompt.map(str::to_owned),
+                    model: None,
+                    effort: None,
+                    handoff: false,
+                    skip_memory: true,
+                    quiet_memory: false,
+                    skip_context: false,
+                    fork_packet: packet.map(str::to_owned),
+                }),
+                &[],
+                &Extras {
+                    instructions: Some("## Standing instructions\n\n- Cursor only\n"),
+                    memory: packet,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let sent = plan.args.last().unwrap();
+            assert!(sent.contains("Cursor only"));
+            let encoded = serde_json::to_string(sent).unwrap();
+            std::fs::write(
+                &file,
+                original.replacen(
+                    "Read notes.txt, then reply with one short sentence saying what it says.",
+                    &encoded[1..encoded.len() - 1],
+                    1,
+                ),
+            )
+            .unwrap();
+            let handoff = packet_section(&store, &ws, &sources, began + 3_600_000)
+                .unwrap()
+                .unwrap();
+            assert!(
+                handoff.contains(prompt.unwrap_or("[a fork packet from Yardsort]")),
+                "{handoff}"
+            );
+            assert!(!handoff.contains("Cursor only") && !handoff.contains("private packet"));
+        }
+    }
+
+    #[test]
     fn a_packet_says_what_was_said_only_where_the_project_shares_it() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::in_memory();
@@ -1689,6 +1761,24 @@ mod tests {
         assert_eq!(
             own_words("# Forked from Yardsort: workspace \"x\" in app\n\nYou are in"),
             "[a fork packet from Yardsort]"
+        );
+        // What OpenCode and Cursor are given after the message: the instructions, then memory.
+        let mut overrides = vec![];
+        crate::instructions::save(
+            &mut overrides,
+            &crate::instructions::StandingInstruction {
+                id: String::new(),
+                text: "Fetch first.".into(),
+                enabled: true,
+                harnesses: vec![],
+            },
+        );
+        let section = crate::instructions::section_for(&overrides, "opencode").unwrap();
+        assert_eq!(
+            own_words(&format!(
+                "fix the login\n\n{section}\n\n## Project memory\n\n- the tests need TZ"
+            )),
+            "fix the login"
         );
         assert_eq!(
             own_words("## Project memory is a heading here"),

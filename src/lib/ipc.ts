@@ -62,6 +62,8 @@ import {
   type ModelChoice,
   type HarnessPreview,
   type HarnessRequest,
+  type StandingInstruction,
+  type StandingInstructionInfo,
   type HostEvent,
   type IpcError,
   type NewWorkspace,
@@ -339,6 +341,8 @@ export type {
   ModelChoice,
   HarnessPreview,
   HarnessRequest,
+  StandingInstruction,
+  StandingInstructionInfo,
   HostEvent,
   IpcError,
   NewWorkspace,
@@ -562,6 +566,13 @@ export const ipc = {
   /** Restore a built-in, or delete a custom harness. Resolves to the new list. */
   harnessReset: (id: string) => unwrap(commands.harnessReset(id)),
   harnessPreview: (def: HarnessDef) => unwrap(commands.harnessPreview(def)),
+  /** The standing instructions agents are given: the built-ins, then the user's own. */
+  instructionsList: () => unwrap(commands.instructionsList()),
+  /** Save one instruction (a new one when its id is empty). Resolves to the new list. */
+  instructionSave: (instruction: StandingInstruction) =>
+    unwrap(commands.instructionSave(instruction)),
+  /** Restore a built-in instruction, or delete one of the user's. Resolves to the new list. */
+  instructionReset: (id: string) => unwrap(commands.instructionReset(id)),
   /** Start a (possibly unsaved) definition with no prompt, to see whether it comes up. */
   harnessTest: (def: HarnessDef, size: TermSize) => unwrap(commands.harnessTest(def, size)),
   settingsGet: () => unwrap(commands.settingsGet()),
