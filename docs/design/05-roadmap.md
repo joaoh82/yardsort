@@ -1528,7 +1528,11 @@ harnesses each names ([guide](../guide/instructions.md), `crate::instructions`).
 - [x] Given through `context_args` with the note from [29](29-conversation-context.md), ahead of
       it; after the first message for a harness without them. Again on a resume wherever
       `resume_context_args` are set. The same for the app, `ys`, workflows and a headless host.
-- [x] Capped at 2000 characters each and 8000 for what one agent gets, for Windows' command line.
+- [x] Capped at 2000 characters each and 8000 for what one agent gets, for Windows' command line;
+      a save that only takes away is always allowed. The first message moves to stdin when it
+      and the background context together would be too long.
+- [x] A resume after every instruction was switched off says so (`given_instructions`, migration
+      0049), since Claude Code otherwise keeps the prompt the conversation began with.
 - [ ] The composer says which instructions a launch will carry, as it does for the memory, with a
       box to leave them out of one launch.
 

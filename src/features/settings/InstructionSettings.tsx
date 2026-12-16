@@ -39,8 +39,9 @@ export function InstructionSettings() {
           Rules every agent you start here is given, so steps like fetching before new work or
           running the checks before saying it is done are not left to chance. They go into the
           agent&rsquo;s system prompt where its harness has one — Claude Code, Codex, Grok, OMP and
-          Pi — and after your first message where it does not. Changes reach agents started or
-          resumed from now on. {on === 0 ? "None is switched on." : `${on} switched on.`}
+          Pi — and after your first message where it does not. Claude Code, OMP and Pi also receive
+          changes when you resume or fork a conversation.{" "}
+          {on === 0 ? "None is switched on." : `${on} switched on.`}
         </p>
       </div>
 
@@ -48,8 +49,9 @@ export function InstructionSettings() {
         {list.map((item) => (
           <li key={item.id}>
             <InstructionCard
-              // A fresh card per saved revision, so it restarts from what was saved.
-              key={JSON.stringify(item)}
+              // One card per instruction for as long as it is listed: switching it on or off must
+              // not throw away an edit still being made in it.
+              key={item.id}
               item={item}
               harnesses={harnesses}
               onList={setList}
@@ -111,17 +113,28 @@ function InstructionCard({
   const dirty =
     isNew || text.trim() !== item.text || chosen.join("\0") !== item.harnesses.join("\0");
 
-  const run = async (action: () => Promise<StandingInstructionInfo[]>) => {
+  /** `keepDraft`: leave what is being typed alone, as switching it on or off does. */
+  const run = async (action: () => Promise<StandingInstructionInfo[]>, keepDraft = false) => {
     setBusy(true);
     setError(null);
     try {
-      onList(await action());
+      const next = await action();
+      onList(next);
+      // After its own Save or Restore, the card shows what was saved.
+      const saved = keepDraft ? undefined : next.find((other) => other.id === item.id);
+      if (saved) {
+        setText(saved.text);
+        setChosen(saved.harnesses);
+      }
+      setConfirmDelete(false);
     } catch (reason) {
       setError(errorMessage(reason));
+    } finally {
       setBusy(false);
     }
   };
-  const save = (next: StandingInstruction) => run(() => ipc.instructionSave(next));
+  const save = (next: StandingInstruction, keepDraft = false) =>
+    run(() => ipc.instructionSave(next), keepDraft);
 
   const toggle = (id: string) =>
     setChosen((current) =>
@@ -148,12 +161,15 @@ function InstructionCard({
               disabled={busy}
               // The saved text and agents: a toggle never saves an edit still being made.
               onChange={(event) =>
-                void save({
-                  id: item.id,
-                  text: item.text,
-                  harnesses: item.harnesses,
-                  enabled: event.target.checked,
-                })
+                void save(
+                  {
+                    id: item.id,
+                    text: item.text,
+                    harnesses: item.harnesses,
+                    enabled: event.target.checked,
+                  },
+                  true,
+                )
               }
               className="accent-(--color-accent)"
             />
@@ -171,6 +187,15 @@ function InstructionCard({
         </span>
       </div>
 
+      {dirty && !isNew && (
+        <p className="text-small text-ink-faint">
+          The switch uses the saved text for{" "}
+          {item.harnesses.length
+            ? item.harnesses.map((id) => harnesses.find((h) => h.id === id)?.label ?? id).join(", ")
+            : "every agent"}
+          . Press Save to apply your edits.
+        </p>
+      )}
       <textarea
         aria-label="Instruction"
         value={text}

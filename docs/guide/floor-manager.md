@@ -32,7 +32,9 @@ with what it said when you open the panel again.
 
 The first time, the panel says what the Floor Manager is for and asks which agent to run it
 with. Only agents that are switched on and installed are offered. Press **Start**. The choice is
-remembered for next time.
+remembered for next time. A new Floor Manager receives your [standing instructions](instructions.md)
+for every agent and for the selected harness if it accepts background context. OpenCode and
+Cursor start without a message here, so they receive none.
 
 There is only ever one. Opening the panel again shows the one that is running, whichever agent
 it is.

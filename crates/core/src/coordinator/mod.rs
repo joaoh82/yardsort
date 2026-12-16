@@ -25,7 +25,7 @@ use pty_host::{SessionInfo, SessionState, TermSize, TerminalHost};
 
 use crate::env::ShellEnv;
 use crate::error::{IpcError, IpcResult};
-use crate::launch::{resolve_launch, HarnessRequest, Launch, Launcher, HARNESS_LABEL};
+use crate::launch::{resolve_launch_with, Extras, HarnessRequest, Launch, Launcher, HARNESS_LABEL};
 
 mod confirm;
 mod level;
@@ -187,7 +187,15 @@ impl Launcher<'_> {
                 ),
             )
         })?;
-        let mut resolved = resolve_launch(Launch::Harness(harness), self.harnesses)?;
+        let rules = crate::instructions::section_for(self.instructions, &harness.id);
+        let mut resolved = resolve_launch_with(
+            Launch::Harness(harness),
+            self.harnesses,
+            &Extras {
+                instructions: rules.as_deref(),
+                ..Extras::default()
+            },
+        )?;
         // Not a workspace's conversation: there is nothing to record it against, and the record
         // a harness launch carries would make it look like one.
         resolved.record = None;
@@ -347,7 +355,7 @@ mod tests {
         let bin = tempfile::tempdir().unwrap();
         let ys_dir = tempfile::tempdir().unwrap();
         let out = data.path().join("seen");
-        let harnesses = vec![script_harness(
+        let mut harnesses = vec![script_harness(
             bin.path(),
             &format!(
                 "pwd > '{0}'; echo \"$YARDSORT_DATA_DIR\" >> '{0}'; \
@@ -356,6 +364,23 @@ mod tests {
                 out.display()
             ),
         )];
+        harnesses[0].context_args = Some(vec!["--context".into(), "{context}".into()]);
+        let mut rules = vec![];
+        for (text, harnesses) in [
+            ("Global rule", vec![]),
+            ("Matching rule", vec!["fake".into()]),
+            ("Unrelated rule", vec!["codex".into()]),
+        ] {
+            crate::instructions::save(
+                &mut rules,
+                &crate::instructions::StandingInstruction {
+                    id: String::new(),
+                    text: text.into(),
+                    enabled: true,
+                    harnesses,
+                },
+            );
+        }
         let store = Store::open(&data.path().join("yardsort.db")).unwrap();
         let host = pty_host::PtyHost::new(Arc::new(|_| {}));
         let env = Arc::new(ShellEnv {
@@ -369,7 +394,7 @@ mod tests {
             host: &host,
             env: &env,
             harnesses: &harnesses,
-            instructions: &[],
+            instructions: &rules,
             activity: &activity,
             launched_by: crate::activity::LaunchedBy::App,
             data_dir: data.path(),
@@ -388,6 +413,10 @@ mod tests {
             )
             .unwrap();
         assert_eq!(first.labels.get(LABEL).map(String::as_str), Some("fake"));
+        assert_eq!(first.args[0], "--context");
+        assert!(first.args[1].contains("Global rule"));
+        assert!(first.args[1].contains("Matching rule"));
+        assert!(!first.args[1].contains("Unrelated rule"));
         assert!(!first.labels.contains_key(crate::launch::WORKSPACE_LABEL));
         wait_until(|| std::fs::read_to_string(&out).is_ok_and(|seen| seen.lines().count() >= 5));
         let seen = std::fs::read_to_string(&out).unwrap();

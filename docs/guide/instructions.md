@@ -12,10 +12,12 @@ Open **Settings → Instructions**.
 Each instruction is a card with:
 
 - **Give to agents**: whether agents get it. The box saves as soon as you tick it, using the text
-  as last saved. An edit you have not saved yet is never sent this way.
+  and agents as last saved. While you edit, the card shows who the switch applies to.
+  Toggling it keeps your draft until you press **Save** or **Cancel**.
 - **The text**: what the agent is told, in your words. Up to 2000 characters, and 8000 for all
   the instructions one agent is given together, since they travel on its command line. A save that
-  would go over says so. Write rules, not documents: a project's longer guidance belongs in its own
+  would take an agent past that is refused and says so; switching one off or shortening one is
+  always allowed. Write rules, not documents: a project's longer guidance belongs in its own
   `AGENTS.md` or `CLAUDE.md`, which the agents read anyway.
 - **For**: **Every agent**, or only the harnesses you pick, such as an instruction just for Codex.
   Picking a harness takes it off _Every agent_; un-picking the last one puts it back. A harness
@@ -66,10 +68,12 @@ agent should follow them unless your own message says otherwise.
   system prompt the conversation started with, so they keep the instructions from that time. For
   Claude Code this always includes `--system-prompt-snapshot off`; a Claude Code too old to know
   that option will not resume while instructions are on. Update it, or clear its **Resume context
-  args**.
+  args**. A conversation that began with instructions, resumed after you switched them all off, is
+  told they were switched off, so it does not keep following the old list.
 - **Every way of starting an agent** works the same way: the composer, the tab bar, handoffs,
   forks, [workflows](workflows.md), [`ys`](cli.md), and a [computer with no screen](headless-host.md),
-  which uses its own `settings.toml`.
+  which uses its own `settings.toml`. The [Floor Manager](floor-manager.md) starts without a
+  message, so it receives instructions only through **Context args**.
 - **What the workspace was asked stays your own words.** The instructions go to the agent and are
   not saved in the conversation's record. Assist and the next handoff see your task, not the list.
 - Agents that are already running keep what they were given. Changes apply to agents you start or

@@ -58,6 +58,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0046_notifications.sql"),
     include_str!("../migrations/0047_remote_email.sql"),
     include_str!("../migrations/0048_triggers_go_with_their_workspace.sql"),
+    include_str!("../migrations/0049_session_instructions.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -2012,6 +2013,29 @@ impl Store {
             params![label, id],
         )?;
         Ok(changed > 0)
+    }
+
+    /// Whether a conversation has ever received standing instructions. See
+    /// `migrations/0049_session_instructions.sql`.
+    pub fn set_session_given_instructions(&self, id: &str, given: bool) -> StoreResult<()> {
+        self.conn().execute(
+            "UPDATE sessions SET given_instructions = ? WHERE id = ?",
+            params![given, id],
+        )?;
+        Ok(())
+    }
+
+    /// See [`Self::set_session_given_instructions`]. `false` for a conversation not on record.
+    pub fn session_given_instructions(&self, id: &str) -> StoreResult<bool> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT given_instructions FROM sessions WHERE id = ?",
+                params![id],
+                |row| row.get::<_, bool>(0),
+            )
+            .optional()?
+            .unwrap_or(false))
     }
 
     /// A resumed session runs again, in a new PTY.
@@ -6736,9 +6760,10 @@ steps:
             // table of the workspaces schedules made, 0042 a column with a default to sessions,
             // 0043 sync's three empty tables, 0044 six nullable columns to memory entries,
             // 0045 an empty table of other hosts' workspaces, 0046 an empty table of
-            // notifications, 0047 a nullable email to the Remote sign-ins, and 0048 a SQL
-            // trigger that removes a deleted workspace's triggers.
-            assert_eq!(MIGRATIONS.len(), 48);
+            // notifications, 0047 a nullable email to the Remote sign-ins, 0048 a SQL
+            // trigger that removes a deleted workspace's triggers, and 0049 a column with a
+            // default to sessions.
+            assert_eq!(MIGRATIONS.len(), 49);
             upgrade(&mut conn, &MIGRATIONS[..30], None).unwrap();
             conn.execute(
                 "INSERT INTO workflow_runs
@@ -6844,9 +6869,10 @@ steps:
             // table of the workspaces schedules made, 0042 a column with a default to sessions,
             // 0043 sync's three empty tables, 0044 six nullable columns to memory entries,
             // 0045 an empty table of other hosts' workspaces, 0046 an empty table of
-            // notifications, 0047 a nullable email to the Remote sign-ins, and 0048 a SQL
-            // trigger that removes a deleted workspace's triggers.
-            assert_eq!(MIGRATIONS.len(), 48);
+            // notifications, 0047 a nullable email to the Remote sign-ins, 0048 a SQL
+            // trigger that removes a deleted workspace's triggers, and 0049 a column with a
+            // default to sessions.
+            assert_eq!(MIGRATIONS.len(), 49);
             upgrade(&mut conn, &MIGRATIONS[..31], None).unwrap();
             conn.execute(
                 "INSERT INTO workflow_runs

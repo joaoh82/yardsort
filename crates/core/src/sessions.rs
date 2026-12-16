@@ -247,6 +247,26 @@ impl Launcher<'_> {
         let sources = Sources::from_env(&|name| env.vars.get(name).cloned());
         let note =
             digest::note_on_resume(self.store, &workspace, &def, &row.id, &sources, now_ms())?;
+        // The standing instructions go again where the harness reads background context on a
+        // resume, so they are what they are now, and are not lost to a prompt rebuilt for the
+        // note. A conversation that began with some, now that none applies, is told so: left
+        // without any context, Claude Code would send the prompt it began with, old list and all.
+        let reads_context = !def.resume_context_args.is_empty();
+        let instructions = reads_context
+            .then(|| crate::instructions::section_for(self.instructions, &def.id))
+            .flatten();
+        let had_instructions = self.store.session_given_instructions(&row.id)?;
+        // A snapshot-off launch leaves the original snapshot intact. Keep the marker
+        // across every resume and inherit it on forks, even when a note rebuilds the prompt.
+        let given_instructions = had_instructions || instructions.is_some();
+        let instructions = instructions.as_deref().or_else(|| {
+            (reads_context && had_instructions && note.is_none())
+                .then_some(crate::instructions::SWITCHED_OFF)
+        });
+        let context = crate::instructions::background(
+            instructions,
+            note.as_ref().map(|note| note.text.as_str()),
+        );
         let args = def.continue_args(
             &LaunchValues {
                 prompt: None,
@@ -254,16 +274,7 @@ impl Launcher<'_> {
                 effort: row.effort.clone(),
                 session_id: row.harness_session_id.clone(),
                 new_session_id: new_session_id.clone(),
-                // The standing instructions go again where the harness reads background
-                // context on a resume, so they are what they are now, and are not lost to a
-                // prompt rebuilt for the note.
-                context: crate::instructions::background(
-                    (!def.resume_context_args.is_empty())
-                        .then(|| crate::instructions::section_for(self.instructions, &def.id))
-                        .flatten()
-                        .as_deref(),
-                    note.as_ref().map(|note| note.text.as_str()),
-                ),
+                context,
             },
             fork,
         );
@@ -346,6 +357,8 @@ impl Launcher<'_> {
         } else {
             self.store.mark_session_running(&row.id, &session.id.0)?;
         }
+        self.store
+            .set_session_given_instructions(&target_id, given_instructions)?;
         self.settle_record(&session);
         Ok(session)
     }
@@ -726,11 +739,71 @@ mod tests {
                 let given = given.expect("the instructions on the resume");
                 assert!(given.starts_with("## Standing instructions\n"), "{given}");
                 assert!(given.contains("- Fetch before you start."), "{given}");
+                assert!(profile
+                    .store
+                    .session_given_instructions("conversation")
+                    .unwrap());
             } else {
                 assert_eq!(given, None);
                 assert!(!terminal.args.join(" ").contains("Fetch before"));
             }
             let _ = host.write(&terminal.id, RELEASE);
+        }
+    }
+
+    /// A conversation that began with standing instructions, resumed once none applies, is told
+    /// so where its harness reads background context then: without that, Claude Code would send
+    /// the prompt it began with, old list and all. One that never had any is passed nothing.
+    #[test]
+    fn a_resume_after_the_instructions_were_switched_off_is_told_so() {
+        for began_with_them in [true, false] {
+            let mut profile = Profile::new();
+            profile.harnesses[0].resume_context_args =
+                Some(vec!["--told".into(), "{context}".into()]);
+            profile.running("conversation", "a-terminal-that-is-gone");
+            profile
+                .store
+                .set_session_given_instructions("conversation", began_with_them)
+                .unwrap();
+            let (host, _events) = real_host();
+            let terminal = profile
+                .launcher(&host)
+                .continue_session("conversation", Continue::Resume, SIZE, None)
+                .unwrap();
+            let given = terminal
+                .args
+                .iter()
+                .position(|a| a == "--told")
+                .map(|at| terminal.args[at + 1].clone());
+            if began_with_them {
+                assert_eq!(given.as_deref(), Some(crate::instructions::SWITCHED_OFF));
+            } else {
+                assert_eq!(given, None);
+            }
+            let _ = host.write(&terminal.id, RELEASE);
+            profile.harnesses[0].fork_args = profile.harnesses[0].resume_args.clone();
+            for how in [Continue::Resume, Continue::Fork] {
+                // A new daemon has none of the previous terminals.
+                let (next, _events) = real_host();
+                let continued = profile
+                    .launcher(&next)
+                    .continue_session("conversation", how, SIZE, None)
+                    .unwrap();
+                assert_eq!(
+                    continued
+                        .args
+                        .contains(&crate::instructions::SWITCHED_OFF.to_owned()),
+                    began_with_them
+                );
+                assert_eq!(
+                    profile
+                        .store
+                        .session_given_instructions(&continued.labels[RECORD_LABEL])
+                        .unwrap(),
+                    began_with_them
+                );
+                let _ = next.write(&continued.id, RELEASE);
+            }
         }
     }
 

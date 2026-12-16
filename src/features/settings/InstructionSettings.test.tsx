@@ -83,6 +83,7 @@ describe("Standing instructions", () => {
     const user = await open();
     const builtIn = screen.getByRole("group", { name: /git fetch/ });
     await user.type(within(builtIn).getByRole("textbox", { name: "Instruction" }), " Draft");
+    await user.click(within(builtIn).getByRole("button", { name: "Codex" }));
     await user.click(within(builtIn).getByRole("checkbox", { name: "Give to agents" }));
     expect(saved()).toEqual({
       id: "sync-first",
@@ -90,9 +91,34 @@ describe("Standing instructions", () => {
       enabled: true,
       harnesses: [],
     });
-    const after = await screen.findByRole("group", { name: /git fetch/ });
-    expect(within(after).getByText("built in · changed")).toBeInTheDocument();
-    expect(within(after).getByRole("button", { name: "Restore default" })).toBeInTheDocument();
+    const after = await screen.findByText("built in · changed");
+    const card = after.closest<HTMLElement>('[role="group"]')!;
+    expect(within(card).getByRole("button", { name: "Restore default" })).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Codex" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(card).getByText(/uses the saved text for every agent/)).toBeInTheDocument();
+    // The edit still being made is kept, still unsaved.
+    expect(within(card).getByRole("textbox", { name: "Instruction" })).toHaveValue(
+      `${sync.text} Draft`,
+    );
+    expect(within(card).getByRole("button", { name: "Save" })).toBeInTheDocument();
+  });
+
+  it("puts the shipped text back in the box on Restore default", async () => {
+    const changed = { ...sync, text: "Fetch first.", modified: true };
+    core.instructionsList.mockResolvedValue([changed, mine]);
+    core.instructionReset.mockResolvedValue([sync, mine]);
+    render(<InstructionSettings />);
+    const card = await screen.findByRole("group", { name: "Fetch first." });
+    const user = userEvent.setup();
+    await user.click(within(card).getByRole("button", { name: "Restore default" }));
+    expect(core.instructionReset).toHaveBeenCalledWith("sync-first");
+    await vi.waitFor(() =>
+      expect(within(card).getByRole("textbox", { name: "Instruction" })).toHaveValue(sync.text),
+    );
+    expect(within(card).queryByRole("button", { name: "Save" })).toBeNull();
   });
 
   it("saves an edit to the text and the agents only when Save is pressed", async () => {

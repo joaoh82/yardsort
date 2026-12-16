@@ -336,6 +336,9 @@ impl Launcher<'_> {
                 pty_session_id: &session.id.0,
                 prompt: draft.prompt.as_deref(),
             })?;
+            if draft.given_instructions {
+                self.store.set_session_given_instructions(&id, true)?;
+            }
             if let Some(run_id) = &run_id {
                 self.recorder().link_session(run_id, &id);
             }
@@ -552,6 +555,8 @@ pub struct RecordDraft {
     pub forked_from: Option<String>,
     /// The whole first message, if there was one.
     pub prompt: Option<String>,
+    /// The standing instructions went to the agent, in its background context or its message.
+    pub given_instructions: bool,
 }
 
 /// The start of the first message, as a one-line title.
@@ -570,6 +575,20 @@ pub fn title_from_prompt(prompt: Option<&str>) -> String {
 /// process at all (Windows caps a whole command line near 32 K characters; Linux caps a single
 /// argument at 128 KiB), so such prompts are pasted instead.
 const MAX_ARGV_PROMPT: usize = if cfg!(windows) { 24_000 } else { 100_000 };
+
+/// Upper bound for portable-pty's Windows quoting. Reserve space for the resolved
+/// executable, wrappers and activity flags added after the harness templates expand.
+fn fits_windows_command_line(args: &[String]) -> bool {
+    let units: usize = args
+        .iter()
+        .map(|arg| {
+            // Space, enclosing quotes and at most one extra escape per quote or backslash.
+            3 + arg.encode_utf16().count()
+                + arg.bytes().filter(|b| matches!(b, b'"' | b'\\')).count()
+        })
+        .sum();
+    units <= 30_000
+}
 
 /// Turn a [`Launch`] into a program, its argv and the labels describing it.
 pub fn resolve_launch(launch: Launch, overrides: &[HarnessOverride]) -> IpcResult<ResolvedLaunch> {
@@ -641,9 +660,11 @@ pub fn resolve_launch_with(
             // so it never goes alone, and neither do the instructions.
             let sent = (prompt.is_some() || memory.is_some() || smoke.is_some()).then(|| {
                 [
-                    prompt.as_deref(),
+                    // Keep a promptless fork's packet heading first so the digest
+                    // recognises the entire message as generated.
+                    prompt.as_deref().or(memory),
                     instructions_after,
-                    memory,
+                    memory.filter(|_| prompt.is_some()),
                     smoke,
                     after.as_deref(),
                 ]
@@ -655,24 +676,40 @@ pub fn resolve_launch_with(
             if let Some(told) = background.or(note.filter(|_| after.is_some())) {
                 labels.insert(CONTEXT_LABEL.to_owned(), told.about.clone());
             }
-            if sent.as_ref().is_some_and(|p| p.len() > MAX_ARGV_PROMPT) {
+            let context = crate::instructions::background(
+                instructions.filter(|_| in_background),
+                background.map(|note| note.text.as_str()),
+            );
+            // The background context shares the command line with the message, so a message that
+            // would only fit without it is typed in instead.
+            let context_len = context.as_ref().map_or(0, String::len);
+            if sent
+                .as_ref()
+                .is_some_and(|p| p.len() + context_len > MAX_ARGV_PROMPT)
+            {
                 def.prompt_transport = PromptTransport::Stdin;
             }
             let session_id = (def.session_id_mode == SessionIdMode::Assigned)
                 .then(|| uuid::Uuid::new_v4().to_string());
             let given = |value: Option<String>| value.filter(|v| !v.trim().is_empty());
             let (model, effort) = (given(request.model), given(request.effort));
-            let args = def.start_args(&LaunchValues {
+            let values = LaunchValues {
                 prompt: sent.clone(),
                 model: model.clone(),
                 effort: effort.clone(),
                 session_id: session_id.clone(),
                 new_session_id: None,
-                context: crate::instructions::background(
-                    instructions.filter(|_| in_background),
-                    background.map(|note| note.text.as_str()),
-                ),
-            });
+                context,
+            };
+            let mut args = def.start_args(&values);
+            if cfg!(windows)
+                && sent.is_some()
+                && def.prompt_transport == PromptTransport::Argv
+                && !fits_windows_command_line(&args)
+            {
+                def.prompt_transport = PromptTransport::Stdin;
+                args = def.start_args(&values);
+            }
             labels.insert(HARNESS_LABEL.to_owned(), def.id.clone());
             if let Some(session_id) = &session_id {
                 labels.insert(HARNESS_SESSION_LABEL.to_owned(), session_id.clone());
@@ -689,6 +726,7 @@ pub fn resolve_launch_with(
                 },
                 forked_from: None,
                 prompt: prompt.clone().filter(|_| !request.handoff),
+                given_instructions: instructions.is_some() && (in_background || sent.is_some()),
             };
             ResolvedLaunch {
                 program: Some(def.command.clone()),
@@ -1614,6 +1652,8 @@ mod tests {
         // … and nowhere without one.
         let plan = start(&launcher, "sh-agent", None);
         assert!(!plan.args.join(" ").contains("Standing instructions"));
+        let record = &plan.labels[RECORD_LABEL];
+        assert!(!store.session_given_instructions(record).unwrap());
 
         // With none switched on, nothing is added.
         launcher.instructions = &[];
@@ -1621,6 +1661,61 @@ mod tests {
         assert_eq!(context(&plan), None);
         let plan = start(&launcher, "sh-agent", Some("exit 0"));
         assert!(!plan.args.join(" ").contains("Standing instructions"));
+    }
+
+    #[test]
+    fn windows_budget_counts_expanded_context_and_quoting() {
+        let claude = harness::find("claude", &[]).unwrap();
+        let args = |context: String| {
+            claude.start_args(&LaunchValues {
+                prompt: Some("a".repeat(23_000)),
+                context: Some(context),
+                ..Default::default()
+            })
+        };
+        assert!(fits_windows_command_line(&args("x".repeat(5_400))));
+        assert!(!fits_windows_command_line(&args("🚀".repeat(5_400))));
+        assert!(!fits_windows_command_line(&args("\"".repeat(5_400))));
+    }
+
+    /// A message short enough for the command line alone, but not with the background context
+    /// beside it, is typed in instead, so the two together never pass the limit.
+    #[test]
+    fn a_message_that_fits_only_without_the_background_context_is_typed_in() {
+        let mut with_context = shell_harness();
+        with_context.id = "sh-context".into();
+        with_context.context_args = Some(vec!["--context".into(), "{context}".into()]);
+        let instructions = format!("## Standing instructions\n\n- {}\n", "x".repeat(6000));
+        let launch = |prompt: String| {
+            resolve_launch_with(
+                Launch::Harness(HarnessRequest {
+                    id: "sh-context".into(),
+                    model: None,
+                    effort: None,
+                    prompt: Some(prompt),
+                    handoff: false,
+                    skip_memory: true,
+                    quiet_memory: true,
+                    skip_context: true,
+                    fork_packet: None,
+                }),
+                std::slice::from_ref(&with_context),
+                &Extras {
+                    instructions: Some(&instructions),
+                    ..Extras::default()
+                },
+            )
+            .unwrap()
+        };
+        let fits = launch("y".repeat(MAX_ARGV_PROMPT - instructions.len() - 10));
+        assert!(fits.paste_when_ready.is_none());
+        let typed = launch("y".repeat(MAX_ARGV_PROMPT - 10));
+        assert!(typed.paste_when_ready.is_some(), "typed in");
+        assert!(
+            typed.args.iter().any(|a| a == &instructions),
+            "context stays"
+        );
+        assert!(typed.record.unwrap().given_instructions);
     }
 
     /// Instructions and the note about the other conversations share the one background context:

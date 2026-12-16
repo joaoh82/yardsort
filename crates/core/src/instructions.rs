@@ -30,6 +30,10 @@ pub const MAX_TOTAL_CHARS: usize = 8000;
 /// The heading the agent sees them under.
 pub const HEADING: &str = "## Standing instructions";
 
+/// What a resumed conversation that began with standing instructions is told once none applies.
+pub const SWITCHED_OFF: &str = "## Standing instructions\n\nThe user has switched off the \
+     standing instructions this conversation began with. None applies now.\n";
+
 /// One instruction as it is in force.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -210,25 +214,32 @@ pub fn check(
     validate(wanted)?;
     let mut after = overrides.to_vec();
     save(&mut after, wanted);
-    // Every harness an instruction names, and one that none names: the most any agent gets.
-    let mut harnesses: Vec<String> = resolve_all(&after)
-        .into_iter()
-        .flat_map(|info| info.instruction.harnesses)
-        .collect();
-    harnesses.push(String::new());
-    let longest = harnesses
-        .iter()
-        .filter_map(|id| section_for(&after, id))
-        .map(|section| section.chars().count())
-        .max()
-        .unwrap_or(0);
-    if longest > MAX_TOTAL_CHARS {
+    let (before, longest) = (longest_section(overrides), longest_section(&after));
+    // Only a save that adds is refused: switching one off or shortening it is always allowed,
+    // even while the total is over, as it may be after a hand edit of the settings file.
+    if longest > MAX_TOTAL_CHARS && longest > before {
         return Err(format!(
             "With this, an agent would be given {longest} characters of instructions, and the \
              most is {MAX_TOTAL_CHARS}. Shorten some, or switch some off."
         ));
     }
     Ok(())
+}
+
+/// The most characters of instructions any one agent is given.
+fn longest_section(overrides: &[InstructionOverride]) -> usize {
+    // Every harness an instruction names, and one that none names.
+    let mut harnesses: Vec<String> = resolve_all(overrides)
+        .into_iter()
+        .flat_map(|info| info.instruction.harnesses)
+        .collect();
+    harnesses.push(String::new());
+    harnesses
+        .iter()
+        .filter_map(|id| section_for(overrides, id))
+        .map(|section| section.chars().count())
+        .max()
+        .unwrap_or(0)
 }
 
 /// Save an instruction: a built-in as its differences from what ships, saving none when it is
@@ -475,6 +486,24 @@ mod tests {
         let mut off = long(vec![]);
         off.enabled = false;
         assert!(check(&overrides, &off).is_ok());
+
+        // Over the cap already (a hand-edited file): switching one off or shortening one is
+        // allowed, though what is left is still over; adding is not.
+        let mut over = overrides.clone();
+        save(&mut over, &long(vec![]));
+        save(&mut over, &long(vec![]));
+        let first = resolve_all(&over)
+            .into_iter()
+            .find(|i| !i.builtin)
+            .unwrap()
+            .instruction;
+        let mut switched_off = first.clone();
+        switched_off.enabled = false;
+        assert!(check(&over, &switched_off).is_ok());
+        let mut shorter = first.clone();
+        shorter.text = "Short.".into();
+        assert!(check(&over, &shorter).is_ok());
+        assert!(check(&over, &long(vec![])).is_err());
     }
 
     #[test]
