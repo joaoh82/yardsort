@@ -423,6 +423,7 @@ impl Starter<'_> {
             host: self.terminals,
             env: self.env,
             harnesses: &self.settings.harnesses,
+            instructions: &self.settings.instructions,
             activity: &self.settings.activity,
             launched_by: crate::activity::LaunchedBy::App,
             data_dir: self.data_dir,

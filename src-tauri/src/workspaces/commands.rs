@@ -16,6 +16,7 @@ use crate::state::{blocking, AppState};
 use crate::tasks::delegate::{self, TaskRef};
 use crate::terminal::{spawn_in_workspace, HarnessRequest, Launch};
 use crate::triggers::commands::PresetPick;
+use yardsort_core::instructions::{self, StandingInstruction, StandingInstructionInfo};
 use yardsort_core::models::{self, HarnessModels};
 use yardsort_core::workspaces::naming;
 
@@ -229,6 +230,57 @@ pub async fn harness_reset(app: AppHandle, id: String) -> IpcResult<Vec<HarnessI
             .update(|settings| settings.harnesses.retain(|existing| existing.id != id))
             .map_err(save_failed)?;
         Ok(list_harnesses(state))
+    })
+    .await
+}
+
+/// The standing instructions: the built-ins with the user's changes, then the user's own.
+#[tauri::command]
+#[specta::specta]
+pub async fn instructions_list(app: AppHandle) -> IpcResult<Vec<StandingInstructionInfo>> {
+    blocking(app, |state| {
+        Ok(instructions::resolve_all(
+            &state.settings.get().instructions,
+        ))
+    })
+    .await
+}
+
+/// Save one standing instruction, a new one when its id is empty. For a built-in only the
+/// differences from what ships are stored. Resolves to the new list.
+#[tauri::command]
+#[specta::specta]
+pub async fn instruction_save(
+    app: AppHandle,
+    instruction: StandingInstruction,
+) -> IpcResult<Vec<StandingInstructionInfo>> {
+    blocking(app, move |state| {
+        instructions::check(&state.settings.get().instructions, &instruction)
+            .map_err(|why| IpcError::new("invalid_instruction", why))?;
+        let settings = state
+            .settings
+            .update(|settings| {
+                instructions::save(&mut settings.instructions, &instruction);
+            })
+            .map_err(save_failed)?;
+        Ok(instructions::resolve_all(&settings.instructions))
+    })
+    .await
+}
+
+/// Restore a built-in instruction to what ships, or delete one of the user's.
+#[tauri::command]
+#[specta::specta]
+pub async fn instruction_reset(
+    app: AppHandle,
+    id: String,
+) -> IpcResult<Vec<StandingInstructionInfo>> {
+    blocking(app, move |state| {
+        let settings = state
+            .settings
+            .update(|settings| instructions::reset(&mut settings.instructions, &id))
+            .map_err(save_failed)?;
+        Ok(instructions::resolve_all(&settings.instructions))
     })
     .await
 }

@@ -3,6 +3,16 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
+## Unreleased
+
+- **Standing instructions for every agent.** **Settings → Instructions** holds rules Yardsort gives
+  every agent it starts, such as "fetch before starting new work" or "run the checks before saying
+  it is done". Each one is for every agent or for the harnesses you pick. Claude Code, Codex,
+  Grok, OMP and Pi get them in their system prompt, and Claude Code, OMP and Pi get the current list
+  again when a conversation is resumed. OpenCode and Cursor get them after your first message.
+  Seven come built in, all switched off, and every one can be edited, restored or replaced with
+  your own. See [Standing instructions](docs/guide/instructions.md).
+
 ## 0.37.0
 
 - **Pick the exact model.** The composer's **Model** is now a list you can search of the models the

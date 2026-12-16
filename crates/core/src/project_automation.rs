@@ -315,6 +315,7 @@ mod run_tests {
             host: &host,
             env: &env,
             harnesses: &[],
+            instructions: &[],
             activity: &Default::default(),
             launched_by: crate::activity::LaunchedBy::App,
             data_dir: dir.path(),

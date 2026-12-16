@@ -369,6 +369,7 @@ mod tests {
             host: &host,
             env: &env,
             harnesses: &harnesses,
+            instructions: &[],
             activity: &activity,
             launched_by: crate::activity::LaunchedBy::App,
             data_dir: data.path(),

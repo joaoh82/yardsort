@@ -254,7 +254,16 @@ impl Launcher<'_> {
                 effort: row.effort.clone(),
                 session_id: row.harness_session_id.clone(),
                 new_session_id: new_session_id.clone(),
-                context: note.as_ref().map(|note| note.text.clone()),
+                // The standing instructions go again where the harness reads background
+                // context on a resume, so they are what they are now, and are not lost to a
+                // prompt rebuilt for the note.
+                context: crate::instructions::background(
+                    (!def.resume_context_args.is_empty())
+                        .then(|| crate::instructions::section_for(self.instructions, &def.id))
+                        .flatten()
+                        .as_deref(),
+                    note.as_ref().map(|note| note.text.as_str()),
+                ),
             },
             fork,
         );
@@ -515,6 +524,7 @@ mod tests {
         store: Store,
         ws: String,
         harnesses: [HarnessOverride; 1],
+        instructions: Vec<crate::instructions::InstructionOverride>,
         env: std::sync::Arc<crate::env::ShellEnv>,
         activity: crate::settings::ActivitySettings,
     }
@@ -558,6 +568,7 @@ mod tests {
                     session_id_mode: Some(SessionIdMode::Assigned),
                     ..Default::default()
                 }],
+                instructions: vec![],
                 env: std::sync::Arc::new(crate::env::ShellEnv {
                     vars: std::env::vars().collect(),
                     source: crate::env::EnvSource::Process,
@@ -605,6 +616,7 @@ mod tests {
                 host,
                 env: &self.env,
                 harnesses: &self.harnesses,
+                instructions: &self.instructions,
                 activity: &self.activity,
                 launched_by: activity::LaunchedBy::Cli,
                 data_dir: self.dir.path(),
@@ -678,6 +690,48 @@ mod tests {
             }
         };
         assert_eq!(exit.code, 7, "the harness's resume arguments ran");
+    }
+
+    /// A resume of a harness that reads background context then is given the standing
+    /// instructions as they are now; one that keeps what it began with is passed nothing.
+    #[test]
+    fn a_resume_is_given_the_standing_instructions_where_its_harness_reads_them() {
+        for reads in [true, false] {
+            let mut profile = Profile::new();
+            if reads {
+                profile.harnesses[0].resume_context_args =
+                    Some(vec!["--told".into(), "{context}".into()]);
+            }
+            crate::instructions::save(
+                &mut profile.instructions,
+                &crate::instructions::StandingInstruction {
+                    id: String::new(),
+                    text: "Fetch before you start.".into(),
+                    enabled: true,
+                    harnesses: vec![],
+                },
+            );
+            profile.running("conversation", "a-terminal-that-is-gone");
+            let (host, _events) = real_host();
+            let terminal = profile
+                .launcher(&host)
+                .continue_session("conversation", Continue::Resume, SIZE, None)
+                .unwrap();
+            let given = terminal
+                .args
+                .iter()
+                .position(|a| a == "--told")
+                .map(|at| terminal.args[at + 1].clone());
+            if reads {
+                let given = given.expect("the instructions on the resume");
+                assert!(given.starts_with("## Standing instructions\n"), "{given}");
+                assert!(given.contains("- Fetch before you start."), "{given}");
+            } else {
+                assert_eq!(given, None);
+                assert!(!terminal.args.join(" ").contains("Fetch before"));
+            }
+            let _ = host.write(&terminal.id, RELEASE);
+        }
     }
 
     /// An exit the daemon kept in its spool, with nobody connected to hear it, is the truth about how

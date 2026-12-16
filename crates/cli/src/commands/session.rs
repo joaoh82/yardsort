@@ -89,6 +89,7 @@ fn continued(ys: &Yardsort, wanted: &str, how: Continue, out: &Output) -> Result
         host: connected.host.as_ref(),
         env: ys.env(),
         harnesses: &ys.settings.harnesses,
+        instructions: &ys.settings.instructions,
         activity: &ys.settings.activity,
         launched_by: yardsort_core::activity::LaunchedBy::Cli,
         data_dir: &ys.data_dir,

@@ -105,6 +105,9 @@ pub struct Launcher<'a> {
     pub host: &'a dyn TerminalHost,
     pub env: &'a Arc<ShellEnv>,
     pub harnesses: &'a [HarnessOverride],
+    /// The user's standing instructions, given to every agent started here. See
+    /// [`crate::instructions`].
+    pub instructions: &'a [crate::instructions::InstructionOverride],
     /// Whether launches are recorded as activity, and who to say launched them.
     pub activity: &'a ActivitySettings,
     pub launched_by: LaunchedBy,
@@ -274,12 +277,22 @@ impl Launcher<'_> {
             }
             _ => None,
         };
+        // Every new agent is given the user's standing instructions, whatever started it.
+        let instructions = match &launch {
+            Launch::Harness(request) => {
+                crate::instructions::section_for(self.instructions, &request.id)
+            }
+            _ => None,
+        };
         let mut resolved = resolve_launch_with(
             launch,
             self.harnesses,
-            memory.as_deref(),
-            pointers.as_deref(),
-            note.as_ref(),
+            &Extras {
+                instructions: instructions.as_deref(),
+                memory: memory.as_deref(),
+                smoke: pointers.as_deref(),
+                note: note.as_ref(),
+            },
         )?;
         resolved
             .labels
@@ -560,21 +573,39 @@ const MAX_ARGV_PROMPT: usize = if cfg!(windows) { 24_000 } else { 100_000 };
 
 /// Turn a [`Launch`] into a program, its argv and the labels describing it.
 pub fn resolve_launch(launch: Launch, overrides: &[HarnessOverride]) -> IpcResult<ResolvedLaunch> {
-    resolve_launch_with(launch, overrides, None, None, None)
+    resolve_launch_with(launch, overrides, &Extras::default())
 }
 
-/// As [`resolve_launch`], with `memory` and the `smoke` pointers — to the smoke tests, and to
-/// `ys workspace done` — added after a harness's first message, and the `note` about the workspace's other conversations given as background
-/// context where the harness takes it, or after the first message where it does not. The agent
-/// receives all of it; the record keeps only the first message, as the task. A launch with
-/// neither background context nor a first message has nowhere to put the note, and goes without.
+/// What a harness launch is given beside the user's first message. See [`resolve_launch_with`].
+#[derive(Default)]
+pub struct Extras<'a> {
+    /// The user's standing instructions for this harness ([`crate::instructions`]).
+    pub instructions: Option<&'a str>,
+    /// The project's memory, or a fork's packet in its place.
+    pub memory: Option<&'a str>,
+    /// Pointers: to the smoke tests, `ys workspace done` and `ys pr track`.
+    pub smoke: Option<&'a str>,
+    /// The note about the workspace's other conversations.
+    pub note: Option<&'a activity::digest::Note>,
+}
+
+/// As [`resolve_launch`], with `memory` and the `smoke` pointers added after a harness's first
+/// message, and the standing `instructions` and the `note` about the workspace's other
+/// conversations given as background context where the harness takes it, or after the first
+/// message where it does not. The agent receives all of it; the record keeps only the first
+/// message, as the task. A launch with neither background context nor a first message has
+/// nowhere to put the instructions or the note, and goes without.
 pub fn resolve_launch_with(
     launch: Launch,
     overrides: &[HarnessOverride],
-    memory: Option<&str>,
-    smoke: Option<&str>,
-    note: Option<&activity::digest::Note>,
+    extras: &Extras<'_>,
 ) -> IpcResult<ResolvedLaunch> {
+    let Extras {
+        instructions,
+        memory,
+        smoke,
+        note,
+    } = *extras;
     let mut labels = Labels::new();
     Ok(match launch {
         Launch::Shell => ResolvedLaunch {
@@ -598,19 +629,28 @@ pub fn resolve_launch_with(
                 IpcError::new("unknown_harness", "That harness is not configured.")
             })?;
             let prompt = request.prompt.filter(|p| !p.trim().is_empty());
-            let background = note.filter(|_| !def.context_args.is_empty());
+            let in_background = !def.context_args.is_empty();
+            let background = note.filter(|_| in_background);
             let after = note
                 .filter(|_| background.is_none() && prompt.is_some())
                 .map(activity::digest::note_section);
-            // What the agent is given: the first message, then the memory and the note after it.
-            // A fork's packet stands in the memory's place, and is sent even without a message;
-            // memory itself is only looked up for a first message, so it never goes alone.
+            let instructions_after = instructions.filter(|_| !in_background);
+            // What the agent is given: the first message, then the standing instructions, the
+            // memory and the note after it. A fork's packet stands in the memory's place, and is
+            // sent even without a message; memory itself is only looked up for a first message,
+            // so it never goes alone, and neither do the instructions.
             let sent = (prompt.is_some() || memory.is_some() || smoke.is_some()).then(|| {
-                [prompt.as_deref(), memory, smoke, after.as_deref()]
-                    .into_iter()
-                    .flatten()
-                    .collect::<Vec<_>>()
-                    .join("\n\n")
+                [
+                    prompt.as_deref(),
+                    instructions_after,
+                    memory,
+                    smoke,
+                    after.as_deref(),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join("\n\n")
             });
             if let Some(told) = background.or(note.filter(|_| after.is_some())) {
                 labels.insert(CONTEXT_LABEL.to_owned(), told.about.clone());
@@ -628,7 +668,10 @@ pub fn resolve_launch_with(
                 effort: effort.clone(),
                 session_id: session_id.clone(),
                 new_session_id: None,
-                context: background.map(|note| note.text.clone()),
+                context: crate::instructions::background(
+                    instructions.filter(|_| in_background),
+                    background.map(|note| note.text.as_str()),
+                ),
             });
             labels.insert(HARNESS_LABEL.to_owned(), def.id.clone());
             if let Some(session_id) = &session_id {
@@ -999,6 +1042,7 @@ mod tests {
             host,
             env,
             harnesses,
+            instructions: &[],
             activity,
             launched_by: LaunchedBy::Cli,
             data_dir,
@@ -1470,6 +1514,130 @@ mod tests {
         let plan = start("sh-context", None, false);
         assert!(!plan.args.iter().any(|a| a == "--context"));
         assert_eq!(told(&plan), None);
+    }
+
+    /// The user's standing instructions go to every new agent: as background context where its
+    /// harness takes some, ahead of the note about the other conversations; after the message
+    /// where it does not, and nowhere when it has no message either. One meant for another
+    /// harness is left out, and the record keeps the user's words alone.
+    #[test]
+    fn a_new_agent_is_given_the_standing_instructions() {
+        use crate::instructions::{save, StandingInstruction};
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::in_memory();
+        let ws = workspace_in(dir.path(), &store);
+        let host = PlanCatcher::default();
+        let env = process_env();
+        let mut with_context = shell_harness();
+        with_context.id = "sh-context".into();
+        with_context.context_args = Some(vec!["--context".into(), "{context}".into()]);
+        let harnesses = [shell_harness(), with_context];
+        let activity = ActivitySettings::default();
+        let mut overrides = vec![];
+        let mut sync = crate::instructions::builtin()
+            .into_iter()
+            .find(|i| i.id == "sync-first")
+            .unwrap();
+        sync.enabled = true;
+        save(&mut overrides, &sync);
+        save(
+            &mut overrides,
+            &StandingInstruction {
+                id: String::new(),
+                text: "Only for another agent.".into(),
+                enabled: true,
+                harnesses: vec!["codex".into()],
+            },
+        );
+        let mut launcher = launcher(&store, &host, &env, &harnesses, &activity, dir.path());
+        launcher.instructions = &overrides;
+        let start = |launcher: &Launcher<'_>, id: &str, prompt: Option<&str>| {
+            launcher
+                .in_workspace(
+                    &ws,
+                    Launch::Harness(HarnessRequest {
+                        id: id.into(),
+                        model: None,
+                        effort: None,
+                        prompt: prompt.map(str::to_owned),
+                        handoff: false,
+                        skip_memory: true,
+                        quiet_memory: false,
+                        skip_context: false,
+                        fork_packet: None,
+                    }),
+                    SIZE,
+                )
+                .unwrap();
+            host.plans.lock().unwrap().pop().unwrap()
+        };
+        let context = |plan: &LaunchPlan| {
+            plan.args
+                .iter()
+                .position(|a| a == "--context")
+                .map(|at| plan.args[at + 1].clone())
+        };
+
+        // Background context, with or without a message; the message is left as typed.
+        for prompt in [None, Some("exit 0")] {
+            let plan = start(&launcher, "sh-context", prompt);
+            let given = context(&plan).expect("the instructions as background context");
+            assert!(given.starts_with("## Standing instructions\n"), "{given}");
+            assert!(given.contains("- Before you start new work, run `git fetch`"));
+            assert!(!given.contains("Only for another agent."));
+            assert_eq!(
+                plan.labels.get(CONTEXT_LABEL),
+                None,
+                "no conversation was told of"
+            );
+            if let Some(prompt) = prompt {
+                assert_eq!(plan.args.last().map(String::as_str), Some(prompt));
+            }
+        }
+
+        // After the message, for a harness with no background context …
+        let plan = start(&launcher, "sh-agent", Some("exit 0"));
+        let sent = plan.args.last().unwrap();
+        assert!(
+            sent.starts_with("exit 0\n\n## Standing instructions\n"),
+            "{sent}"
+        );
+        assert_eq!(
+            store
+                .session_prompts(&ws)
+                .unwrap()
+                .last()
+                .map(String::as_str),
+            Some("exit 0"),
+            "the task on record is the user's words alone"
+        );
+        // … and nowhere without one.
+        let plan = start(&launcher, "sh-agent", None);
+        assert!(!plan.args.join(" ").contains("Standing instructions"));
+
+        // With none switched on, nothing is added.
+        launcher.instructions = &[];
+        let plan = start(&launcher, "sh-context", Some("exit 0"));
+        assert_eq!(context(&plan), None);
+        let plan = start(&launcher, "sh-agent", Some("exit 0"));
+        assert!(!plan.args.join(" ").contains("Standing instructions"));
+    }
+
+    /// Instructions and the note about the other conversations share the one background context:
+    /// the instructions first, the note after them.
+    #[test]
+    fn the_instructions_come_before_the_note_in_the_background_context() {
+        let both = crate::instructions::background(
+            Some("## Standing instructions\n\n- A\n"),
+            Some("Other agents …"),
+        )
+        .unwrap();
+        assert_eq!(both, "## Standing instructions\n\n- A\n\nOther agents …");
+        assert_eq!(
+            crate::instructions::background(None, Some("Other agents …")).as_deref(),
+            Some("Other agents …")
+        );
+        assert_eq!(crate::instructions::background(None, None), None);
     }
 
     #[test]
