@@ -3,15 +3,20 @@
 
 /**
  * The servers this phone is signed in to, and appearance, stay on this phone. Notification choices live on the account, on their own screen.
- * Diagnostics are read here, then shared from their own screen.
+ * Diagnostics are read here, then shared from their own screen. The privacy policy opens on the
+ * website: both stores ask for a link to it inside the app.
  */
 
 import { useRouter } from "expo-router";
 import { useSyncExternalStore } from "react";
+import { Linking } from "react-native";
 
 import { appearance, type Choice, CHOICES } from "../lib/appearance";
 import { useSnapshot } from "../lib/context";
 import { Body, Group, Row, Screen, Section } from "../ui/parts";
+
+/** docs/privacy/policy.md, as the website renders it. */
+export const PRIVACY_POLICY_URL = "https://www.yardsort.sh/privacy/";
 
 const NAMES: Record<Choice, string> = {
   automatic: "Automatic",
@@ -78,6 +83,17 @@ export default function Settings() {
         <Body muted>
           What happened to this phone’s connections, to read and then share when something goes
           wrong.
+        </Body>
+      </Section>
+      <Section title="Privacy">
+        <Group>
+          <Row
+            title="Privacy policy"
+            onPress={() => void Linking.openURL(PRIVACY_POLICY_URL).catch(() => {})}
+          />
+        </Group>
+        <Body muted>
+          What Yardsort’s service keeps about you, and why. A server someone else runs has its own.
         </Body>
       </Section>
     </Screen>
