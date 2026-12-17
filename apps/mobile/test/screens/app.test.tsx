@@ -634,6 +634,16 @@ describe("Computers", () => {
     expect(screen.queryByRole("button", { name: "Servers on this phone" })).toBeNull();
   });
 
+  test("the privacy policy opens on the website, signed in or not", async () => {
+    await start();
+    await openSettingsFromTheCorner();
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await fireEvent.press(await screen.findByRole("button", { name: "Privacy policy" }));
+    expect(openURL).toHaveBeenCalledWith("https://www.yardsort.sh/privacy/");
+    openURL.mockClear();
+    openURL.mockRestore();
+  });
+
   test("settings can be reached signed in", async () => {
     await start();
     await signIn();
