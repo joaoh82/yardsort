@@ -22,6 +22,7 @@ export function SiteFooter() {
           <Link href="/changelog/">Changelog</Link>
           <a href={repoFile("CONTRIBUTING.md")}>Contributing</a>
           <a href={repoFile("SECURITY.md")}>Security</a>
+          <Link href="/privacy/">Privacy</Link>
           <a href={repoFile("LICENSE")}>GPL-3.0</a>
           <CookieSettingsLink />
         </nav>

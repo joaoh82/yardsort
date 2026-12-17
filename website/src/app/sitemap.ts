@@ -9,6 +9,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     "/",
     "/changelog",
+    "/privacy",
     "/blog",
     "/tutorials",
     ...ARTICLES.map(articlePath),

@@ -10,8 +10,8 @@ store's limit.
 **Name** (30): `Yardsort`
 
 **Support URL**: `https://yardsort.sh/docs/guide/phone` · **Marketing URL**: `https://yardsort.sh`
-· **Privacy policy URL**: the published policy, once counsel has read
-[the draft](../../../docs/privacy/policy-draft.md).
+· **Privacy policy URL**: `https://yardsort.sh/privacy/`
+([the policy](../../../docs/privacy/policy.md)).
 
 **Category**: Developer Tools (App Store), Tools (Play). **Age**: 4+ (App Store), Everyone (Play),
 and the target audience 18 and over: it is for developers.

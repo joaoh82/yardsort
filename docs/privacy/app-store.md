@@ -42,8 +42,8 @@ receives them only inside an export the person asks for.
 
 ## Elsewhere in App Store Connect
 
-- **Privacy Policy URL**: the published policy, once counsel has read [the draft](policy-draft.md).
-  Until then the app cannot be submitted for review.
+- **Privacy Policy URL**: `https://yardsort.sh/privacy/`, [the policy](policy.md) as the website
+  renders it.
 - **Account deletion** (App Review Guideline 5.1.1(v)): in the app, **Settings → Your account →
   Delete my account**, and on the web at `https://remote.yardsort.sh/account/delete`
   ([deleting your account](../guide/delete-account.md)).
