@@ -147,7 +147,12 @@ on 2026-11-19 not to buy ZITADEL Pro (US$100 a month): production runs ZITADEL i
    R7 (ZITADEL inside a paid product, and the server's AGPL). The plan's part is to say exactly what
    data exists and where, for those documents (slice 8): written 2026-11-29 in
    [`docs/privacy/`](../privacy/data.md), with the stores' answers and a draft policy for counsel
-   (§16). The policy, the terms and the license questions are still the owner's and counsel's.
+   (§16). The owner approved the policy on 2026-12-17 as the operator, Nurt Tech, without counsel:
+   [`docs/privacy/policy.md`](../privacy/policy.md), published at `yardsort.sh/privacy/`. Open:
+   ZITADEL keeps a deleted user's email, name and sign-in addresses in its event store, which
+   the GDPR's right to erasure may not accept; the operator's postal address; and the providers'
+   data processing terms, accepted in each one's console. The terms and the license questions are
+   still the owner's and counsel's.
 10. **Backup retention and the restore point** of production's database, and whether logs are kept
     and for how long. Lean: the provider's default point-in-time window, written down in the
     runbook, and request logs kept seven days.

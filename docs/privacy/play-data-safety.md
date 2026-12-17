@@ -57,8 +57,8 @@ browsing, crash logs, and advertising ids.
 
 ## Elsewhere in the Play Console
 
-- **Privacy policy**: the published policy, once counsel has read [the draft](policy-draft.md). It
-  has to name ML Kit's processing: Google's terms ask the app to.
+- **Privacy policy**: `https://yardsort.sh/privacy/`, [the policy](policy.md) as the website renders
+  it. It has to name ML Kit's processing: Google's terms ask the app to.
 - **Permissions**: exactly those in
   [`apps/mobile/android-permissions.txt`](../../apps/mobile/android-permissions.txt). The camera is
   declared for scanning a pairing code; no microphone, storage, location or background location.

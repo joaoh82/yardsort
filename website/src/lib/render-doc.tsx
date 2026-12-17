@@ -44,11 +44,12 @@ export async function renderDoc(
   return { title: doc.title ?? out.title, content: <Content components={components} /> };
 }
 
-// Plain Markdown from the repository root (the changelog). The slug makes its relative links
-// resolve from there.
+// Plain Markdown from elsewhere in the repository (the changelog, the privacy policy). `from` is
+// its path from docs/, without the extension, so its relative links resolve from there.
 export async function renderMarkdown(
   source: string,
   components: MDXComponents,
+  from = "../CHANGELOG",
 ): Promise<{ title?: string; content: ReactNode }> {
-  return renderDoc({ slug: "", path: "../CHANGELOG", format: "md", source }, components);
+  return renderDoc({ slug: "", path: from, format: "md", source }, components);
 }

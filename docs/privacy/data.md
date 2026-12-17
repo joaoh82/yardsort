@@ -3,8 +3,8 @@
 Everything the managed service (`remote.yardsort.sh`) and the phone app keep that concerns a
 person, read from the code on 2026-11-29 and checked against it again by someone who had not
 written it. The App Store's privacy answers ([app-store.md](app-store.md)), Play's data safety form
-([play-data-safety.md](play-data-safety.md)) and the draft privacy policy
-([policy-draft.md](policy-draft.md)) are written from this page, so a change to what is kept
+([play-data-safety.md](play-data-safety.md)) and the privacy policy
+([policy.md](policy.md), published at `https://yardsort.sh/privacy/`) are written from this page, so a change to what is kept
 changes this page first, in the same pull request. The design is [46](../design/46-remote-r7.md),
 slice 8 and question 9.
 
@@ -119,8 +119,7 @@ content, frees its username, and deletes its rows from the tables ZITADEL answer
 (`internal/query/projection/user.go`, `reduceUserRemoved`, v4.19.5); nothing in it deletes
 events. So the events that made the user, with its email and name, and its sessions' events, stay
 in that database, where nothing reads them for the user any more. Erasing them would mean editing
-ZITADEL's event store by hand, which ZITADEL does not support. The draft policy says this, for
-counsel.
+ZITADEL's event store by hand, which ZITADEL does not support. The policy says so.
 
 ## The phone app
 
@@ -167,6 +166,13 @@ once the person allows them. On Android, exactly the permissions in
 None of them receives anything for its own purposes from Yardsort, and nothing is sold. ML Kit's
 metrics are Google's own use, for its API's performance and misuse; Google's terms ask the app to
 tell people so.
+
+## The website
+
+`yardsort.sh` is served by Vercel and reports to PostHog's EU cloud
+(`website/src/instrumentation-client.ts`): nothing until the visitor answers the cookie banner,
+cookies, pageviews, clicks and session replay after **Accept**, cookieless pageviews after
+**Decline** ([the website's README](../../website/README.md)). The apps send nothing to PostHog.
 
 ## A server of your own
 

@@ -42,6 +42,11 @@ export function readChangelog(): string {
   return fs.readFileSync(path.join(REPO_ROOT, "CHANGELOG.md"), "utf8");
 }
 
+// The privacy policy the stores link to, kept beside what it is written from (docs/privacy/).
+export function readPrivacyPolicy(): string {
+  return fs.readFileSync(path.join(REPO_ROOT, "docs", "privacy", "policy.md"), "utf8");
+}
+
 export type ChangelogEntry = { version: string; summary: string };
 
 function plain(markdown: string): string {
