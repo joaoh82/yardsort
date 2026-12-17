@@ -55,7 +55,8 @@ pub enum Decision {
     Refuse(String),
 }
 
-/// The instructions for `level`, as written into `AGENTS.md`.
+/// The instructions for `level`, as written into the Floor Manager folder's `AGENTS.md`. The
+/// source is not named `AGENTS.md`: agents working on this crate would read it as theirs.
 pub fn instructions(level: FloorManagerLevel) -> String {
     let permission = match level {
         FloorManagerLevel::ReadOnly => include_str!("read-only.md"),
@@ -64,7 +65,7 @@ pub fn instructions(level: FloorManagerLevel) -> String {
     };
     format!(
         "{}\n\n{}\n\n{}\n\n{}\n",
-        include_str!("AGENTS.md").trim_end(),
+        include_str!("floor-manager.md").trim_end(),
         permission.trim(),
         include_str!("commands.md").trim(),
         include_str!("never.md").trim()

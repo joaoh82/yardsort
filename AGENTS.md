@@ -24,25 +24,10 @@ the documentation says so, in the same commit or pull request.**
   repeats the README's claims: platforms, install methods, what is pending. Change them together.
   `just site-check` builds every page.
 - Screenshots live in `docs/images/`. Retake them when the UI they show changes noticeably. They
-  must never show a real user's name, paths, projects or account details — use a throwaway
-  profile (`YARDSORT_DATA_DIR`, `YARDSORT_WORKTREE_ROOT`) and demo repositories.
-  `scripts/screenshots.sh` sets all of that up, prints the launch line, and captures the window
-  at the size the existing images use; it is the short way through everything below. Its `seed`
-  adds the demo projects to the running profile, and its stand-in `gh` answers for their pull
-  requests and their issues, so the Pull requests and Tasks views have something to show without
-  a network. Three things a
-  throwaway profile does **not** isolate, and all three have leaked into a shot already:
-  - **Agent paths.** Settings → Harnesses prints "Found at …", which is a real install path under
-    your home. Put shims on `PATH` — `/tmp/agents/claude` exec'ing the real one — and point the
-    profile's environment probe at them (`SHELL` matters: the probe runs your login shell).
-  - **The TypeSafe key.** It lives in the OS credential store, which is per _user_, not per
-    profile, so Settings → Assist shows the configured state and the key's last characters. Never
-    press Forget to clear it. Make the store unreachable for that one process instead — on Linux,
-    `DBUS_SESSION_BUS_ADDRESS` pointed at a path that does not exist. Leave `XDG_RUNTIME_DIR`
-    alone; the Wayland socket is under it and the app will not open a window without it.
-  - **What is behind the window.** Omarchy's Hyprland gives every window a little transparency,
-    and through it the terminal behind — with your own work in it — shows faintly in every dark
-    area. `shoot` makes the window opaque first; without it, put nothing behind the window.
+  must never show a real user's name, paths, projects or account details. Take them with
+  `scripts/screenshots.sh` (`setup`, `seed`, `shoot`): a throwaway profile alone still leaks agent
+  install paths, the TypeSafe key and whatever is behind the window, and the script's header says
+  how it stops each. Never press Forget on the TypeSafe key to hide it.
 - Before finishing, reread the docs you touched against the code. Do not document behaviour you
   have not verified.
 
@@ -51,7 +36,7 @@ the documentation says so, in the same commit or pull request.**
 ```sh
 just dev              # run the app with hot reload
 just check            # formatting, lints, types, all tests — run before every commit
-just bindings-check   # generated TS bindings are current — run before pushing
+just bindings-check   # generated TS bindings are current — CI runs it, `check` does not
 just lint-windows     # clippy the PTY crate for Windows from any OS
 just fmt              # format everything
 ```
@@ -66,7 +51,10 @@ it). Never edit it by hand; commit it when it changes.
   bitten before. `just lint-windows` catches some of it locally.
 - **The frontend holds no truth.** State lives in the Rust core and the SQLite store. Only
   `src/lib/ipc.ts` talks to the core.
-- **Never parse agent output.** Status, readiness and notifications derive from PTY _activity_.
+- **Never parse terminal output.** Status, readiness and notifications come from PTY _activity_
+  and, where the user turned capture on, the agents' own hooks (`agent_events`). Capture is off by
+  default, so anything built on hooks needs a fallback from the terminal alone, and its guide says
+  what needs the switch.
 - **Programs are spawned with an argv array, never through a shell string.**
 - **Never destroy user work silently.** Deleting or archiving keeps the branch; uncommitted
   changes need a second, explicit confirmation, and a test that a "no" is respected.
@@ -83,8 +71,7 @@ it). Never edit it by hand; commit it when it changes.
 A development build never opens the real profile on its own: without `YARDSORT_DATA_DIR` it uses
 `dev.yardsort.app.development`, beside the real one. This matters because a development build can
 carry migrations no release has, and a database it upgrades is one the installed release refuses.
-That happened on 2026-09-29. Give each worktree its own profile, since branches add migrations
-too:
+Give each worktree its own profile, since branches add migrations too:
 
 ```sh
 YARDSORT_DATA_DIR=/tmp/ys YARDSORT_WORKTREE_ROOT=/tmp/ys-wt just dev
@@ -99,5 +86,22 @@ Yardsort adopts any worktree it finds under there, and it then shows as a worksp
 `YARDSORT_YS_DIR=/tmp/ys-bin` keeps **Install ys** away from real places too; it otherwise writes to
 `~/.local/bin`, `/usr/local/bin` or the user's `PATH`.
 
+If you are yourself running inside Yardsort, run the checks without its session variables, or tests
+that assert none is set fail:
+
+```sh
+env -u YARDSORT_RUN_ID -u YARDSORT_WORKSPACE_ID -u YARDSORT_SESSION_RECORD_ID just check
+```
+
 If the app is started from a terminal that is itself inside an agent, that is fine: the launch
-environment drops the enclosing agent's session markers (see `src-tauri/src/env.rs`).
+environment drops the enclosing agent's session markers (see `crates/core/src/env.rs`).
+
+## Sharing the machine and the branch
+
+- Other agents work in other worktrees on this machine, and a reviewer agent may work in yours.
+  Commit with explicit paths after `git status`, never `git commit -a`, and `git fetch` and
+  `git log` first: a reviewer can push to your branch while you work.
+- Never `pkill` by name; other worktrees run processes with the same names. Find your own pid
+  (`pgrep -f`, then check `/proc/<pid>/cmdline`) and kill that.
+- CI has timing-dependent tests on all three platforms. When a job fails in code the change did not
+  touch, rerun it (`gh run rerun <id> --failed`) before looking for a cause.

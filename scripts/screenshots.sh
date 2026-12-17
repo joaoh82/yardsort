@@ -9,7 +9,7 @@
 #   scripts/screenshots.sh clean     # remove everything setup made
 #
 # A throwaway profile (YARDSORT_DATA_DIR, YARDSORT_WORKTREE_ROOT) keeps your projects and
-# sessions out of the shots, but two things it does not isolate, and both have leaked before:
+# sessions out of the shots, but three things it does not isolate, and all have leaked before:
 #
 #   Agent paths. Settings -> Harnesses prints "Found at …", a real path under your home. So
 #   `setup` puts shims on PATH and hands the app a stand-in login shell that finds them first —
@@ -20,6 +20,10 @@
 #   so Settings -> Assist shows the configured state and the key's last characters. Never press
 #   Forget to clear it; the launch line below makes the store unreachable for that one process
 #   instead. XDG_RUNTIME_DIR is left alone — the Wayland socket is under it.
+#
+#   What is behind the window. Omarchy's Hyprland gives every window a little transparency, and
+#   through it the terminal behind — with your own work in it — shows faintly in every dark area.
+#   `shoot` makes the window opaque first; where it cannot, put nothing behind the window.
 #
 #   The demo repositories point at remotes that do not exist, so `setup` also puts a stand-in
 #   `gh` on that PATH. It answers what the Pull requests view, the workflow-run shot and the
@@ -37,7 +41,7 @@
 # triggers with their history into the profile's database once the app has created it, so nothing has to be typed
 # into the window.
 #
-# See AGENTS.md. `shoot` finds the window by the profile behind it, so an ordinary copy of
+# `shoot` finds the window by the profile behind it, so an ordinary copy of
 # Yardsort left open cannot be captured by mistake. It needs Hyprland, grim and jq; on anything
 # else, size the window to the logical equivalent of 1875x1175 and capture it by hand. `setup`
 # needs python3, and `seed` needs sqlite3 and python3.
