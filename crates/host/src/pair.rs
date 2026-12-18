@@ -28,6 +28,7 @@ pub async fn run(profile: &Profile) -> Result<(), String> {
                 code,
                 link,
                 expires_in_ms,
+                ..
             } => {
                 println!("{}", qr(&link));
                 println!("Scan this with the Yardsort app, or type this code in it:\n");
@@ -163,7 +164,7 @@ async fn which_projects(
 }
 
 /// A QR code drawn in the terminal, two rows to a character, dark on light.
-fn qr(link: &str) -> String {
+pub(crate) fn qr(link: &str) -> String {
     match qrcode::QrCode::new(link.as_bytes()) {
         Ok(code) => code
             .render::<qrcode::render::unicode::Dense1x2>()

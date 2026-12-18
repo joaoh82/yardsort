@@ -63,11 +63,14 @@ The app needs a computer to reach. For review:
 
 1. **An account**: a review account on `https://remote.yardsort.sh`, made by the owner at its
    identity provider, its email and password given here. **[The owner fills these in.]**
-2. **A computer**: the owner keeps a host signed in to that account for the review's length, with a
-   demo project, so the reviewer sees a computer **Online** after pairing.
-3. **Pairing**: in the app, **Pair a computer** asks for the code the computer shows. **[The owner
-   pairs the reviewer's device, or gives a code: a code lasts five minutes, so the owner says how to
-   ask for one.]**
+2. **A computer**: the owner keeps a headless host signed in to that account for the review's
+   length, with a demo project, running `yardsort-host pair --review <demo project> --page <address>`
+   ([review mode](../../../docs/guide/headless-host.md#review-mode-for-app-store-reviewers)). It lets in,
+   without anyone answering, every device signed in to the review account, to watch the demo
+   project.
+3. **Pairing**: sign in to the app with the review account, tap **Pair a computer**, and scan or type
+   the code shown at **[the page's address, which the owner fills in]**. The page always shows a
+   code that works, and a new one once it is used, so each reviewer's device can pair.
 4. **Deleting the account**: Settings → Your account → Delete my account, or
    `https://remote.yardsort.sh/account/delete`. Please use a second review account for this, as it
    cannot be undone.

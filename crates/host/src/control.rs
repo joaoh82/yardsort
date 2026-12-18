@@ -187,6 +187,9 @@ pub enum Reply {
         code: String,
         link: String,
         expires_in_ms: u32,
+        /// The projects a device could be let in to. Absent from an older host.
+        #[serde(default)]
+        projects: Vec<Project>,
     },
     /// A device asks to be let in.
     Asked {

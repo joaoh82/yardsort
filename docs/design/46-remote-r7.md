@@ -805,6 +805,17 @@ terminal, Notifications. Play's four were taken on this computer's emulator on 2
 **Store screenshots** workflow on simulators, the newest 6.9" iPhone and 13" iPad, which can run
 only once the workflow is on `main`.
 
+**Pairing for reviewers** (2026-12-18). A reviewer has the phone and the review account's sign-in,
+and nobody at the computer to give a code that lasts five minutes or to answer the ask. The host's
+`pair --review <project>` answers instead, as the operator said once at a terminal: watching that
+one project, typing only with `--typing`, never workflow decisions; and keeps a fresh code on
+offer, which `--page` serves on a web page for the review notes to point at. Publishing the code is
+safe only because the server lets a code be redeemed by its own account's devices alone (`crates/server/src/pairing.rs`):
+the review account's sign-in is the key, so it is for an account made for review. The phone is
+unchanged. Smoke-tested locally against the development server: two pretend phones paired in a
+row from the page's code, each let in to watch one project though it asked to type, and a code
+that lapsed with nobody asking was replaced.
+
 **Proof.** `test/lib/play.test.ts`: version codes; the gate naming a permission asked for and not
 listed, and one listed and no longer asked for; the committed list naming nothing the release
 blocks; the release keeping Firebase Messaging from starting by itself; and the upload's calls

@@ -456,18 +456,19 @@ async fn pair(home: &Arc<HostHome>, line: &mut Line) {
     };
     let lapses = tokio::time::Instant::now()
         + std::time::Duration::from_millis(u64::from(offer.expires_in_ms));
+    let projects = project_names(home);
     if line
         .send(&Reply::Offer {
             code: offer.code,
             link: offer.link,
             expires_in_ms: offer.expires_in_ms,
+            projects: projects.clone(),
         })
         .await
         .is_err()
     {
         return;
     }
-    let projects = project_names(home);
     loop {
         let request = tokio::select! {
             asked = asking.recv() => match asked {

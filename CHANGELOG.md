@@ -3,6 +3,15 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
+## Unreleased
+
+- **Pairing for app store reviewers** (headless host). `yardsort-host pair --review <project>`
+  keeps a pairing code on offer and lets in every device signed in to the host's own account that
+  enters one, without asking, to watch that one project (and type into it with `--typing`). With
+  `--page <address>` it also shows the current code on a web page, for reviewers to read it there.
+  Only for an account made for review. See
+  [Review mode](docs/guide/headless-host.md#review-mode-for-app-store-reviewers).
+
 ## 0.38.0
 
 - **Standing instructions for every agent.** **Settings → Instructions** holds rules Yardsort gives
