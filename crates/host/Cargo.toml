@@ -27,7 +27,7 @@ remote-proto = { path = "../remote-proto" }
 [target.'cfg(unix)'.dependencies]
 clap = { version = "4", features = ["derive"] }
 libc = "0.2"
-qrcode = { version = "0.14", default-features = false }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }

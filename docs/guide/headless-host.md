@@ -474,6 +474,34 @@ same questions, the same answers ([Remote](host-dashboard.md#remote)). That is t
 is let in without a terminal of your own, and it is why the dashboard's sign-in link is itself given
 only at one.
 
+### Review mode, for app store reviewers
+
+An app store's reviewers have a phone and a review account's sign-in, but nobody at the computer
+to read them a code or answer them. For them:
+
+```sh
+yardsort-host pair --review demo --page 0.0.0.0:8080
+```
+
+It says what it will do and asks you to confirm (`--yes` skips the question), then keeps a code on
+offer until you stop it. Every device that enters one is let in at once, **to watch the one project
+named** (`demo` here, by the name or id `ys project list` shows), and nothing else: no other
+project, no workflow decisions, and no typing unless you add `--typing`, and even then only for a
+device that asked to type. A code that is used or lapses is replaced by a new one, and each device
+let in is printed with its name.
+
+`--page` also serves the code on a web page at that address, with its QR code, refreshed every ten
+seconds: that page, and nothing else, for the reviewers to open from anywhere. Put it behind an
+address of your own, or open the port. The page holds only the code, and a code lets in only a
+device signed in to **this computer's own account**: the server answers anyone else's as if the
+code did not exist. So the account's sign-in is the key, and anyone who has it can reach the
+project. **Use review mode only on an account made for review**, on a computer with nothing but the
+demo project on it, and stop it with Ctrl-C when the review is over. `yardsort-host devices` lists
+whoever it let in, and `revoke` takes any of them back.
+
+It starts only from a terminal of your own, as `pair` does, and the same guard applies. Keep it
+running in `tmux` or `screen`, so it outlasts your SSH login.
+
 **This is a guard, not a wall.** A program running as the same user can
 read everything the host can, its sign-in included. What the guard stops is an agent letting a device
 in by accident, or because something it read told it to: nothing an agent is given can approve a

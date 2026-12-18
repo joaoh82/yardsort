@@ -29,6 +29,8 @@ mod pair;
 #[cfg(unix)]
 mod profile;
 #[cfg(unix)]
+mod review;
+#[cfg(unix)]
 mod serve;
 #[cfg(unix)]
 mod sign_in;
@@ -97,7 +99,23 @@ mod cli {
         Serve,
         /// Show a code for a device to pair with, and answer it when it asks. Only from a
         /// terminal on this computer that no agent runs in.
-        Pair,
+        Pair {
+            /// Review mode, for an app store's reviewers: keep a code on offer, and let in every
+            /// device of this account that enters one to watch this project alone, by name or id,
+            /// without asking. Until stopped. Only on an account made for review.
+            #[arg(long, value_name = "PROJECT")]
+            review: Option<String>,
+            /// In review mode, let devices type into the project's terminals too.
+            #[arg(long, requires = "review")]
+            typing: bool,
+            /// In review mode, also serve the code on a web page at this address, such as
+            /// 0.0.0.0:8080, for the reviewers to read it from.
+            #[arg(long, value_name = "ADDRESS", requires = "review")]
+            page: Option<std::net::SocketAddr>,
+            /// In review mode, do not ask before starting.
+            #[arg(long, requires = "review")]
+            yes: bool,
+        },
         /// The devices let in here.
         Devices,
         /// Take a device's access away, by the id or name `devices` shows.
@@ -285,7 +303,21 @@ mod cli {
                     crate::sign_in::run(profile, server, name).await
                 }
                 Command::Serve => crate::serve::run(profile).await,
-                Command::Pair => crate::pair::run(&profile).await,
+                Command::Pair { review: None, .. } => crate::pair::run(&profile).await,
+                Command::Pair {
+                    review: Some(project),
+                    typing,
+                    page,
+                    yes,
+                } => {
+                    let review = crate::review::Review {
+                        project,
+                        typing,
+                        page,
+                        yes,
+                    };
+                    crate::review::run(&profile, review).await
+                }
                 Command::Devices => devices(&profile).await,
                 Command::Revoke { device } => revoke(&profile, device).await,
                 Command::Status => status(&profile).await,
