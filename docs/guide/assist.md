@@ -181,6 +181,14 @@ its other workspaces; your API key goes first here, being quicker than starting 
 the ✦, this one does not wait to be pressed. The name lands in the composer's **Name** field for
 you to keep or change. See [How a workspace is named](workspaces.md#how-a-workspace-is-named).
 
+**Naming instructions** holds what the model is told before the project's name, its workspaces'
+names and your message: by default, to name the subject of the work in two to four words. Edit
+it and **Save** to give your own — a ticket key first, a team's naming style — up to 4,000
+characters. **Restore built-in** goes back to Yardsort's own. Only an edited one is written to
+`settings.toml`, as `name_instructions` under `[draft]`, so an untouched one follows any
+improvement Yardsort makes to the built-in. Whatever the model answers is still made into a safe
+name: lowercase words and dashes, at most 32 characters.
+
 **Workflow writer** chooses which harness writes workflow files: Claude Code, Codex, or any
 installed, enabled harness with **Write args**, including your custom ones. **Automatic** uses
 the first available writer. Harnesses that are disabled, missing, or have no Write args are

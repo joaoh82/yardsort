@@ -168,7 +168,7 @@ button leaves Usage available from the command palette. This preference is saved
 `[usage]` as `show_in_sidebar` in `settings.toml`. Token usage reads the agents' own logs
 independently of the recording and capture switches above. See [Usage](usage.md).
 
-## Workflow writer
+## Workflow writer and naming instructions
 
 Under **Assist → Writing commit messages, pull requests and workflows**, choose the
 **Workflow writer** used by **Write it** on a new workflow. **Automatic** finds an installed,
@@ -176,6 +176,11 @@ enabled harness with **Write args**; you can instead select a specific available
 The choice is saved as `workflow_harness_id` under `[draft]` in `settings.toml` and does not
 change the agent used for workspace commit or pull request drafts. See [Workflows](workflows.md)
 and [Assist](assist.md) for availability and API fallback behaviour.
+
+Below it, **Naming instructions** is what a model is told when it names a new workspace. Edit and
+save it to use your own; **Restore built-in** goes back to Yardsort's. Only an edited one is
+saved, as `name_instructions` under `[draft]`. See
+[How a workspace is named](workspaces.md#how-a-workspace-is-named).
 
 ## Remote
 

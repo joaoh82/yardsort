@@ -288,6 +288,11 @@ pub struct DraftSettings {
     /// The harness that writes workflow files. None chooses the first installed writer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub workflow_harness_id: Option<String>,
+    /// The user's own instructions for naming a new workspace, in place of
+    /// [`crate::draft::NAME_SYSTEM`]. None follows the built-in, so a change to it reaches
+    /// everyone who never edited theirs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name_instructions: Option<String>,
 }
 
 impl Default for DraftSettings {
@@ -296,6 +301,7 @@ impl Default for DraftSettings {
             enabled: true,
             model: crate::draft::DEFAULT_MODEL.to_owned(),
             workflow_harness_id: None,
+            name_instructions: None,
         }
     }
 }

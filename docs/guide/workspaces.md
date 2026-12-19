@@ -123,6 +123,10 @@ message and the field shows your words again until the model has answered for th
 - Messages shorter than 15 characters are named from their words.
 - Its answer is made safe exactly like your words are: lowercase letters, digits and dashes, at
   most four words and 32 characters. An answer that is a sentence rather than a name is ignored.
+- **What it is told** to do with all that — a subject, not the first words; two to four words —
+  is editable: **Settings → Assist → Naming instructions**. Write your own (start each name with
+  a ticket key, say, or match a team's style) and **Restore built-in** goes back to Yardsort's.
+  The safety rules above apply whatever the instructions say.
 
 **On Start**, if the model has not yet answered for the message as it now stands, Yardsort waits
 for it: the button says **Naming…**, and **Start without waiting** beside the field goes ahead

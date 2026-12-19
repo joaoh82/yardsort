@@ -98,6 +98,34 @@ pub const NAME_SYSTEM: &str = "You name git branches. Reply with the name and no
      not improve-automatic-generation but smarter-workspace-names. Answer straight away; you do \
      not need to read any files.";
 
+/// Longest naming instruction the user may write. It goes on the agent's command line, so
+/// it stays well inside Windows' 32,767 characters with the message beside it.
+pub const MAX_NAME_SYSTEM_CHARS: usize = 4_000;
+
+/// The naming instruction in force: the user's own, from Settings, or [`NAME_SYSTEM`].
+pub fn name_system(custom: Option<&str>) -> &str {
+    custom
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .unwrap_or(NAME_SYSTEM)
+}
+
+/// What to store for naming instructions the user wrote: `None` when they are the built-in
+/// ones, so the built-in keeps applying (and keeps improving) for them.
+pub fn custom_name_system(text: &str) -> Result<Option<String>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("Write the instructions, or restore the built-in ones.".to_owned());
+    }
+    let length = text.chars().count();
+    if length > MAX_NAME_SYSTEM_CHARS {
+        return Err(format!(
+            "Keep the instructions to {MAX_NAME_SYSTEM_CHARS} characters; these are {length}."
+        ));
+    }
+    Ok((text != NAME_SYSTEM).then(|| text.to_owned()))
+}
+
 /// What the model is told about the work it is naming: the project, the names already in use
 /// there (so it does not hand back one of them, and can match their style), and the message.
 pub fn name_prompt(project: &str, taken: &[String], message: &str) -> String {
@@ -176,6 +204,30 @@ mod tests {
         assert!(!name_prompt("yardsort", &[], "x").contains("already in use"));
         let long = name_prompt("p", &[], &"word\n".repeat(5_000));
         assert!(long.len() < MAX_NAME_MESSAGE_CHARS + 500);
+    }
+
+    #[test]
+    fn naming_follows_the_users_instructions_and_the_built_in_ones_otherwise() {
+        assert_eq!(name_system(None), NAME_SYSTEM);
+        assert_eq!(
+            name_system(Some("  \n ")),
+            NAME_SYSTEM,
+            "blank is no instruction"
+        );
+        assert_eq!(name_system(Some(" Use Jira keys. ")), "Use Jira keys.");
+    }
+
+    #[test]
+    fn edited_naming_instructions_are_kept_only_when_they_differ_from_the_built_in_ones() {
+        assert_eq!(
+            custom_name_system("  Name it after the ticket.\n"),
+            Ok(Some("Name it after the ticket.".to_owned()))
+        );
+        assert_eq!(custom_name_system(&format!(" {NAME_SYSTEM}\n")), Ok(None));
+        assert!(custom_name_system("   ").is_err());
+        let long = "x".repeat(MAX_NAME_SYSTEM_CHARS + 1);
+        assert!(custom_name_system(&long).unwrap_err().contains("4000"));
+        assert!(custom_name_system(&long[1..]).is_ok());
     }
 
     #[test]
