@@ -152,6 +152,8 @@ fn ipc_builder() -> Builder<tauri::Wry> {
             draft::commands::draft_save_key,
             draft::commands::draft_forget_key,
             draft::commands::draft_save_settings,
+            draft::commands::draft_name_instructions,
+            draft::commands::draft_save_name_instructions,
             draft::commands::workspace_suggest_name,
             changes::commands::open_in_editor,
             changes::commands::workspace_reveal_file,

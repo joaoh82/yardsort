@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { errorMessage, ipc, type DraftStatus } from "@/lib/ipc";
+import { errorMessage, ipc, type DraftStatus, type NameInstructions } from "@/lib/ipc";
 import { useDraftStore } from "@/stores/draft";
 import { useHarnessStore } from "@/stores/harnesses";
 import { buttonClass, Field, inputClass } from "./fields";
@@ -225,6 +225,8 @@ export function DraftSettings() {
         />
       </Field>
 
+      <NamingInstructions />
+
       {error && (
         <p role="alert" className="text-red-400 select-text">
           {error}
@@ -232,5 +234,109 @@ export function DraftSettings() {
       )}
       {note && <p className="text-ink-faint">{note}</p>}
     </fieldset>
+  );
+}
+
+/**
+ * What a model is told when it names a new workspace. Kept in settings.toml only when it differs
+ * from Yardsort's own, so an unedited one follows the built-in. See `draft::name_system`.
+ */
+function NamingInstructions() {
+  const [saved, setSaved] = useState<NameInstructions | null>(null);
+  const [text, setText] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void ipc.draftNameInstructions().then(setSaved, (failed) => setError(errorMessage(failed)));
+  }, []);
+  if (!saved)
+    return error ? (
+      <p role="alert" className="text-red-400">
+        {error}
+      </p>
+    ) : null;
+
+  const save = async (next: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setSaved(await ipc.draftSaveNameInstructions(next));
+      setText(null);
+    } catch (failed) {
+      setError(errorMessage(failed));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const shown = text ?? saved.text;
+  const dirty = text !== null && text.trim() !== saved.text;
+  return (
+    <div role="group" aria-label="Naming" className="grid gap-2">
+      <Field
+        label="Naming instructions"
+        error={error}
+        hint={
+          <>
+            What the model is told when it names a new workspace. The project&rsquo;s name, its
+            workspaces&rsquo; names and your message follow them. Whatever it answers is still made
+            into a safe name: at most four words of lowercase letters and digits, joined by dashes,
+            and 32 characters; anything up to a last <code>/</code> is dropped, so there is no{" "}
+            <code>feature/</code> prefix; and an answer with a space in it is ignored, leaving the
+            name to your message&rsquo;s own words.
+            {saved.custom && " Yours, in place of Yardsort’s own."}
+          </>
+        }
+      >
+        <textarea
+          value={shown}
+          rows={7}
+          spellCheck
+          disabled={busy}
+          onChange={(event) => setText(event.target.value)}
+          className={`${inputClass} h-auto py-1.5 leading-snug`}
+        />
+      </Field>
+      <span className="flex gap-2 empty:hidden">
+        {dirty && (
+          <button
+            type="button"
+            disabled={busy || !shown.trim()}
+            onClick={() => void save(shown)}
+            className={buttonClass}
+          >
+            Save
+          </button>
+        )}
+        {dirty && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setText(null);
+              setError(null);
+            }}
+            className={buttonClass}
+          >
+            Cancel
+          </button>
+        )}
+        {shown.trim() !== saved.builtin && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              // Into the box only: nothing is lost until Save, and Cancel brings yours back.
+              setText(saved.builtin);
+              setError(null);
+            }}
+            className={buttonClass}
+          >
+            Restore built-in
+          </button>
+        )}
+      </span>
+    </div>
   );
 }

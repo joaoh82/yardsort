@@ -11,6 +11,11 @@ has the downloads and the full commit lists.
   `--page <address>` it also shows the current code on a web page, for reviewers to read it there.
   Only for an account made for review. See
   [Review mode](docs/guide/headless-host.md#review-mode-for-app-store-reviewers).
+- **Edit how workspaces are named.** **Settings → Assist → Naming instructions** shows what the
+  model is told when it names a new workspace, and lets you write your own — always name the
+  component, say — or restore the built-in ones. The name stays at most four words, with no
+  prefix. See
+  [How a workspace is named](docs/guide/workspaces.md#how-a-workspace-is-named).
 
 ## 0.38.0
 

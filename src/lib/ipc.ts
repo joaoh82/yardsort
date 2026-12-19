@@ -49,6 +49,7 @@ import {
   type DownloadProgress,
   type DraftedPullRequest,
   type DraftStatus,
+  type NameInstructions,
   type SuggestedName,
   type EnvInfo,
   type ExitInfo,
@@ -328,6 +329,7 @@ export type {
   DownloadProgress,
   DraftedPullRequest,
   DraftStatus,
+  NameInstructions,
   SuggestedName,
   EnvInfo,
   ExitInfo,
@@ -904,6 +906,11 @@ export const ipc = {
   draftForgetKey: () => unwrap(commands.draftForgetKey()),
   draftSaveSettings: (enabled: boolean, model: string) =>
     unwrap(commands.draftSaveSettings(enabled, model)),
+  /** What a model is told when it names a new workspace, and Yardsort's own instructions. */
+  draftNameInstructions: () => unwrap(commands.draftNameInstructions()),
+  /** Keep your own naming instructions; `null` restores the built-in ones. */
+  draftSaveNameInstructions: (text: string | null) =>
+    unwrap(commands.draftSaveNameInstructions(text)),
   /**
    * A name for a new workspace. Without `askModel` it is the message's own words and nothing is
    * sent; with it, the drafting model is told the project and the message and names the subject.

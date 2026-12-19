@@ -302,6 +302,9 @@ export const commands = {
 	draftSaveKey: (key: string) => typedError<DraftStatus, IpcError>(__TAURI_INVOKE("draft_save_key", { key })),
 	draftForgetKey: () => typedError<DraftStatus, IpcError>(__TAURI_INVOKE("draft_forget_key")),
 	draftSaveSettings: (enabled: boolean, model: string) => typedError<DraftStatus, IpcError>(__TAURI_INVOKE("draft_save_settings", { enabled, model })),
+	draftNameInstructions: () => typedError<NameInstructions, IpcError>(__TAURI_INVOKE("draft_name_instructions")),
+	/**  Keep the user's own naming instructions; `None` restores the built-in ones. */
+	draftSaveNameInstructions: (text: string | null) => typedError<NameInstructions, IpcError>(__TAURI_INVOKE("draft_save_name_instructions", { text })),
 	/**
 	 *  Name a workspace from the message it is being started with.
 	 * 
@@ -2331,6 +2334,19 @@ export type ModelUsage = {
 	tokens: number | null,
 	/**  `None` when the model's price is not known. */
 	knownCost: number | null,
+};
+
+/**
+ *  The instructions a model is given to name a new workspace, and the built-in ones beside them
+ *  so Settings can offer to restore those.
+ */
+export type NameInstructions = {
+	/**  The instructions in force. */
+	text: string,
+	/**  Yardsort's own. */
+	builtin: string,
+	/**  The user has written their own. */
+	custom: boolean,
 };
 
 /**  A task to be made. */

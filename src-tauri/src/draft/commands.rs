@@ -180,6 +180,61 @@ pub async fn draft_save_settings(
     .await
 }
 
+/// The instructions a model is given to name a new workspace, and the built-in ones beside them
+/// so Settings can offer to restore those.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct NameInstructions {
+    /// The instructions in force.
+    pub text: String,
+    /// Yardsort's own.
+    pub builtin: String,
+    /// The user has written their own.
+    pub custom: bool,
+}
+
+fn name_instructions(state: &AppState) -> NameInstructions {
+    let custom = state.settings.get().draft.name_instructions;
+    NameInstructions {
+        text: draft::name_system(custom.as_deref()).to_owned(),
+        builtin: draft::NAME_SYSTEM.to_owned(),
+        custom: custom.is_some_and(|text| !text.trim().is_empty()),
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn draft_name_instructions(app: AppHandle) -> IpcResult<NameInstructions> {
+    blocking(app, |state| Ok(name_instructions(state))).await
+}
+
+/// Keep the user's own naming instructions; `None` restores the built-in ones.
+#[tauri::command]
+#[specta::specta]
+pub async fn draft_save_name_instructions(
+    app: AppHandle,
+    text: Option<String>,
+) -> IpcResult<NameInstructions> {
+    let stored = match text {
+        Some(text) => draft::custom_name_system(&text)
+            .map_err(|problem| IpcError::new("draft_name_instructions", problem))?,
+        None => None,
+    };
+    blocking(app, move |state| {
+        state
+            .settings
+            .update(|settings| settings.draft.name_instructions = stored.clone())
+            .map_err(|error| {
+                IpcError::new(
+                    "settings_write_failed",
+                    format!("Could not save settings: {error}"),
+                )
+            })?;
+        Ok(name_instructions(state))
+    })
+    .await
+}
+
 /// What a draft needs before anything leaves the machine: who writes, what they are told, and
 /// where the agent stands while it writes.
 pub(crate) struct Prepared {
@@ -430,22 +485,24 @@ pub async fn workspace_suggest_name(
             .map(|row| row.name)
             .collect();
         let prompt = draft::name_prompt(&project.name, &taken, &message);
-        let model = state.settings.get().draft.model;
+        let settings = state.settings.get().draft;
+        let system = draft::name_system(settings.name_instructions.as_deref()).to_owned();
         Ok(Some((
             agent,
             key,
             std::path::PathBuf::from(project.root_path),
             prompt,
-            model,
+            settings.model,
+            system,
         )))
     })
     .await?;
-    let Some((agent, key, root, prompt, model)) = asked else {
+    let Some((agent, key, root, prompt, model, system)) = asked else {
         return Ok(plain(None));
     };
     let mut problem = None;
     if let Some(key) = key {
-        match anthropic::write(&key, &model, draft::NAME_SYSTEM, &prompt).await {
+        match anthropic::write(&key, &model, &system, &prompt).await {
             Ok(answer) => match naming::from_answer(&answer) {
                 Some(name) => {
                     return Ok(SuggestedName {
@@ -462,7 +519,7 @@ pub async fn workspace_suggest_name(
     if let Some((program, def)) = agent {
         // The agent gets the instruction and the request as one message: its own system prompt
         // is the one it was built with.
-        let whole = format!("{}\n\n{prompt}", draft::NAME_SYSTEM);
+        let whole = format!("{system}\n\n{prompt}");
         let label = def.label.clone();
         let answered = tauri::async_runtime::spawn_blocking(move || {
             super::ask_agent_within(&program, &def, &root, &whole, NAME_TIMEOUT)
