@@ -3,7 +3,7 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
-## Unreleased
+## 0.39.0
 
 - **Pairing for app store reviewers** (headless host). `yardsort-host pair --review <project>`
   keeps a pairing code on offer and lets in every device signed in to the host's own account that
