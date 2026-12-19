@@ -178,7 +178,7 @@ change the agent used for workspace commit or pull request drafts. See [Workflow
 and [Assist](assist.md) for availability and API fallback behaviour.
 
 Below it, **Naming instructions** is what a model is told when it names a new workspace. Edit and
-save it to use your own; **Restore built-in** goes back to Yardsort's. Only an edited one is
+save it to use your own; **Restore built-in** puts Yardsort's back in the box for you to save. Only an edited one is
 saved, as `name_instructions` under `[draft]`. See
 [How a workspace is named](workspaces.md#how-a-workspace-is-named).
 

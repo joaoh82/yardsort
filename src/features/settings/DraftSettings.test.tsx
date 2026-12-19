@@ -65,7 +65,9 @@ beforeEach(() => {
   core.workflowSaveWriter.mockImplementation(async (harnessId) => ({ harnessId, status }));
   core.draftNameInstructions.mockResolvedValue(builtin);
   core.draftSaveNameInstructions.mockImplementation(async (text: string | null) =>
-    text === null ? builtin : { ...builtin, text: text.trim(), custom: true },
+    text === null || text.trim() === builtin.builtin
+      ? builtin
+      : { ...builtin, text: text.trim(), custom: true },
   );
   useHarnessStore.setState({
     loaded: true,
@@ -140,10 +142,19 @@ it("saves naming instructions of your own and restores the built-in ones", async
   await waitFor(() => expect(box).toHaveValue("Start every name with the ticket key."));
   expect(screen.getByText(/Yours, in place of Yardsort/)).toBeInTheDocument();
 
+  // Restoring fills the box and saves nothing: Cancel gets yours back.
   await user.click(naming.getByRole("button", { name: "Restore built-in" }));
-  expect(core.draftSaveNameInstructions).toHaveBeenLastCalledWith(null);
+  expect(box).toHaveValue("You name git branches.");
+  expect(core.draftSaveNameInstructions).toHaveBeenCalledTimes(1);
+  await user.click(naming.getByRole("button", { name: "Cancel" }));
+  expect(box).toHaveValue("Start every name with the ticket key.");
+
+  await user.click(naming.getByRole("button", { name: "Restore built-in" }));
+  await user.click(naming.getByRole("button", { name: "Save" }));
+  expect(core.draftSaveNameInstructions).toHaveBeenLastCalledWith("You name git branches.");
   await waitFor(() => expect(box).toHaveValue("You name git branches."));
   expect(naming.queryByRole("button", { name: "Restore built-in" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Yours, in place of Yardsort/)).not.toBeInTheDocument();
 });
 
 it("keeps what you wrote when naming instructions cannot be saved", async () => {

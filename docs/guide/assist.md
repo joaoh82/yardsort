@@ -183,11 +183,18 @@ you to keep or change. See [How a workspace is named](workspaces.md#how-a-worksp
 
 **Naming instructions** holds what the model is told before the project's name, its workspaces'
 names and your message: by default, to name the subject of the work in two to four words. Edit
-it and **Save** to give your own — a ticket key first, a team's naming style — up to 4,000
-characters. **Restore built-in** goes back to Yardsort's own. Only an edited one is written to
+it and **Save** to give your own — always name the component it touches, say — up to 4,000
+characters. **Restore built-in** puts Yardsort's own back in the box; **Save** keeps it, and
+**Cancel** brings yours back. Only an edited one is written to
 `settings.toml`, as `name_instructions` under `[draft]`, so an untouched one follows any
 improvement Yardsort makes to the built-in. Whatever the model answers is still made into a safe
-name: lowercase words and dashes, at most 32 characters.
+name, so write instructions that fit it:
+
+- **At most four words** of lowercase letters and digits, joined by dashes, and 32 characters.
+  Every other character splits words, so a ticket key such as `PROJ-123` costs two of the four.
+- **No prefix.** Anything up to the last `/` is dropped: `feature/dark-mode` becomes `dark-mode`.
+- **One word, no spaces.** An answer with a space in it is ignored, and the workspace is named
+  from your message's own words.
 
 **Workflow writer** chooses which harness writes workflow files: Claude Code, Codex, or any
 installed, enabled harness with **Write args**, including your custom ones. **Automatic** uses

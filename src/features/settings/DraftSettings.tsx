@@ -257,7 +257,7 @@ function NamingInstructions() {
       </p>
     ) : null;
 
-  const save = async (next: string | null) => {
+  const save = async (next: string) => {
     setBusy(true);
     setError(null);
     try {
@@ -281,7 +281,10 @@ function NamingInstructions() {
           <>
             What the model is told when it names a new workspace. The project&rsquo;s name, its
             workspaces&rsquo; names and your message follow them. Whatever it answers is still made
-            into a safe name: lowercase words and dashes, at most 32 characters.
+            into a safe name: at most four words of lowercase letters and digits, joined by dashes,
+            and 32 characters; anything up to a last <code>/</code> is dropped, so there is no{" "}
+            <code>feature/</code> prefix; and an answer with a space in it is ignored, leaving the
+            name to your message&rsquo;s own words.
             {saved.custom && " Yours, in place of Yardsort’s own."}
           </>
         }
@@ -319,11 +322,15 @@ function NamingInstructions() {
             Cancel
           </button>
         )}
-        {(saved.custom || (text !== null && text.trim() !== saved.builtin)) && (
+        {shown.trim() !== saved.builtin && (
           <button
             type="button"
             disabled={busy}
-            onClick={() => void save(null)}
+            onClick={() => {
+              // Into the box only: nothing is lost until Save, and Cancel brings yours back.
+              setText(saved.builtin);
+              setError(null);
+            }}
             className={buttonClass}
           >
             Restore built-in
