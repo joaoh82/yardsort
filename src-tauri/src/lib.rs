@@ -319,6 +319,7 @@ fn ipc_builder() -> Builder<tauri::Wry> {
             usage::usage_machine,
             usage::usage_tokens,
             usage::settings_save_usage,
+            usage::settings_save_update_prices,
             schedules::commands::schedule_list,
             schedules::commands::schedule_runs,
             schedules::commands::schedule_started_runs,

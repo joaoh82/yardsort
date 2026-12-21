@@ -166,9 +166,10 @@ Both apply to workspaces created from now on; existing ones stay where they are.
 The **Usage** panel has its own **Show Usage in the sidebar** switch in its header. Hiding the
 button leaves Usage available from the command palette. This preference is saved under
 `[usage]` as `show_in_sidebar` in `settings.toml`. Token usage reads the agents' own logs
-independently of the recording and capture switches above. `update_prices = false` under
-`[usage]` stops the daily download of model prices; the costs then use the last list
-downloaded, else the rates built into the release. See [Cost](usage.md#cost).
+independently of the recording and capture switches above. **Update prices daily**, beside it
+while Token usage is open, stops or restarts the daily download of model prices (`update_prices`
+under `[usage]`); off, the costs use the last list downloaded, else the rates built into the
+release. See [Cost](usage.md#cost).
 
 ## Workflow writer and naming instructions
 

@@ -103,6 +103,7 @@ const settings: SettingsInfo = {
     captureCursor: false,
   },
   showUsageInSidebar: true,
+  updateModelPrices: true,
   floorManager: "ask",
 };
 

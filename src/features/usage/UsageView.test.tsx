@@ -7,6 +7,7 @@ const core = vi.hoisted(() => ({
   usageTokens: vi.fn(),
   usageMachine: vi.fn(),
   settingsSaveUsage: vi.fn(),
+  settingsSaveUpdatePrices: vi.fn(),
   uiStateSave: vi.fn(),
 }));
 vi.mock("@/lib/ipc", async (original) => ({
@@ -139,7 +140,7 @@ describe("Usage", () => {
     core.usageTokens.mockResolvedValue(tokens());
     core.usageMachine.mockResolvedValue(machine());
     core.uiStateSave.mockResolvedValue(undefined);
-    useAppStore.setState({ showUsageInSidebar: true });
+    useAppStore.setState({ showUsageInSidebar: true, updateModelPrices: true });
     useHarnessStore.setState({ harnesses: [] });
     useProjectsStore.setState({ usageOpen: true, selectedWorkspaceId: null, workflowId: null });
   });
@@ -282,6 +283,33 @@ describe("Usage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("read-only");
     expect(box).toBeChecked();
     expect(useAppStore.getState().showUsageInSidebar).toBe(true);
+  });
+
+  it("switches the daily price download off, and back if it cannot be saved", async () => {
+    const user = userEvent.setup();
+    render(<UsageView />);
+    await user.click(screen.getByRole("tab", { name: "Token usage" }));
+    const box = screen.getByRole("checkbox", { name: "Update prices daily" });
+    expect(box).toBeChecked();
+
+    core.settingsSaveUpdatePrices.mockResolvedValue({ updateModelPrices: false } as SettingsInfo);
+    await user.click(box);
+    expect(core.settingsSaveUpdatePrices).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(useAppStore.getState().updateModelPrices).toBe(false));
+    expect(box).not.toBeChecked();
+
+    core.settingsSaveUpdatePrices.mockRejectedValue(
+      new Error("Could not save settings: read-only"),
+    );
+    await user.click(box);
+    expect(await screen.findByRole("alert")).toHaveTextContent("read-only");
+    expect(box).not.toBeChecked();
+    expect(useAppStore.getState().updateModelPrices).toBe(false);
+
+    // Machine resources has no prices, so the switch is not offered there.
+    await user.click(screen.getByRole("tab", { name: "Machine resources" }));
+    expect(screen.queryByRole("checkbox", { name: "Update prices daily" })).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Token usage" }));
   });
 
   it("says where it looked when there are no logs at all", async () => {

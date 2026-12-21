@@ -537,6 +537,29 @@ pub async fn settings_save_usage(
     .await
 }
 
+/// Whether Usage downloads the public model price list once a day. Off, it prices with the list
+/// last downloaded, else the rates built into the release.
+#[tauri::command]
+#[specta::specta]
+pub async fn settings_save_update_prices(
+    app: AppHandle,
+    update_prices: bool,
+) -> IpcResult<crate::workspaces::commands::SettingsInfo> {
+    blocking(app, move |state| {
+        state
+            .settings
+            .update(|settings| settings.usage.update_prices = update_prices)
+            .map_err(|error| {
+                IpcError::new(
+                    "settings_write",
+                    format!("Could not save settings: {error}"),
+                )
+            })?;
+        crate::workspaces::commands::settings_info(state)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

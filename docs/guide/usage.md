@@ -99,8 +99,10 @@ so a long-context or priority surcharge is not included.
 in with ChatGPT, is on no price list. With an API key, the one way that review is billed per
 token, Codex runs the same review on `gpt-5.6-luna`, so its tokens are priced at that rate.
 
-To stop the download, set this in `settings.toml`. The last list downloaded is still used, else
-the built-in rates:
+To stop the download, clear **Update prices daily** at the right of the Usage header (it is
+there while **Token usage** is open). The last list downloaded is still used, else the built-in
+rates. Turned back on, the list is checked at the next refresh if it is more than a day old.
+The choice is kept in `settings.toml`:
 
 ```toml
 [usage]
