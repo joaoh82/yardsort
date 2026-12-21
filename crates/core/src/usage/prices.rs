@@ -185,7 +185,7 @@ const VENDORS: &[&str] = &["anthropic", "openai", "xai"];
 pub fn parse_litellm(body: &[u8]) -> Result<HashMap<String, Price>, String> {
     let all: HashMap<String, serde_json::Value> = serde_json::from_slice(body)
         .map_err(|error| format!("The price list is not the JSON expected: {error}"))?;
-    let mut prices: HashMap<String, (bool, Price)> = HashMap::new();
+    let mut prices: HashMap<String, ((u8, &str), Price)> = HashMap::new();
     for (key, entry) in &all {
         let Some(vendor) = entry.get("litellm_provider").and_then(|v| v.as_str()) else {
             continue;
@@ -234,12 +234,22 @@ pub fn parse_litellm(body: &[u8]) -> Result<HashMap<String, Price>, String> {
         if id.is_empty() {
             continue;
         }
-        // The bare name wins over the vendor-prefixed one, should the two ever differ.
-        match prices.get(&id) {
-            Some((true, _)) if !bare => {}
-            _ => {
-                prices.insert(id, (bare, price));
-            }
+        // Several keys can name one model: `claude-x`, `claude-x-20250101`, `anthropic/claude-x`.
+        // Should their rates differ, the choice must not depend on the order they are read in:
+        // the plain name first, then a dated one, then one under its vendor; among equals the
+        // greatest key, which for dated snapshots is the latest.
+        let rank = (
+            if key.as_str() == id {
+                2
+            } else if bare {
+                1
+            } else {
+                0
+            },
+            key.as_str(),
+        );
+        if prices.get(&id).is_none_or(|(known, _)| rank > *known) {
+            prices.insert(id, (rank, price));
         }
     }
     if prices.is_empty() {
@@ -371,6 +381,40 @@ mod tests {
         let list = PriceList::downloaded(prices, 0);
         assert!(near(list.price("xai/grok-5").unwrap().output, 10.0));
         assert_eq!(list.price("gpt-7-nova-pro"), None);
+    }
+
+    #[test]
+    fn keys_naming_one_model_resolve_the_same_way_whatever_order_they_are_read_in() {
+        let entry = |input: f64| {
+            format!(
+                r#"{{"litellm_provider": "anthropic", "mode": "chat",
+                    "input_cost_per_token": {input}, "output_cost_per_token": 1e-05}}"#
+            )
+        };
+        let list = |keys: &[(&str, f64)]| {
+            let body = keys
+                .iter()
+                .map(|(key, input)| format!("{key:?}: {}", entry(*input)))
+                .collect::<Vec<_>>()
+                .join(",");
+            parse_litellm(format!("{{{body}}}").as_bytes()).unwrap()
+        };
+        // The plain name wins over a dated or vendor-prefixed one, in either order.
+        let plain = [
+            ("anthropic/claude-x", 9e-06),
+            ("claude-x-20250101", 8e-06),
+            ("claude-x", 1e-06),
+        ];
+        let mut reversed = plain;
+        reversed.reverse();
+        assert_eq!(list(&plain)["claude-x"].input, 1.0);
+        assert_eq!(list(&reversed)["claude-x"].input, 1.0);
+        // With only snapshots, the latest.
+        let dated = [("claude-y-20250101", 2e-06), ("claude-y-20251001", 3e-06)];
+        let mut reversed = dated;
+        reversed.reverse();
+        assert_eq!(list(&dated)["claude-y"].input, 3.0);
+        assert_eq!(list(&reversed)["claude-y"].input, 3.0);
     }
 
     #[test]

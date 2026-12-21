@@ -68,11 +68,17 @@ Max, ChatGPT Pro, SuperGrok — you are not billed this way, and this is not wha
 way to compare agents, models and workspaces with one unit.
 
 The rates come from [LiteLLM's model price list](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json),
-a public file its maintainers update as vendors release models and change prices. Yardsort
-downloads it when Token usage opens and the copy it has is more than a day old, keeps the
-Anthropic, OpenAI and xAI models from it in `model-prices.json` in its data folder, and on
-later days only asks whether it changed. The request carries nothing about you or your usage.
-A new model is therefore priced once the list has it, without a new Yardsort release.
+a public file its maintainers update as vendors release models and change prices. When Token
+usage opens and the copy Yardsort has is more than a day old, it downloads the list in the
+background, keeps the Anthropic, OpenAI and xAI models from it in `model-prices.json` in its
+data folder, and on later days only asks whether it changed. The tab never waits for it: it
+shows figures at the rates it already has, and uses the new list from the next refresh (**↻**,
+or changing the range). A new model is therefore priced once the list has it, without a new
+Yardsort release.
+
+The download is an ordinary request for a public file on GitHub. It sends nothing about your
+usage, but GitHub sees what any download shows it: your IP address, and that the request came
+from Yardsort.
 
 Each model has its input, output and cache-read rate, and for Claude, cache-write rates (1.25×
 input for the five-minute cache and 2× for the hour-long one where the list gives none). OpenAI

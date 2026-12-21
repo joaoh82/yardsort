@@ -267,7 +267,7 @@ palette (**⌘K** on macOS, **Ctrl+Shift+K** elsewhere).
   memory or CPU to find the busiest workspace and click its name to return to it. Sampling runs
   every two seconds while this tab is open and the window is visible.
 
-All figures stay on your machine; the only download is the public price list. Token history covers only logs still present there; it does
+All figures stay on your machine; the only request Usage makes is a daily download of the public price list. Token history covers only logs still present there; it does
 not include other computers. Machine resources covers all agents Yardsort runs, while token
 totals currently cover Claude Code, Codex and Grok. See the [Usage guide](docs/guide/usage.md)
 for sources, pricing limits and the option to hide the sidebar button.
