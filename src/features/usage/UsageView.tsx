@@ -17,6 +17,7 @@ let lastTab: Tab = "tokens";
 export function UsageView() {
   const [tab, setTab] = useState<Tab>(lastTab);
   const show = useAppStore((s) => s.showUsageInSidebar);
+  const updatePrices = useAppStore((s) => s.updateModelPrices);
   const [saveError, setSaveError] = useState<string | null>(null);
   const choose = (next: Tab) => {
     lastTab = next;
@@ -50,8 +51,28 @@ export function UsageView() {
             Machine resources
           </button>
         </div>
+        {tab === "tokens" && (
+          <label
+            className="ml-auto flex items-center gap-2 whitespace-nowrap text-ink-muted"
+            title="Downloads the public model price list at most once a day, so new models are priced. Off, costs use the list last downloaded, else the rates built into this version."
+          >
+            <input
+              type="checkbox"
+              checked={updatePrices}
+              onChange={(event) => {
+                setSaveError(null);
+                useAppStore
+                  .getState()
+                  .setUpdateModelPrices(event.target.checked)
+                  .catch((reason: unknown) => setSaveError(errorMessage(reason)));
+              }}
+              className="accent-(--color-accent)"
+            />
+            Update prices daily
+          </label>
+        )}
         <label
-          className="ml-auto flex items-center gap-2 whitespace-nowrap text-ink-muted"
+          className={`${tab === "tokens" ? "ml-3" : "ml-auto"} flex items-center gap-2 whitespace-nowrap text-ink-muted`}
           title="When it is hidden, Usage is still in the command palette."
         >
           <input

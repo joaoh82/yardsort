@@ -908,6 +908,11 @@ export const commands = {
 	usageTokens: (days: number, utcOffsetMinutes: number) => typedError<UsageReport, IpcError>(__TAURI_INVOKE("usage_tokens", { days, utcOffsetMinutes })),
 	/**  Whether Usage is offered at the foot of the sidebar. */
 	settingsSaveUsage: (showInSidebar: boolean) => typedError<SettingsInfo_Serialize, IpcError>(__TAURI_INVOKE("settings_save_usage", { showInSidebar })),
+	/**
+	 *  Whether Usage downloads the public model price list once a day. Off, it prices with the list
+	 *  last downloaded, else the rates built into the release.
+	 */
+	settingsSaveUpdatePrices: (updatePrices: boolean) => typedError<SettingsInfo_Serialize, IpcError>(__TAURI_INVOKE("settings_save_update_prices", { updatePrices })),
 	/**  Every schedule of every project, by name. */
 	scheduleList: () => typedError<Schedule[], IpcError>(__TAURI_INVOKE("schedule_list")),
 	/**  A schedule's history, newest first. */
@@ -3920,6 +3925,8 @@ export type SettingsInfo_Deserialize = {
 	activity: ActivitySettingsDto,
 	/**  Offer Usage at the foot of the sidebar. */
 	showUsageInSidebar: boolean,
+	/**  Download the public model price list once a day, for Usage's costs. */
+	updateModelPrices: boolean,
 	/**  How much the Floor Manager may do through `ys`. */
 	floorManager: FloorManagerLevel_Deserialize,
 	/**
@@ -3944,6 +3951,8 @@ export type SettingsInfo_Serialize = {
 	activity: ActivitySettingsDto,
 	/**  Offer Usage at the foot of the sidebar. */
 	showUsageInSidebar: boolean,
+	/**  Download the public model price list once a day, for Usage's costs. */
+	updateModelPrices: boolean,
 	/**  How much the Floor Manager may do through `ys`. */
 	floorManager: FloorManagerLevel_Serialize,
 	/**

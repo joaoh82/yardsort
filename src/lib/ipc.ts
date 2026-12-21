@@ -609,6 +609,8 @@ export const ipc = {
     unwrap(commands.settingsSaveActivity(activity)),
   /** Whether Usage is offered at the foot of the sidebar. */
   settingsSaveUsage: (showInSidebar: boolean) => unwrap(commands.settingsSaveUsage(showInSidebar)),
+  settingsSaveUpdatePrices: (updatePrices: boolean) =>
+    unwrap(commands.settingsSaveUpdatePrices(updatePrices)),
 
   /** What Yardsort and its agents use of this machine now, with the last five minutes. */
   usageMachine: () => unwrap(commands.usageMachine()) as Promise<MachineReport>,

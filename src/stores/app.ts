@@ -15,6 +15,10 @@ interface AppState {
   showUsageInSidebar: boolean;
   /** Turn that on or off, saving it. If it cannot be saved, it goes back and this rejects. */
   setShowUsageInSidebar: (show: boolean) => Promise<void>;
+  /** Mirrors the usage setting: whether the model price list is downloaded once a day. */
+  updateModelPrices: boolean;
+  /** Turn that on or off, saving it, as `setShowUsageInSidebar` does. */
+  setUpdateModelPrices: (update: boolean) => Promise<void>;
   load: () => Promise<void>;
 }
 
@@ -39,6 +43,18 @@ export const useAppStore = create<AppState>((set, get) => ({
       throw error;
     }
   },
+  updateModelPrices: true,
+  async setUpdateModelPrices(update) {
+    const before = get().updateModelPrices;
+    set({ updateModelPrices: update });
+    try {
+      const settings = await ipc.settingsSaveUpdatePrices(update);
+      set({ updateModelPrices: settings.updateModelPrices });
+    } catch (error) {
+      set({ updateModelPrices: before });
+      throw error;
+    }
+  },
   async load() {
     if (!hasCore()) return;
     set({ info: await ipc.appInfo(), daemon: await ipc.daemonStatus() });
@@ -48,6 +64,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       checkForUpdates: settings.checkForUpdates,
       showTimeline: settings.activity.showTimeline,
       showUsageInSidebar: settings.showUsageInSidebar,
+      updateModelPrices: settings.updateModelPrices,
     });
     // Slower: the first call waits for the login shell to report its environment.
     set({ env: await ipc.envInfo() });

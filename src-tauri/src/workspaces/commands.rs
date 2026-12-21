@@ -71,6 +71,8 @@ pub struct SettingsInfo {
     pub activity: ActivitySettingsDto,
     /// Offer Usage at the foot of the sidebar.
     pub show_usage_in_sidebar: bool,
+    /// Download the public model price list once a day, for Usage's costs.
+    pub update_model_prices: bool,
     /// How much the Floor Manager may do through `ys`.
     pub floor_manager: yardsort_core::coordinator::FloorManagerLevel,
     /// Whether a waiting approval's notification includes the one-time code. The platform
@@ -370,6 +372,7 @@ pub(crate) fn settings_info(state: &AppState) -> IpcResult<SettingsInfo> {
             capture_cursor: settings.activity.capture_cursor,
         },
         show_usage_in_sidebar: settings.usage.show_in_sidebar,
+        update_model_prices: settings.usage.update_prices,
         notify_when_quiet: settings.general.notify_when_quiet,
         check_for_updates: settings.general.check_for_updates,
         editor_command: settings.general.editor_command,

@@ -11,8 +11,8 @@ has the downloads and the full commit lists.
   `gpt-6.2-sol`, which showed no cost, are priced, as are the Grok models the list carries.
   `codex-auto-review`, Codex's approval reviewer, is priced at `gpt-5.6-luna`'s rate, the model
   Codex bills that review on with an API key. A near match is still never used. The note under
-  the total says where the rates came from; `update_prices = false` under `[usage]` stops the
-  download. See [Cost](docs/guide/usage.md#cost).
+  the total says where the rates came from, and **Update prices daily** in the Usage header
+  stops the download. See [Cost](docs/guide/usage.md#cost).
 
 ## 0.39.0
 
