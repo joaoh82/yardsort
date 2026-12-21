@@ -10,7 +10,8 @@ It has two tabs, **Token usage** and **Machine resources**. Usage remembers the 
 at until you quit.
 
 Nothing here is sent anywhere. Token figures come from files the agents keep on this machine,
-and machine figures from the operating system.
+and machine figures from the operating system. The one request Usage makes is to download a
+public list of model prices, at most once a day — see [Cost](#cost).
 
 ## First look
 
@@ -66,12 +67,39 @@ published API rate. It is marked with **\*** for that reason. If you use a subsc
 Max, ChatGPT Pro, SuperGrok — you are not billed this way, and this is not what you pay; it is a
 way to compare agents, models and workspaces with one unit.
 
-The rates are built into this version of Yardsort, from Anthropic's and OpenAI's price lists:
-input, output and cache reads per model, and for Claude, cache writes at 1.25× input for the
-five-minute cache and 2× for the hour-long one. A model whose price is not known — every Grok
-model, for now, and anything newer than this release — has its tokens counted and its cost left
-out, shown as **—**, and named under the total as _Not priced_. A near match is never used:
-`gpt-5.4-pro` is not priced as `gpt-5.4`.
+The rates come from [LiteLLM's model price list](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json),
+a public file its maintainers update as vendors release models and change prices. Yardsort
+downloads it when Token usage opens and the copy it has is more than a day old, keeps the
+Anthropic, OpenAI and xAI models from it in `model-prices.json` in its data folder, and on
+later days only asks whether it changed. The request carries nothing about you or your usage.
+A new model is therefore priced once the list has it, without a new Yardsort release.
+
+Each model has its input, output and cache-read rate, and for Claude, cache-write rates (1.25×
+input for the five-minute cache and 2× for the hour-long one where the list gives none). OpenAI
+and xAI do not charge for writing the cache, so those tokens are priced as input.
+
+Yardsort also has rates built in. They are used for any model the list lacks, and for every
+model when there is no list at all: when it could never be downloaded (offline since you
+installed Yardsort, say) or downloads are switched off. A failed download is tried again an hour
+later, and the copy kept is used meanwhile. The note under the total says which you are seeing:
+_Rates from LiteLLM's price list, checked Dec 21_, or _Rates built into this version, as of …_.
+
+A model in neither has its tokens counted and its cost left out, shown as **—**, and named under
+the total as _Not priced_. A near match is never used: `grok-4.7-build` is not priced as
+`grok-4.7`, nor a new `gpt-6.4-astra` as `gpt-6.3-astra`. Rates are the vendors' standard ones,
+so a long-context or priority surcharge is not included.
+
+**`codex-auto-review`**, the model Codex reviews its own approval requests with when you sign
+in with ChatGPT, is on no price list. With an API key, the one way that review is billed per
+token, Codex runs the same review on `gpt-5.6-luna`, so its tokens are priced at that rate.
+
+To stop the download, set this in `settings.toml`. The last list downloaded is still used, else
+the built-in rates:
+
+```toml
+[usage]
+update_prices = false
+```
 
 ### What is on the tab
 
@@ -103,7 +131,8 @@ When no logs are found at all, the tab says where it looked.
 If figures seem missing, check that the source folders match your agent's environment, widen
 the range, and press **↻** after the agent has written its latest usage. Token usage refreshes
 on those actions rather than continuously. A **—** cost means an unknown price, not zero tokens;
-switch to **Tokens** to include those models in comparisons. Plan limits are the last record
+switch to **Tokens** to include those models in comparisons. A model that is new today may
+not be priced until the price list has it and Yardsort's daily check has run. Plan limits are the last record
 Codex wrote, rather than a live query to your account.
 
 ## Machine resources

@@ -283,7 +283,10 @@ function Spending(props: {
             </div>
             {metric === "cost" ? (
               <p className="m-0 text-small text-ink-faint">
-                * if billed per token at API rates. A subscription is not billed this way.
+                * if billed per token at API rates. A subscription is not billed this way.{" "}
+                {report.prices.source === "list"
+                  ? `Rates from LiteLLM's price list, checked ${shortDate(report.prices.asOf)}.`
+                  : `Rates built into this version, as of ${shortDate(report.prices.asOf)}.`}
                 {report.unpricedModels.length > 0 &&
                   ` Not priced: ${report.unpricedModels.join(", ")}.`}
               </p>

@@ -259,13 +259,15 @@ palette (**⌘K** on macOS, **Ctrl+Shift+K** elsewhere).
   workspace; inspect cache reads, cache writes, output and cache savings. Codex's plan limits
   show when they were last reported. No activity capture or extra API key is needed.
 - **Cost** estimates the API price of those tokens in US dollars, rather than your subscription
-  bill. Unknown models, including Grok models, still contribute tokens but no cost.
+  bill. Rates come from a public price list Yardsort checks once a day, so new models are
+  priced without an update; offline, it uses the rates built in. Models on neither still
+  contribute tokens but no cost.
 - **Machine resources** shows live CPU and memory for Yardsort, its background terminal host,
   and each project, workspace and terminal, including the programs an agent starts. Sort by
   memory or CPU to find the busiest workspace and click its name to return to it. Sampling runs
   every two seconds while this tab is open and the window is visible.
 
-All figures stay on your machine. Token history covers only logs still present there; it does
+All figures stay on your machine; the only download is the public price list. Token history covers only logs still present there; it does
 not include other computers. Machine resources covers all agents Yardsort runs, while token
 totals currently cover Claude Code, Codex and Grok. See the [Usage guide](docs/guide/usage.md)
 for sources, pricing limits and the option to hide the sidebar button.

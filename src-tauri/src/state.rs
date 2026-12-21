@@ -57,6 +57,7 @@ impl AppState {
         settings: SettingsFile,
     ) -> Self {
         Self {
+            usage: crate::usage::Usage::new(&data_dir),
             data_dir,
             host: connected.host,
             daemon_client: connected.client,
@@ -69,7 +70,6 @@ impl AppState {
             reconciling: Mutex::new(()),
             watcher: Mutex::new(None),
             inbox_watcher: Mutex::new(None),
-            usage: crate::usage::Usage::default(),
             remote: crate::remote::RemoteState::default(),
             computers: crate::computers::ComputersState::default(),
             remote_terminals: Default::default(),

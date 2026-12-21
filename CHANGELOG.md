@@ -3,6 +3,17 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
+## 0.40.0
+
+- **Usage prices new models without an update.** Token usage now takes its rates from
+  LiteLLM's public model price list, checked at most once a day and kept for offline use, with
+  the rates built into the release behind it. Codex's `gpt-6.3-astra`, `gpt-6.2-astra` and
+  `gpt-6.2-sol`, which showed no cost, are priced, as are the Grok models the list carries.
+  `codex-auto-review`, Codex's approval reviewer, is priced at `gpt-5.6-luna`'s rate, the model
+  Codex bills that review on with an API key. A near match is still never used. The note under
+  the total says where the rates came from; `update_prices = false` under `[usage]` stops the
+  download. See [Cost](docs/guide/usage.md#cost).
+
 ## 0.39.0
 
 - **Pairing for app store reviewers** (headless host). `yardsort-host pair --review <project>`

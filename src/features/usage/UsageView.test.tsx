@@ -79,6 +79,7 @@ const tokens = (overrides: Partial<UsageReport> = {}): UsageReport => ({
       ],
     },
   ],
+  prices: { source: "list", asOf: "2026-10-01" },
   ...overrides,
 });
 
@@ -154,9 +155,10 @@ describe("Usage", () => {
     expect(await screen.findByText("$126*")).toBeInTheDocument();
     expect(core.usageTokens).toHaveBeenCalledWith(30);
     // A subscription is not billed per token, and that is said beside the figure.
-    expect(screen.getByText(/if billed per token at API rates/)).toHaveTextContent(
-      "Not priced: grok-4.7-build.",
-    );
+    const note = screen.getByText(/if billed per token at API rates/);
+    expect(note).toHaveTextContent("Not priced: grok-4.7-build.");
+    // And where the rates came from: the downloaded list, or the release's own table.
+    expect(note).toHaveTextContent("Rates from LiteLLM's price list, checked Oct 1.");
 
     const agents = screen.getByRole("list", { name: "By agent" });
     expect(within(agents).getByText("Claude Code")).toBeInTheDocument();
@@ -197,6 +199,16 @@ describe("Usage", () => {
 
     await user.click(screen.getByRole("button", { name: "Tokens" }));
     expect(screen.getByText("tokens processed").previousSibling).toHaveTextContent("6.8B");
+  });
+
+  it("says when the rates are the ones built in, with no price list downloaded", async () => {
+    core.usageTokens.mockResolvedValue(
+      tokens({ prices: { source: "builtIn", asOf: "2026-12-21" } }),
+    );
+    render(<UsageView />);
+    expect(await screen.findByText(/if billed per token at API rates/)).toHaveTextContent(
+      "Rates built into this version, as of Dec 21.",
+    );
   });
 
   it("measures every workspace in the unit the tab shows, priced or not", async () => {
