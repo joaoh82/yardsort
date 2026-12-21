@@ -1,5 +1,5 @@
 //! Token usage: what the agents spent, read from their own session logs (see [`logs`]) and
-//! priced at their vendors' API rates (see [`prices`]).
+//! priced at their vendors' API rates (see [`prices`], kept current by [`price_feed`]).
 //!
 //! Nothing here asks a vendor anything: the figures are what the agents wrote down on this
 //! machine. That makes them complete for this machine and blind to every other, and the cost an
@@ -7,6 +7,7 @@
 //! not.
 
 pub mod logs;
+pub mod price_feed;
 pub mod prices;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -18,6 +19,8 @@ use specta::Type;
 
 pub use logs::{Agent, LogCache, Sources};
 use logs::{File, Tokens};
+pub use price_feed::PriceFeed;
+pub use prices::PriceList;
 
 /// A folder an agent can run in that Yardsort knows by name.
 #[derive(Debug, Clone)]
@@ -69,6 +72,19 @@ pub struct UsageReport {
     pub models: Vec<ModelUsage>,
     pub places: Vec<PlaceUsage>,
     pub limits: Vec<AgentLimits>,
+    /// Where the rates came from.
+    pub prices: PricesInfo,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PricesInfo {
+    /// `list` for the downloaded price list (with the built-in rates behind it), `builtIn` for
+    /// the rates built into this release alone.
+    pub source: String,
+    /// `YYYY-MM-DD`: when the list was last confirmed current, or when the built-in rates were
+    /// last checked.
+    pub as_of: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Type)]
@@ -148,8 +164,8 @@ pub struct LimitWindowDto {
 }
 
 /// What a call's tokens cost, or `None` for a model with no known price.
-fn cost_of(model: &str, tokens: &Tokens) -> Option<f64> {
-    let price = prices::price(model)?;
+fn cost_of(prices: &PriceList, model: &str, tokens: &Tokens) -> Option<f64> {
+    let price = prices.price(model)?;
     let m = |count: u64, rate: f64| count as f64 * rate / 1_000_000.0;
     Some(
         m(tokens.input, price.input)
@@ -201,6 +217,7 @@ pub fn report(
     home: Option<&Path>,
     places: &[Place],
     request: &Request,
+    price_list: &PriceList,
 ) -> UsageReport {
     let offset = i64::from(request.utc_offset_minutes) * 60_000;
     let since = request.since_ms();
@@ -241,8 +258,8 @@ pub fn report(
             };
             let t = &entry.tokens;
             let tokens = t.total() as f64;
-            let price = prices::price(&entry.model);
-            let spent = cost_of(&entry.model, t);
+            let price = price_list.price(&entry.model);
+            let spent = cost_of(price_list, &entry.model, t);
             if spent.is_none() {
                 unpriced.insert(entry.model.to_string(), ());
             }
@@ -407,6 +424,16 @@ pub fn report(
         models,
         places,
         limits,
+        prices: match price_list.origin() {
+            prices::Origin::Downloaded { checked_at_ms } => PricesInfo {
+                source: "list".to_owned(),
+                as_of: date_of((checked_at_ms + offset).div_euclid(DAY_MS)),
+            },
+            prices::Origin::BuiltIn => PricesInfo {
+                source: "builtIn".to_owned(),
+                as_of: prices::BUILT_IN_AS_OF.to_owned(),
+            },
+        },
     }
 }
 
@@ -483,6 +510,7 @@ mod tests {
             None,
             &places(),
             &request(days),
+            &PriceList::built_in(),
         )
     }
 
@@ -569,6 +597,54 @@ mod tests {
         // A folder Yardsort does not know is named by its last part.
         assert_eq!(report.places[0].label, "tool");
         assert_eq!(report.places[0].folder.as_deref(), Some("/elsewhere/tool"));
+        assert_eq!(report.prices.source, "builtIn");
+        assert_eq!(report.prices.as_of, prices::BUILT_IN_AS_OF);
+    }
+
+    #[test]
+    fn codex_models_newer_than_the_table_are_priced_from_the_downloaded_list() {
+        let files = vec![file(
+            Agent::Codex,
+            vec![
+                entry(NOW, "gpt-7-nova", "/code/app", million(1, 1), Some(1)),
+                entry(
+                    NOW,
+                    "codex-auto-review",
+                    "/code/app",
+                    million(1, 0),
+                    Some(2),
+                ),
+            ],
+        )];
+        let counts = HashMap::from([(Agent::Codex, 1)]);
+        let list = PriceList::downloaded(
+            HashMap::from([(
+                "gpt-7-nova".to_owned(),
+                prices::Price {
+                    input: 3.0,
+                    cache_read: 0.3,
+                    output: 15.0,
+                    cache_write_5m: 3.0,
+                    cache_write_1h: 3.0,
+                },
+            )]),
+            NOW,
+        );
+        let report = report(
+            &files,
+            &counts,
+            &Sources::default(),
+            None,
+            &places(),
+            &request(7),
+            &list,
+        );
+        assert!(report.unpriced_models.is_empty());
+        // 3 + 15 for the new model; the reviewer at gpt-5.6-luna's 0.20 input.
+        assert!((report.cost - 18.2).abs() < 1e-9, "{}", report.cost);
+        assert_eq!(report.prices.source, "list");
+        assert_eq!(report.prices.as_of, "2026-09-21");
+        assert_eq!(run(&files, 7).unpriced_models, ["gpt-7-nova"]);
     }
 
     #[test]
@@ -607,7 +683,15 @@ mod tests {
         let mut east = request(2);
         east.utc_offset_minutes = 120;
         let counts = HashMap::from([(Agent::Claude, 1)]);
-        let report = report(&files, &counts, &Sources::default(), None, &[], &east);
+        let report = report(
+            &files,
+            &counts,
+            &Sources::default(),
+            None,
+            &[],
+            &east,
+            &PriceList::built_in(),
+        );
         assert_eq!(report.daily[1].date, "2026-09-21");
         assert_eq!(report.daily[1].tokens, vec![1_000_000.0]);
         assert_eq!(run(&files, 2).daily[0].tokens, vec![1_000_000.0]);

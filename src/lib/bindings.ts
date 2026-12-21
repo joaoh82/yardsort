@@ -2886,6 +2886,19 @@ export type PresetQuestion = {
 	question: string,
 };
 
+export type PricesInfo = {
+	/**
+	 *  `list` for the downloaded price list (with the built-in rates behind it), `builtIn` for
+	 *  the rates built into this release alone.
+	 */
+	source: string,
+	/**
+	 *  `YYYY-MM-DD`: when the list was last confirmed current, or when the built-in rates were
+	 *  last checked.
+	 */
+	asOf: string,
+};
+
 /**  One thing wrong with a file, where it is. */
 export type Problem = {
 	/**  1-based. `None` when the problem is the file as a whole. */
@@ -4825,6 +4838,8 @@ export type UsageReport = {
 	models: ModelUsage[],
 	places: PlaceUsage[],
 	limits: AgentLimits[],
+	/**  Where the rates came from. */
+	prices: PricesInfo,
 };
 
 /**  How a smoke test run must have ended. */

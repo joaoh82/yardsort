@@ -1563,8 +1563,12 @@ harnesses each names ([guide](../guide/instructions.md), `crate::instructions`).
   network call was needed, and the count covers conversations started outside Yardsort too.
   Claude Code writes a reply once per content block and copies earlier replies into a resumed
   conversation's file, so counting needs its message and request ids; adding up lines naively
-  overcounts. Prices are a table in the core, dated, and a model not in it is counted but never
-  priced by a near match. Machine figures are a terminal's whole process tree, taken from the
+  overcounts. Prices were first a dated table in the core; it fell behind within weeks (Codex's
+  `gpt-6.2-astra` and `gpt-6.3-astra` showed $0), so they now come from LiteLLM's public price
+  list, downloaded at most daily with its `ETag` and kept in the profile, with the table as the
+  fallback offline. Matching stays exact: a model in neither is counted but never priced by a
+  near match. The one deliberate alias is `codex-auto-review`, priced as `gpt-5.6-luna`, which is
+  what Codex runs the same review on with an API key. Machine figures are a terminal's whole process tree, taken from the
   daemon's session pids before the app's and host's own trees, so nothing is counted twice with
   or without a daemon. Not done: OpenCode, OMP, pi and Cursor usage; Claude Code's and Grok's plan
   limits, which they do not write down.

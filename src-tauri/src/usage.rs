@@ -17,7 +17,7 @@ use specta::Type;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use tauri::AppHandle;
 use yardsort_core::launch::{HARNESS_LABEL, RECORD_LABEL, WORKSPACE_LABEL};
-use yardsort_core::usage::{self, LogCache, Place, Sources, UsageReport};
+use yardsort_core::usage::{self, LogCache, Place, PriceFeed, Sources, UsageReport};
 
 use crate::error::{IpcError, IpcResult};
 use crate::state::{blocking, AppState};
@@ -216,15 +216,18 @@ struct Sampler {
     history: VecDeque<HistoryPoint>,
 }
 
-/// Machine sampling and the parsed logs, kept between requests.
+/// Machine sampling, the parsed logs and the model prices, kept between requests.
 pub struct Usage {
     sampler: Mutex<Sampler>,
     logs: LogCache,
+    prices: PriceFeed,
 }
 
-impl Default for Usage {
-    fn default() -> Self {
+impl Usage {
+    /// The price list is kept in the profile's `data_dir`.
+    pub fn new(data_dir: &std::path::Path) -> Self {
         Self {
+            prices: PriceFeed::new(usage::price_feed::LITELLM_PRICES_URL, data_dir),
             sampler: Mutex::new(Sampler {
                 system: System::new(),
                 primed: false,
@@ -480,6 +483,8 @@ pub async fn usage_tokens(
             utc_offset_minutes,
         };
         let read = state.usage.logs.read(&sources, request.since_ms());
+        let may_download = state.settings.get().usage.update_prices;
+        let prices = state.usage.prices.prices(request.now_ms, may_download);
         let projects: HashMap<String, String> = state
             .store
             .projects()?
@@ -504,6 +509,7 @@ pub async fn usage_tokens(
             env.home_dir().as_deref(),
             &places,
             &request,
+            &prices,
         ))
     })
     .await

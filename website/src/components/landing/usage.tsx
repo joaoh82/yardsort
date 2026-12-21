@@ -36,8 +36,9 @@ export function Usage() {
           </p>
           <p className="mt-3 text-muted">
             Switch between tokens and estimated API cost in US dollars. Cost is a comparison, rather
-            than your subscription bill; unknown models, including Grok models, count toward tokens
-            but have no cost estimate.
+            than your subscription bill; rates come from a public price list checked daily, so new
+            models are priced without an update, and models on no list count toward tokens but have
+            no cost estimate.
           </p>
         </div>
         <div className="border-t border-line pt-5">

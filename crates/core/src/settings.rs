@@ -85,12 +85,16 @@ impl GeneralSettings {
 pub struct UsageSettings {
     /// Offer Usage at the foot of the sidebar. The command palette offers it either way.
     pub show_in_sidebar: bool,
+    /// Download the public model price list once a day, so new models are priced. Off, the
+    /// copy last downloaded is still used, else the rates built into the release.
+    pub update_prices: bool,
 }
 
 impl Default for UsageSettings {
     fn default() -> Self {
         Self {
             show_in_sidebar: true,
+            update_prices: true,
         }
     }
 }
