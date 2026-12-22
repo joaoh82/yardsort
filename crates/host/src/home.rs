@@ -6,7 +6,7 @@ use std::sync::{Arc, OnceLock, Weak};
 
 use pty_host::SessionInfo;
 
-use remote_host::account::{self, Failure, Home, Remote, Request};
+use remote_host::account::{self, Failure, Home, LetIn, Remote, Request};
 use yardsort_core::daemon::Connected;
 use yardsort_core::env::ShellEnv;
 use yardsort_core::error::IpcResult;
@@ -23,6 +23,15 @@ use yardsort_core::store::Store;
 
 use crate::profile::Profile;
 
+/// What `pair` is told, here or on the dashboard's page.
+#[derive(Debug, Clone)]
+pub enum Told {
+    /// A device waits for an answer.
+    Asked(Request),
+    /// One was let in without asking.
+    LetIn(LetIn),
+}
+
 pub struct HostHome {
     pub profile: Profile,
     remote: Remote,
@@ -32,8 +41,8 @@ pub struct HostHome {
     pub terminals: Option<Connected>,
     env: OnceLock<Arc<ShellEnv>>,
     git: OnceLock<Option<Git>>,
-    /// Devices asking to be let in, for whichever `pair` is waiting.
-    asked: tokio::sync::broadcast::Sender<Request>,
+    /// Devices asking to be let in, or let in, for whichever `pair` is waiting.
+    asked: tokio::sync::broadcast::Sender<Told>,
     /// The activity inbox's watcher, while serving.
     pub watcher: OnceLock<InboxWatcher>,
     /// What a paired device that may type starts agents with.
@@ -88,7 +97,7 @@ impl HostHome {
         self.git.get_or_init(|| Git::new(self.env()).ok()).as_ref()
     }
 
-    pub fn asking(&self) -> tokio::sync::broadcast::Receiver<Request> {
+    pub fn asking(&self) -> tokio::sync::broadcast::Receiver<Told> {
         self.asked.subscribe()
     }
 
@@ -156,7 +165,16 @@ impl Home for HostHome {
 
     fn asked(&self, request: Request) {
         // Nobody waiting is fine: the device's request waits at the server for the next `pair`.
-        let _ = self.asked.send(request);
+        let _ = self.asked.send(Told::Asked(request));
+    }
+
+    fn let_in(&self, device: LetIn) {
+        // In the service's log too: with nobody at a screen here, that is where it is seen.
+        println!(
+            "Let in {}, a device of this computer's account.",
+            device.device_name
+        );
+        let _ = self.asked.send(Told::LetIn(device));
     }
 }
 

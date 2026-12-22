@@ -1,11 +1,16 @@
 //! This machine as a host: which server it is on, what it may keep secret, and which devices its
 //! person let in.
 //!
-//! **Grants are this host's own record.** One is kept only when this host's person approves a
-//! device here ([`keep_approved`]); what the server lists can take a grant away
+//! **Grants are this host's own record.** One is kept only when this host lets a device in
+//! ([`keep_approved`]); what the server lists can take a grant away
 //! ([`Store::retain_remote_grants`]) but never add one. A device is let in when both agree: the
-//! server, which knows the device is signed in and its grant is in force, and this record, which
-//! knows this host's person said yes ([`grant_for`]). A server that lied could not add a device.
+//! server, which knows the device is signed in and its grant is in force, and this record
+//! ([`grant_for`]).
+//!
+//! **Who says yes is this computer's setting** ([`crate::settings::RemoteSettings::asks_first`]).
+//! Asking first, its person does, and a server that lied could not add a device. Otherwise the
+//! host lets in every device the server says is on its account, and trusts the server for that
+//! (docs/design/51-one-sign-in.md §3).
 //!
 //! **Credentials** never go in the database, a settings file or a terminal's environment. They
 //! are kept in a [`CredentialStore`]: the OS credential store on a desktop (the app provides
@@ -169,7 +174,7 @@ pub struct LocalGrant {
     pub approved_at: i64,
 }
 
-/// Keep what this host's person just approved for `device`. The only way a grant is written.
+/// Keep what this host just gave `device`. The only way a grant is written.
 pub fn keep_approved(
     store: &Store,
     id: &GrantId,

@@ -120,3 +120,35 @@ knows it.
 Checked on the memory store and on Postgres: `crates/server/tests/pairing.rs` (asking, asking again, a
 refusal, a lapsed request, one sign-in both ways), `relay.rs` and `relay_instances.rs` (who is told, and
 through another instance), `isolation.rs` (another account's host is not found).
+
+## 8 · Slice 2: the host
+
+Built on 2026-12-22, in `remote_host::account`, so the app and `yardsort-host` behave alike.
+
+- **`remote.ask_first` in the settings file.** Only a `false` that was written lets devices in. Absent,
+  or in a file that cannot be read, the computer asks. A new sign-in writes `false` unless something
+  was chosen before; signing in again as a host from before there was a choice writes nothing, so that
+  computer goes on asking.
+- **Letting in** gives the device what it asked for that a host gives, typing and workflows included, on
+  every project, through the same decision and the same local record as a person's answer. It is tried
+  three times over twelve seconds, since the relay tells of a request once. When the link comes up the
+  host looks for requests it missed, so a device that asked while the computer slept is let in when it
+  wakes, if the request has not lapsed.
+- **`devicesChanged`** makes the host drop the devices the server no longer lists, and close their
+  channels. Until now that waited for somebody to open Settings → Remote.
+- **Bringing the record in line and answering a device take turns.** A device signing in causes both at
+  once, and a list read before the answer took the device straight off again.
+- **The person is told**: the app's status bar and a desktop notification; `yardsort-host` prints it to
+  its log, and `pair` and the dashboard say it.
+- **Turning asking off is guarded** in `yardsort-host` as pairing is. Turning it on is not, and works with
+  the host stopped. `pair --review` refuses unless the computer asks first, and stops when it no longer
+  does.
+- **Another computer whose one sign-in is a host** counts as a computer on a channel here, so it is not
+  refused as a host's token is. Whether a computer may answer workflows, as a phone may, is slice 4's.
+
+Left for slice 3: a device limited before keeps its limits until it pairs again, since clients read what
+they may do from the server's copy of the grant. Moving a desktop from asking to letting in, and saying
+so once, is that slice's too.
+
+Checked in `crates/server/tests/one_sign_in.rs`, with the real server and relay and a host signed in
+through `remote_host::account`.

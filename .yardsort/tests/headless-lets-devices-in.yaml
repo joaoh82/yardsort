@@ -1,0 +1,124 @@
+id: headless-lets-devices-in
+name: A computer with no screen lets its account's devices in
+description: >-
+  Signs yardsort-host in to the stand-in server with nothing said about asking. It says every device
+  of the account can use it, and refuses review mode. A pretend phone enters a code and is let in
+  with nobody answering, types into a shell there and reads the answer. Then the computer is told to
+  ask first, which status says, and to stop asking again, at a terminal of the operator's own; asked
+  by a script, it refuses to stop. Linux only. No window opens.
+version: 1
+timeout: 45m
+
+setup:
+  - id: build
+    action: shell
+    line: sh .yardsort/tests/support/headless-build.sh
+    timeout: 30m
+  - id: stand_in
+    action: start
+    program: sh
+    args:
+      - -c
+      # It stops when its input closes.
+      - tail -f /dev/null | target/debug/examples/stand-in > "{{ run.dir }}/stand-in.json"
+  - id: stand_in_ready
+    action: wait_for
+    program: grep
+    args: [-q, ready, "{{ run.dir }}/stand-in.json"]
+    timeout: 60s
+  - id: a_repository_and_a_harness
+    action: shell
+    line: >-
+      mkdir -p "$YS_RUN_DIR/repo" "$YS_RUN_DIR/profile" && git -C "$YS_RUN_DIR/repo" init -q && git -C
+      "$YS_RUN_DIR/repo" -c user.name=Smoke -c user.email=smoke@example.invalid -c commit.gpgsign=false
+      commit -q --allow-empty -m first && cp .yardsort/tests/support/headless-settings.toml
+      "$YS_RUN_DIR/profile/settings.toml"
+
+steps:
+  - id: sign_in
+    action: run
+    program: bun
+    args: [.yardsort/tests/support/host.ts, "{{ run.dir }}", sign-in-open, Smoke box]
+    expect:
+      stdout_contains: Every device signed in to this account can then use this computer
+  - id: serve
+    action: shell
+    line: >-
+      setsid sh .yardsort/tests/support/headless.sh yardsort-host serve > "$YS_RUN_DIR/serve.log"
+      2>&1 < /dev/null & echo $! > "$YS_RUN_DIR/serve.pid"
+  - id: linked
+    action: wait_for
+    program: sh
+    args:
+      - -c
+      - 'sh .yardsort/tests/support/headless.sh yardsort-host status | grep -q "Link: connected"'
+    timeout: 60s
+  - id: status_says_it_lets_them_in
+    action: run
+    program: sh
+    args: [.yardsort/tests/support/headless.sh, yardsort-host, status]
+    expect:
+      stdout_contains: "New devices: every one signed in to this account is let in"
+  - id: add_the_project
+    action: run
+    program: sh
+    args: [.yardsort/tests/support/headless.sh, ys, project, add, "{{ run.dir }}/repo"]
+    expect:
+      stdout_contains: Added repo
+  - id: start_a_shell
+    action: run
+    program: sh
+    args: [.yardsort/tests/support/headless.sh, ys, workspace, new, repo, smoke, --harness, sh]
+    expect:
+      stdout_contains: agent  sh
+  - id: review_mode_is_refused
+    action: shell
+    line: bun .yardsort/tests/support/host.ts "$YS_RUN_DIR" review repo || echo "exit $?"
+    expect:
+      stdout_contains: review mode would limit nobody
+  - id: the_phone_is_let_in_with_nobody_answering
+    action: run
+    program: bun
+    args: [.yardsort/tests/support/host.ts, "{{ run.dir }}", pair-open]
+    timeout: 90s
+    expect:
+      stdout_contains: Smoke test phone was let in
+  - id: the_phone_types_and_reads_back
+    action: run
+    program: bun
+    args:
+      [
+        .yardsort/tests/support/phone.ts,
+        "{{ run.dir }}",
+        type,
+        Smoke box,
+        "echo from-the-phone-$((6*7))",
+        from-the-phone-42,
+      ]
+    expect:
+      stdout_contains: "read back: from-the-phone-42"
+  - id: asking_first_is_turned_on
+    action: shell
+    line: >-
+      sh .yardsort/tests/support/headless.sh yardsort-host ask-first on &&
+      sh .yardsort/tests/support/headless.sh yardsort-host status
+    expect:
+      stdout_contains: "New devices: each waits for your answer"
+  - id: a_script_cannot_turn_it_off
+    action: shell
+    line: sh .yardsort/tests/support/headless.sh yardsort-host ask-first off < /dev/null 2>&1 || echo refused
+    expect:
+      stdout_contains: refused
+  - id: the_operator_can
+    action: run
+    program: bun
+    args: [.yardsort/tests/support/host.ts, "{{ run.dir }}", ask-first-off]
+    expect:
+      stdout_contains: can now use it, to watch and to type
+
+teardown:
+  - id: stop_everything
+    action: shell
+    line: >-
+      kill "$(cat "$YS_RUN_DIR/serve.pid" 2>/dev/null)" 2>/dev/null; pkill -HUP -f "yardsort-daemon .*$YS_RUN_DIR";
+      pkill -f "yardsort-daemon .*$YS_RUN_DIR"; true

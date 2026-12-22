@@ -21,7 +21,7 @@ use yardsort_core::runtime;
 use crate::control::{
     self, Ask, Device, EarlierDaemon, Line, Project, RemoteStatus, Reply, Status,
 };
-use crate::home::HostHome;
+use crate::home::{HostHome, Told};
 use crate::profile::Profile;
 
 pub async fn run(profile: Profile) -> Result<(), String> {
@@ -120,8 +120,14 @@ pub async fn run(profile: Profile) -> Result<(), String> {
         Ok(Some(row)) => {
             account::connect(&home);
             println!(
-                "Serving as {} at {}. Pair a device with `yardsort-host pair`.",
-                row.name, row.server_url
+                "Serving as {} at {}. {}",
+                row.name,
+                row.server_url,
+                if account::asks_first(home.as_ref()) {
+                    "Let a device in with `yardsort-host pair`."
+                } else {
+                    "Every device signed in to its account can use it."
+                }
             );
         }
         _ => println!(
@@ -234,6 +240,12 @@ async fn one(home: &Arc<HostHome>, ask: Ask) -> account::Result<Reply> {
                 name: one.name.clone(),
             }
         }
+        Ask::NewDevices { ask_first } => {
+            account::set_ask_first(home.as_ref(), ask_first).await?;
+            Reply::Done {
+                message: crate::ask_first::said(ask_first).into(),
+            }
+        }
         Ask::SignOut => {
             account::disconnect(home.as_ref()).await;
             account::disable(home.as_ref()).await?;
@@ -318,6 +330,7 @@ pub fn status(home: &HostHome) -> Status {
             devices: host::local_grants(&home.store)
                 .map(|g| g.len())
                 .unwrap_or(0),
+            asks_first: account::asks_first(home),
         });
     // Kept after an upgrade because agents run in it (`daemon::connect`): it still runs them, but
     // shares no terminal beyond this computer until it is replaced.
@@ -463,6 +476,7 @@ async fn pair(home: &Arc<HostHome>, line: &mut Line) {
             link: offer.link,
             expires_in_ms: offer.expires_in_ms,
             projects: projects.clone(),
+            asks_first: account::asks_first(home.as_ref()),
         })
         .await
         .is_err()
@@ -472,7 +486,12 @@ async fn pair(home: &Arc<HostHome>, line: &mut Line) {
     loop {
         let request = tokio::select! {
             asked = asking.recv() => match asked {
-                Ok(request) => request,
+                Ok(Told::Asked(request)) => request,
+                Ok(Told::LetIn(device)) => {
+                    let device = device.device_name;
+                    let _ = line.send(&Reply::LetIn { device }).await;
+                    return;
+                }
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(_) => return,
             },

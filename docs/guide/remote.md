@@ -43,8 +43,13 @@ as, even when the browser is already signed in to one: pick yours. Its sign-in i
 computer's credential store, and the section says where. While it is on, Yardsort keeps a link to the
 server from the moment it starts.
 
+**Every device signed in to the same account can then use this computer**, to watch its terminals and
+to type into them, which is anything you could do at it yourself. Anyone who gets into your account
+can too, so protect its sign-in. To answer each new device yourself, tick
+[**Ask here before a new device gets in**](#asking-first), before you sign in or later.
+
 **Account:** shows the email you signed in as. Your phone has to be signed in to the same account on
-the same server to pair with this computer: a device in another account cannot find its pairing code,
+the same server to reach this computer: a device in another account cannot find its pairing code,
 and does not see it at all. Two sign-ins with the same email address can still be two accounts, when
 the identity provider has two users with it. Compare with the account on the phone's account screen.
 A computer that signed in before Yardsort kept the account says it is not known here; it shows from
@@ -54,14 +59,32 @@ the next sign-in. The server keeps no email: it hands it to the device once, as 
 
 ## Letting a device in
 
-Press **Pair a device**. It shows a QR code and a code to type, good for five minutes. Enter it on the
-device. The device then asks, and it gets in only if you say yes here, under **Waiting for you**. You choose
-whether it can only watch or can also type, and which projects it can reach. The status bar tells you when
-one is waiting. Nothing but this window can say yes: not `ys`, and not an agent. On a computer with no
-screen, it is [`yardsort-host pair`](headless-host.md#only-a-person-can-pair-a-device), at a terminal of
-your own.
+Sign the device in to your account, then press **Pair a device** here. It shows a QR code and a code
+to type, good for five minutes. Enter it on the device, and it gets in: to every project, to watch,
+to type and to answer workflows, as far as it asked for those. The status bar says so, and a
+notification does when you are not looking at Yardsort, so a device that is not yours is seen.
 
-**Devices let in** lists them, and you can take any one back there at any time.
+**Devices let in** lists them. **Revoke** takes one back, and it is not let in again unless you give it
+a new code. A device signed out of your account goes from the list by itself.
+
+### Asking first
+
+Tick **Ask here before a new device gets in**, and a device that enters a code waits instead, under
+**Waiting for you**. You choose whether it can only watch or can also type, and which projects it can
+reach. The status bar tells you when one is waiting. The devices already let in stay as they are.
+
+Turn it off, and every device of the account gets in as it asks, one waiting at that moment included.
+A device you had limited keeps its limits until it enters a new code.
+
+**A computer that signed in before this choice existed goes on asking** until you turn that off,
+also when it signs in again. One you turned off and on starts by letting your devices in.
+
+Nothing but this window can answer a device or change this: not `ys`, and nothing an agent is given. On
+a computer with no screen it is [`yardsort-host`](headless-host.md#only-a-person-can-pair-a-device), at
+a terminal of your own.
+
+When this computer does not ask first, it takes the server's word for which devices are on your
+account. Asking first, whoever runs the server could not add a device by themselves.
 
 ## Who has control
 
@@ -344,9 +367,10 @@ computer's agents to start.
    `yardsort-host pair` on one with no screen.
 3. Type the code under **Pairing code** here and press **Pair**. This computer asks to watch and to
    type, as a phone does. Watching includes reading workflow runs when this computer asked to see
-   them. The other computer's person is asked there, and lets it watch, watch and type, or refuses.
-   When this computer asked to approve or answer workflows, they can allow that separately. Until
-   then the pairing says _waiting for its answer_.
+   them. The other computer lets it in, unless it is set to [ask first](#asking-first). Then its
+   person is asked there, and lets it watch, watch and type, or refuses. When this computer asked to
+   approve or answer workflows, they can allow that separately. Until then the pairing says _waiting
+   for its answer_.
 
 **In the sidebar.** Once let in, the other computer is listed under **Other computers**, below your
 projects, by its name and how it stands: _online_, _connecting_, _offline_ and for how long, _waiting_

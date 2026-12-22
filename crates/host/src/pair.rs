@@ -28,8 +28,15 @@ pub async fn run(profile: &Profile) -> Result<(), String> {
                 code,
                 link,
                 expires_in_ms,
+                asks_first,
                 ..
             } => {
+                if !asks_first {
+                    println!(
+                        "This computer lets in every device signed in to its account. A code is \
+                         for one that was removed here, or whose app is older.\n"
+                    );
+                }
                 println!("{}", qr(&link));
                 println!("Scan this with the Yardsort app, or type this code in it:\n");
                 println!("  {code}\n");
@@ -83,6 +90,10 @@ pub async fn run(profile: &Profile) -> Result<(), String> {
                     projects,
                 })
                 .await?;
+            }
+            Reply::LetIn { device } => {
+                println!("{device} was let in. It reaches this computer now.");
+                return Ok(());
             }
             Reply::Answered { allowed: true } => {
                 println!("Let in. It reaches this computer now.");

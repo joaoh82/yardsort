@@ -53,6 +53,13 @@ pub async fn run(profile: &Profile, review: Review) -> Result<(), String> {
              `yardsort-host pair --review` in one."
             .into());
     }
+    // Otherwise a reviewer's device would be let in by the host itself, to everything.
+    match control::ask_once(profile, Ask::Status).await? {
+        Reply::Status(status) if status.remote.as_ref().is_some_and(|r| !r.asks_first) => {
+            return Err(OPEN.into());
+        }
+        _ => {}
+    }
     println!(
         "Review mode lets in every device signed in to this computer's account that enters a \
          code, without asking you, to {} the project {} only. Anyone who can sign in to the \
@@ -94,6 +101,7 @@ pub async fn run(profile: &Profile, review: Review) -> Result<(), String> {
             Ok(Round::LetIn(device)) => println!("Let in {device}. Offering a new code."),
             Ok(Round::Refused) => println!("The host refused that device. Offering a new code."),
             Ok(Round::Lapsed) => {}
+            Ok(Round::Open) => return Err(OPEN.into()),
             // Nothing offered yet: the host is not running, or refused review mode outright.
             Err(why) if project.is_none() => return Err(why),
             Err(why) => {
@@ -108,7 +116,13 @@ enum Round {
     LetIn(String),
     Refused,
     Lapsed,
+    /// The host now lets devices in by itself.
+    Open,
 }
+
+const OPEN: &str = "This computer lets in every device signed in to its account, to everything on \
+                    it, so review mode would limit nobody. Run `yardsort-host ask-first on`, then \
+                    start review mode again.";
 
 /// One code: offered, then the first device to redeem it answered, or the code lapsed.
 async fn offer_once(
@@ -130,7 +144,11 @@ async fn offer_once(
                 link,
                 expires_in_ms,
                 projects,
+                asks_first,
             } => {
+                if !asks_first {
+                    return Ok(Round::Open);
+                }
                 if project.is_none() {
                     *project = Some(choose(&projects, &review.project)?);
                 }
@@ -168,6 +186,7 @@ async fn offer_once(
                     Round::Refused
                 });
             }
+            Reply::LetIn { .. } => return Ok(Round::Open),
             Reply::Lapsed => return Ok(Round::Lapsed),
             Reply::Failed { message } => return Err(message),
             _ => return Err("The host answered something else.".into()),

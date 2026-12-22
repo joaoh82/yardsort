@@ -271,6 +271,15 @@ switch (doing) {
     await openRemote();
     await fill("https://remote.example.com", JSON.parse(stood.split("\n")[0]).ready.server);
     await fill("Workstation", "Smoke computer");
+    // These tests answer the phone themselves: "let-it-in", below.
+    await until("asked before a device gets in", () =>
+      page(`(() => {
+        const label = [...document.querySelectorAll("label")].find((l) => l.textContent.includes("Ask here before a new device"));
+        const box = label?.querySelector("input");
+        if (box && !box.checked && !box.disabled) box.click();
+        return box?.checked === true;
+      })()`),
+    );
     await click("Turn on and sign in");
     await connected();
     break;

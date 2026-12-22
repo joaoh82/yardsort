@@ -1542,7 +1542,7 @@ Asked for by the owner on 2026-12-22: signing in twice on a computer, and pairin
 computer, confused them. Planned in [51](51-one-sign-in.md).
 
 - [x] Slice 1, the server: one sign-in reaches and is reached, and access is asked for without a code.
-- [ ] Slice 2, the host: it lets the account's devices in, or asks first when set to.
+- [x] Slice 2, the host: it lets the account's devices in, or asks first when set to.
 - [ ] Slice 3, the desktop's sign-in, and moving from two.
 - [ ] Slice 4, one list of computers in the sidebar.
 - [ ] Slice 5, the phone without pairing.

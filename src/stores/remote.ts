@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { hasCore, ipc, type RemoteRequest } from "@/lib/ipc";
+import { hasCore, ipc, type RemoteDeviceLetIn, type RemoteRequest } from "@/lib/ipc";
 import { native } from "@/lib/native";
 
 interface RemoteState {
@@ -9,6 +9,12 @@ interface RemoteState {
   told: (request: RemoteRequest) => void;
   /** Settings → Remote read who is waiting now: that list stands. */
   settled: (requests: RemoteRequest[]) => void;
+  /** Devices let in without asking, until Settings → Remote, which lists them, is looked at. */
+  joined: RemoteDeviceLetIn[];
+  /** One was let in: show it, and say so on the desktop if nobody is looking. */
+  letIn: (device: RemoteDeviceLetIn) => void;
+  /** Settings → Remote was looked at. */
+  seen: () => void;
 }
 
 /** When each request lapses, so it goes from the status bar on its own. */
@@ -55,10 +61,30 @@ export const useRemoteStore = create<RemoteState>((set, get) => ({
     requests.forEach(lapseLater);
     set({ asking: requests });
   },
+
+  joined: [],
+
+  letIn(device) {
+    if (get().joined.some((d) => d.grantId === device.grantId)) return;
+    set((state) => ({ joined: [...state.joined, device] }));
+    if (!document.hasFocus()) {
+      void native
+        .notify(
+          `${device.deviceName} can now use this computer`,
+          "It signed in to your account. Not yours? Remove it in Settings → Remote.",
+        )
+        .catch(console.error);
+    }
+  },
+
+  seen: () => set((state) => (state.joined.length > 0 ? { joined: [] } : state)),
 }));
 
-/** Listen for devices asking. Mounted once, with the rest of the shell. */
+/** Listen for devices asking, and let in. Mounted once, with the rest of the shell. */
 export function listenForPairingRequests(): Promise<() => void> {
   if (!hasCore()) return Promise.resolve(() => {});
-  return ipc.onRemotePairingRequested((request) => useRemoteStore.getState().told(request));
+  return Promise.all([
+    ipc.onRemotePairingRequested((request) => useRemoteStore.getState().told(request)),
+    ipc.onRemoteDeviceLetIn((device) => useRemoteStore.getState().letIn(device)),
+  ]).then((stops) => () => stops.forEach((stop) => stop()));
 }

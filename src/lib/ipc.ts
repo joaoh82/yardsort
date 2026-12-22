@@ -170,6 +170,7 @@ import {
   type OtherWorkspace,
   type RemoteAnswer,
   type RemoteDevice,
+  type RemoteDeviceLetIn,
   type RemoteEarlierDaemon,
   type RemoteLink,
   type RemoteDeleted,
@@ -385,6 +386,7 @@ export type {
   OtherWorkspace,
   RemoteAnswer,
   RemoteDevice,
+  RemoteDeviceLetIn,
   RemoteEarlierDaemon,
   RemoteLink,
   RemoteDeleted,
@@ -936,6 +938,8 @@ export const ipc = {
   remoteEnable: (serverUrl: string, name: string) => unwrap(commands.remoteEnable(serverUrl, name)),
   remoteCancel: () => unwrap(commands.remoteCancel()),
   remoteDisable: () => unwrap(commands.remoteDisable()),
+  /** Whether a new device waits for an answer here. Turned off, those waiting now are let in. */
+  remoteSetAskFirst: (ask: boolean) => unwrap(commands.remoteSetAskFirst(ask)),
   /** A code to type and a QR code, good once for five minutes. */
   remotePair: () => unwrap(commands.remotePair()),
   /**
@@ -957,6 +961,9 @@ export const ipc = {
   /** The relay told this host a device asks to be let in, and the server has it waiting. */
   onRemotePairingRequested: (handler: (request: RemoteRequest) => void) =>
     events.remotePairingRequested.listen((event) => handler(event.payload.request)),
+  /** A device of this computer's account was let in without asking. */
+  onRemoteDeviceLetIn: (handler: (device: RemoteDeviceLetIn) => void) =>
+    events.remoteDeviceLetIn.listen((event) => handler(event.payload)),
 
   /**
    * Sync between this computer and the account's others, a project at a time, while Remote is

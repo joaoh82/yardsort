@@ -115,6 +115,10 @@ pub trait Serving: Send + Sync + 'static {
     /// Run `f` with what a channel answers from. Blocking: called on a channel's own thread.
     fn with(&self, f: &mut dyn FnMut(&Context<'_>));
 
+    /// The link is up, at first or again: what the relay would have told this host while it was
+    /// down was not. Called on the link's own task, so it must not block.
+    fn linked(&self) {}
+
     /// The relay told this host something: a hint to ask the server again, such as a device
     /// asking to pair. Called on the link's own task, so it must not block. A notice this build
     /// does not know never arrives here.
@@ -413,6 +417,7 @@ async fn serve(
     let mut looked = (SystemTime::now(), Instant::now());
     let connected = |n: usize| *lock(status) = Status::Connected { devices: n };
     connected(0);
+    serving.linked();
     let ended = loop {
         tokio::select! {
             incoming = reader.next() => {

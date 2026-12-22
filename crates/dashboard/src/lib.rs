@@ -75,6 +75,8 @@ pub trait Remote: Send + Sync {
     fn pair(&self) -> Result<Pairing, String>;
     /// Answer the device that asked.
     fn answer(&self, answer: PairAnswer) -> Result<Pairing, String>;
+    /// Set whether a new device of this computer's account waits for an answer here.
+    fn set_ask_first(&self, ask: bool) -> Result<(), String>;
     /// Drop the offer, and any device asking: nothing is decided.
     fn stop_pairing(&self);
     /// How a sign-in begun here stands, if one was.
@@ -209,6 +211,8 @@ pub struct RemoteLink {
     /// The account it signed in to, by the email the identity provider gave then; `None` for a
     /// sign-in from before that was kept, or a provider that gave none.
     pub email: Option<String>,
+    /// A new device of the account waits for an answer, rather than being let in as it asks.
+    pub asks_first: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

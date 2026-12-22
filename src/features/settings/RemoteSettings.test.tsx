@@ -9,6 +9,7 @@ const core = vi.hoisted(() => ({
   remoteEnable: vi.fn(),
   remoteCancel: vi.fn(),
   remoteDisable: vi.fn(),
+  remoteSetAskFirst: vi.fn(),
   remotePair: vi.fn(),
   remoteRequests: vi.fn(),
   remoteAnswer: vi.fn(),
@@ -39,6 +40,7 @@ const off: RemoteStatus = {
   host: null,
   devices: [],
   signingIn: false,
+  askFirst: false,
   credentials: "in this computer's credential store",
   earlierDaemon: null,
   lastServerUrl: null,
@@ -75,7 +77,7 @@ beforeEach(() => {
     signedIn: 0,
     problem: null,
   });
-  useRemoteStore.setState({ asking: [] });
+  useRemoteStore.setState({ asking: [], joined: [] });
   useProjectsStore.setState({
     projects: [
       { id: "p-1", name: "api", rootPath: "/repos/api", workspaces: [] },
@@ -107,6 +109,30 @@ it("turns on with the server and name given, then shows this computer", async ()
   expect(await screen.findByText("Workstation")).toBeInTheDocument();
   expect(screen.getByText("https://remote.example.com")).toBeInTheDocument();
   expect(screen.getByText(/kept in this computer's credential store/)).toBeInTheDocument();
+});
+
+it("asks before a new device gets in only when that is chosen, on or off", async () => {
+  core.remoteStatus.mockResolvedValue(off);
+  core.remoteSetAskFirst.mockImplementation((askFirst: boolean) =>
+    Promise.resolve({ ...off, askFirst }),
+  );
+  render(<RemoteSettings />);
+  const box = await screen.findByRole("checkbox", { name: /Ask here before a new device/ });
+  expect(box).not.toBeChecked();
+  expect(screen.getByText(/Every device signed in to your account can use/)).toBeInTheDocument();
+  await userEvent.click(box);
+  expect(core.remoteSetAskFirst).toHaveBeenLastCalledWith(true);
+  await waitFor(() => expect(box).toBeChecked());
+  expect(screen.getByText(/waits for your answer/)).toBeInTheDocument();
+  await userEvent.click(box);
+  expect(core.remoteSetAskFirst).toHaveBeenLastCalledWith(false);
+});
+
+it("lets go of what the status bar said once the devices are looked at", async () => {
+  core.remoteStatus.mockResolvedValue(on);
+  useRemoteStore.setState({ joined: [{ grantId: "g-1", deviceName: "Ana's phone" }] });
+  render(<RemoteSettings />);
+  await waitFor(() => expect(useRemoteStore.getState().joined).toEqual([]));
 });
 
 it("says which account the host signed in to", async () => {

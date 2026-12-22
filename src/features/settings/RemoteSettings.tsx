@@ -30,8 +30,9 @@ const POLL_MS = 3000;
  * let in.
  *
  * Off until it is turned on here. While it is on, the app keeps a link to the server's relay, and
- * paired devices reach this computer through it. Approving a device happens here and nowhere else
- * — not in `ys`, not anywhere an agent could reach.
+ * the devices let in reach this computer through it. Whether a new device of the account is asked
+ * about, and answering one, happen here and nowhere else — not in `ys`, not anywhere an agent
+ * could reach.
  */
 export function RemoteSettings() {
   const [status, setStatus] = useState<RemoteStatus | null>(null);
@@ -59,6 +60,11 @@ export function RemoteSettings() {
   }, []);
 
   const on = Boolean(status?.host);
+  // The devices let in are listed here: one the status bar told of has been seen.
+  const joined = useRemoteStore((s) => s.joined);
+  useEffect(() => {
+    if (on && joined.length > 0) useRemoteStore.getState().seen();
+  }, [on, joined]);
   useEffect(() => {
     if (!on) return;
     let live = true;
@@ -121,9 +127,10 @@ export function RemoteSettings() {
           Expect it to change. It stays off, and connects to nothing, unless you turn it on below.
         </p>
         <p className="text-ink-faint">
-          Let your phone or another computer reach this one through a Yardsort server you sign in
-          to. A device you pair asks first, and gets in only if you say yes here. Agents keep
-          running on this computer whatever happens to the connection.
+          Use this computer from your phone or another computer, through a Yardsort server you sign
+          in to. Every device signed in to the same account can then watch this computer's terminals
+          and type into them, unless you choose below to be asked first. Agents keep running on this
+          computer whatever happens to the connection.
         </p>
         <p className="text-ink-faint">
           The phone app is not in the app stores yet. Whoever runs the server can see what passes
@@ -224,7 +231,15 @@ export function RemoteSettings() {
             </div>
           </section>
 
-          {pairing && !stopped && <Pairing pairing={pairing} onDone={() => setPairing(null)} />}
+          <AskFirst
+            ask={status.askFirst}
+            busy={busy}
+            onChange={(ask) => void run(() => ipc.remoteSetAskFirst(ask))}
+          />
+
+          {pairing && !stopped && (
+            <Pairing pairing={pairing} askFirst={status.askFirst} onDone={() => setPairing(null)} />
+          )}
 
           {requests.length > 0 && !stopped && (
             <section aria-label="Waiting for you" className="grid gap-2">
@@ -310,6 +325,11 @@ export function RemoteSettings() {
               className={inputClass}
             />
           </Field>
+          <AskFirst
+            ask={status.askFirst}
+            busy={busy}
+            onChange={(ask) => void run(() => ipc.remoteSetAskFirst(ask))}
+          />
           <div className="flex items-center gap-2">
             <button
               type="submit"
@@ -551,8 +571,39 @@ function exportName(now: Date): string {
   return `yardsort-account-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.json`;
 }
 
+/** Whether a new device of the account waits for an answer here. */
+function AskFirst(props: { ask: boolean; busy: boolean; onChange: (ask: boolean) => void }) {
+  return (
+    <label className="flex items-start gap-2">
+      <input
+        type="checkbox"
+        checked={props.ask}
+        disabled={props.busy}
+        onChange={(event) => props.onChange(event.target.checked)}
+        className="mt-0.5 accent-(--color-accent)"
+      />
+      <span>
+        Ask here before a new device gets in
+        <span className="block text-ink-faint">
+          {props.ask
+            ? "A new device waits for your answer, and you choose what it may do. Turn this off and every device signed in to your account gets in, one waiting now included."
+            : "Every device signed in to your account can use this computer, to watch and to type. You are told when one gets in."}
+        </span>
+      </span>
+    </label>
+  );
+}
+
 /** The code to type and the QR code, with how long they are good for. */
-function Pairing({ pairing, onDone }: { pairing: RemotePairing; onDone: () => void }) {
+function Pairing({
+  pairing,
+  askFirst,
+  onDone,
+}: {
+  pairing: RemotePairing;
+  askFirst: boolean;
+  onDone: () => void;
+}) {
   const [left, setLeft] = useState(pairing.expiresInMs);
   useEffect(() => {
     const started = Date.now();
@@ -580,7 +631,7 @@ function Pairing({ pairing, onDone }: { pairing: RemotePairing; onDone: () => vo
           </p>
           <p className="text-ink-faint">
             {seconds > 0
-              ? `Good once, for ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} more. The device then waits here for your answer.`
+              ? `Good once, for ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} more. ${askFirst ? "The device then waits here for your answer." : "The device then gets in."}`
               : "Expired. Show a new code."}
           </p>
         </div>

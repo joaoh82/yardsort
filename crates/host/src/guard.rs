@@ -110,8 +110,12 @@ mod linux {
         if launched(&environ) {
             return Some(Refusal::Launched);
         }
-        // The dashboard's jobs are this host's own children, each given a mark.
         let above = ancestors(pid);
+        // Before the dashboard's: the daemon may itself be this host's child, when `serve` started it.
+        if daemon.is_some_and(|daemon| above.contains(&daemon)) {
+            return Some(Refusal::Launched);
+        }
+        // The dashboard's jobs are this host's own children, each given a mark.
         if carries(&environ, &[host_dashboard::jobs::JOB_ENV])
             || above.contains(&std::process::id())
         {
@@ -121,7 +125,7 @@ mod linux {
             return Some(Refusal::NoTerminal);
         };
         if let Some(daemon) = daemon {
-            if above.contains(&daemon) || daemons_terminals(daemon).contains(&tty) {
+            if daemons_terminals(daemon).contains(&tty) {
                 return Some(Refusal::Launched);
             }
         }

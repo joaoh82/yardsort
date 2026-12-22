@@ -134,6 +134,11 @@ switch (doing) {
         : undefined;
     });
     console.log(`link: ${link}`);
+    if ((await read("/api/status")).host.remote.asksFirst) fail("A new sign-in asks first.");
+    const first = await post("/api/remote/ask-first", { ask: true });
+    if (first.status !== 200) fail(`Asking first answered ${first.status}.`);
+    if (!(await read("/api/status")).host.remote.asksFirst) fail("It does not ask first.");
+    console.log("a new device now waits for an answer");
     break;
   }
   case "pair": {

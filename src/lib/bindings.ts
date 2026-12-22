@@ -398,6 +398,11 @@ export const commands = {
 	 *  both here. Done here even when the server cannot be reached, which the error then says.
 	 */
 	remoteDisable: () => typedError<RemoteStatus, IpcError>(__TAURI_INVOKE("remote_disable")),
+	/**
+	 *  Set whether a new device of this computer's account waits for an answer here. Turned off, those
+	 *  waiting now are let in.
+	 */
+	remoteSetAskFirst: (ask: boolean) => typedError<RemoteStatus, IpcError>(__TAURI_INVOKE("remote_set_ask_first", { ask })),
 	/**  Make a pairing offer: a code to type, and a QR code, good once for five minutes. */
 	remotePair: () => typedError<RemotePairing, IpcError>(__TAURI_INVOKE("remote_pair")),
 	/**
@@ -996,6 +1001,7 @@ export const events = {
 	ptyHostEvent: makeEvent<PtyHostEvent>("pty-host-event"),
 	quitRequested: makeEvent<QuitRequested>("quit-requested"),
 	remoteChangedProjects: makeEvent<RemoteChangedProjects>("remote-changed-projects"),
+	remoteDeviceLetIn: makeEvent<RemoteDeviceLetIn>("remote-device-let-in"),
 	remotePairingRequested: makeEvent<RemotePairingRequested>("remote-pairing-requested"),
 	schedulesChanged: makeEvent<SchedulesChanged>("schedules-changed"),
 	sessionStarted: makeEvent<SessionStarted>("session-started"),
@@ -3360,6 +3366,15 @@ export type RemoteDevice = {
 	approvedAt: number | null,
 };
 
+/**
+ *  A device of this computer's account was let in without asking. The window says so, which is
+ *  how one that is not the person's is seen.
+ */
+export type RemoteDeviceLetIn = {
+	grantId: string,
+	deviceName: string,
+};
+
 /**  A daemon from before leases, kept for the programs running in it, and what replacing it stops. */
 export type RemoteEarlierDaemon = {
 	/**  The Yardsort version that started it. */
@@ -3463,6 +3478,8 @@ export type RemoteStatus = {
 	devices: RemoteDevice[],
 	/**  A sign-in is waiting for the browser. */
 	signingIn: boolean,
+	/**  A new device waits for an answer here. While Remote is off, whether one will once it is on. */
+	askFirst: boolean,
 	/**  Where the host's credential is kept: the OS credential store, or a directory. */
 	credentials: string,
 	/**  Set while this computer's terminals run in a daemon that cannot share them. */

@@ -123,6 +123,12 @@ pub struct RemoteSettings {
     /// home. Without one, `~/Projects`. See [`crate::remote::start::projects_dir`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub projects_dir: Option<String>,
+    /// Whether a new device of this computer's account waits here for a person's yes. `false`
+    /// lets each one in by itself; a new sign-in sets that. Absent, it asks: that is a computer
+    /// signed in before there was a choice, or a file that could not be read.
+    /// See [`RemoteSettings::asks_first`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ask_first: Option<bool>,
 }
 
 /// A host still on a server's books after this computer stopped being it.
@@ -134,6 +140,11 @@ pub struct LeftHost {
 }
 
 impl RemoteSettings {
+    /// Whether a person here answers each new device. Only a `false` that was written says no.
+    pub fn asks_first(&self) -> bool {
+        self.ask_first != Some(false)
+    }
+
     fn is_default(&self) -> bool {
         *self == Self::default()
     }
@@ -760,6 +771,7 @@ mod tests {
                     device_id: "d".into(),
                 }),
                 projects_dir: None,
+                ask_first: None,
             }
         })
         .unwrap();
@@ -770,6 +782,19 @@ mod tests {
         let kept = SettingsFile::load(path).get().remote;
         assert_eq!(kept.name.as_deref(), Some("Workstation"));
         assert_eq!(kept.left_host.unwrap().host_id, "h");
+    }
+
+    #[test]
+    fn a_computer_asks_before_a_device_gets_in_unless_a_file_that_reads_says_not_to() {
+        let (_dir, path) = file();
+        assert!(RemoteSettings::default().asks_first());
+        let file = SettingsFile::load(path.clone());
+        file.update(|s| s.remote.ask_first = Some(false)).unwrap();
+        assert!(!SettingsFile::load(path.clone()).get().remote.asks_first());
+        // The same file, no longer readable: every device waits for a person again.
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, format!("{text}\n[broken")).unwrap();
+        assert!(SettingsFile::load(path).get().remote.asks_first());
     }
 
     #[test]

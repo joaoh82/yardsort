@@ -13,8 +13,11 @@
 //! Remote is on, the pairing code and QR code while one is shown, and the devices let in.
 //!
 //! What a host does at its server is [`remote_host::account`], shared with a headless host; this
-//! is the window's side of it. Only these commands approve a device, and only the desktop calls
-//! them. Nothing in `ys`, and nothing an agent can reach, approves one.
+//! is the window's side of it. Only these commands answer a device or say whether one is asked
+//! about, and only the desktop calls them. Nothing in `ys`, and nothing an agent can reach, does.
+//!
+//! **Asking first** (Settings → Remote), a device waits for the person here. Otherwise one of this
+//! computer's account is let in as it asks, and the window says so ([`RemoteDeviceLetIn`]).
 //!
 //! **A device asking is shown at once.** The relay tells the host on its link
 //! ([`HostNotice`]); the app then asks the server, as Settings → Remote does, and tells the window
@@ -25,7 +28,7 @@ use std::sync::{Arc, OnceLock};
 
 use pty_host::{SessionInfo, SessionState};
 use remote_client::SIGN_IN_TIMEOUT;
-use remote_host::account::{self, Answer, Failure, Home, Remote, Request};
+use remote_host::account::{self, Answer, Failure, Home, LetIn, Remote, Request};
 use remote_proto::account::{DeviceKind, NewDevice, Secret};
 use remote_proto::{Platform, ProjectGrant, Scope};
 use serde::{Deserialize, Serialize};
@@ -140,6 +143,14 @@ impl Home for AppHome {
     fn asked(&self, request: Request) {
         let _ = RemotePairingRequested {
             request: request.into(),
+        }
+        .emit(&self.app);
+    }
+
+    fn let_in(&self, device: LetIn) {
+        let _ = RemoteDeviceLetIn {
+            grant_id: device.grant_id,
+            device_name: device.device_name,
         }
         .emit(&self.app);
     }
@@ -410,6 +421,15 @@ pub struct RemotePairingRequested {
     pub request: RemoteRequest,
 }
 
+/// A device of this computer's account was let in without asking. The window says so, which is
+/// how one that is not the person's is seen.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteDeviceLetIn {
+    pub grant_id: String,
+    pub device_name: String,
+}
+
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteStatus {
@@ -419,6 +439,8 @@ pub struct RemoteStatus {
     pub devices: Vec<RemoteDevice>,
     /// A sign-in is waiting for the browser.
     pub signing_in: bool,
+    /// A new device waits for an answer here. While Remote is off, whether one will once it is on.
+    pub ask_first: bool,
     /// Where the host's credential is kept: the OS credential store, or a directory.
     pub credentials: String,
     /// Set while this computer's terminals run in a daemon that cannot share them.
@@ -518,6 +540,7 @@ pub(crate) fn for_dashboard(app: &AppHandle) -> Option<host_dashboard::RemoteLin
         devices: host::local_grants(&state.store)
             .map(|grants| grants.len())
             .unwrap_or(0),
+        asks_first: state.settings.get().remote.asks_first(),
     })
 }
 
@@ -680,7 +703,13 @@ fn status(app: &AppHandle) -> IpcResult<RemoteStatus> {
             .collect(),
         None => Vec::new(),
     };
+    // A new sign-in lets the account's devices in unless asking was chosen here.
+    let ask_first = match &host {
+        Some(_) => last.asks_first(),
+        None => last.ask_first == Some(true),
+    };
     Ok(RemoteStatus {
+        ask_first,
         host: host.map(|h| RemoteHost {
             server_url: h.server_url,
             name: h.name,
@@ -839,6 +868,17 @@ pub async fn remote_cancel(app: AppHandle) -> IpcResult<RemoteStatus> {
 #[specta::specta]
 pub async fn remote_disable(app: AppHandle) -> IpcResult<RemoteStatus> {
     account::disable(&AppHome::new(&app)).await.map_err(ipc)?;
+    status_of(app).await
+}
+
+/// Set whether a new device of this computer's account waits for an answer here. Turned off, those
+/// waiting now are let in.
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_set_ask_first(app: AppHandle, ask: bool) -> IpcResult<RemoteStatus> {
+    account::set_ask_first(&AppHome::new(&app), ask)
+        .await
+        .map_err(ipc)?;
     status_of(app).await
 }
 

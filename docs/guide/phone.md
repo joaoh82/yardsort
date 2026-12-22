@@ -53,9 +53,10 @@ the computer, not on the phone, so they keep going whatever happens to the conne
    account screen shows the account it signed in to, and **Settings → Remote** on the computer shows
    its own: they must match. Each sign-in asks which account to use, so a browser left signed in as
    someone else does not choose for you.
-3. **A yes at the computer.** **Pair a device** on the computer shows a code. Enter it on the phone,
-   then say yes at the computer and choose whether the phone may only watch or also type, and which
-   projects it reaches. See [Letting a device in](remote.md#letting-a-device-in).
+3. **A code from the computer.** **Pair a device** on the computer shows one. Enter it on the phone,
+   and the phone is let in. If the computer is set to [ask first](remote.md#asking-first), say yes
+   there and choose whether the phone may only watch or also type, and which projects it reaches. See
+   [Letting a device in](remote.md#letting-a-device-in).
 
 The phone reaches your computer through that server. **Whoever runs the server can see what passes
 through it**, so use one you run yourself or one run by someone you trust with that: see

@@ -36,6 +36,7 @@ impl Source for HostSource {
                 link: remote.link,
                 devices: remote.devices,
                 email: remote.email,
+                asks_first: remote.asks_first,
             }),
             terminals: status.terminals,
             notices: status

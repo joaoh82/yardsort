@@ -4,6 +4,8 @@
 //
 //   bun .yardsort/tests/support/host.ts <run dir> sign-in <name>
 //   bun .yardsort/tests/support/host.ts <run dir> pair [watching | window <port> [v|t]]
+//   bun .yardsort/tests/support/host.ts <run dir> sign-in-open <name> | pair-open
+//   bun .yardsort/tests/support/host.ts <run dir> review <project> | ask-first-off
 //   bun .yardsort/tests/support/host.ts <run dir> deletes
 //
 // It signs in to the stand-in, or to `YS_SERVER` when set: a cable to it (cable.ts), say.
@@ -15,6 +17,9 @@
 // `deletes` runs `account delete` at a terminal of the operator's own: first answered with
 // something other than `delete`, which deletes nothing; then confirmed, signed in again by
 // following the address it prints, a wrong address pasted and then the right one.
+//
+// `sign-in` has the computer ask first, so that `pair` answers. `sign-in-open` leaves it letting its
+// account's devices in, and `pair-open` expects the phone in with nobody answering.
 //
 // `yardsort-host` runs through headless.sh: the build headless-build.sh made, on this run's profile.
 
@@ -84,8 +89,11 @@ async function signInIn(browser: string): Promise<string> {
 }
 
 switch (doing) {
-  case "sign-in": {
-    const signing = Bun.spawn([...HOST, "sign-in", server, "--name", named], {
+  case "sign-in":
+  case "sign-in-open": {
+    // Asking first unless the test is about a computer that lets its account's devices in.
+    const first = doing === "sign-in" ? ["--ask-first"] : [];
+    const signing = Bun.spawn([...HOST, "sign-in", server, "--name", named, ...first], {
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
@@ -103,6 +111,39 @@ switch (doing) {
     await signing.stdin.flush();
     await out.until(/Signed in as /);
     process.exit(await signing.exited);
+    break;
+  }
+  case "ask-first-off":
+  case "review": {
+    // Both need a terminal of the operator's own. Review mode prints why it will not start.
+    const words = doing === "review" ? `pair --review ${named} --yes` : "ask-first off";
+    const asked = Bun.spawnSync(["script", "-qefc", `${HOST.join(" ")} ${words}`, "/dev/null"], {
+      stdin: "ignore",
+      stdout: "inherit",
+      stderr: "inherit",
+      env: own(),
+    });
+    process.exit(asked.exitCode);
+    break;
+  }
+  case "pair-open": {
+    // The device enters the code and is let in: nobody here answers.
+    const pairing = Bun.spawn(["script", "-qefc", `${HOST.join(" ")} pair`, "/dev/null"], {
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "inherit",
+      env: own(),
+    });
+    const out = reading(pairing.stdout);
+    const [, code] = await out.until(/^ {2}([A-Z0-9-]{6,})\s*$/m);
+    writeFileSync(join(dir, "pairing-code"), code);
+    const asking = Bun.spawnSync(["bun", ".yardsort/tests/support/phone.ts", dir, "ask"], {
+      stdout: "inherit",
+      stderr: "inherit",
+    });
+    if (asking.exitCode !== 0) throw new Error("The device could not ask.");
+    await out.until(/was let in\. It reaches this computer now\./);
+    process.exit(await pairing.exited);
     break;
   }
   case "pair": {

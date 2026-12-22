@@ -245,9 +245,10 @@ impl Visitor {
 
     /// The kind of device on this channel.
     ///
-    /// The host's own device is always a host. A kind stored when the person approved this
-    /// device wins: a relay kind that differs cannot decide. A pairing with no stored kind
-    /// trusts the relay. A missing relay kind arrives as [`DeviceKind::Other`] and cannot decide.
+    /// The host's own device is always a host. Another computer is a computer, whichever of the
+    /// two it signed in as: its one sign-in is a host at the server too. A kind stored when this
+    /// device was let in wins: a relay kind that differs cannot decide. A pairing with no stored
+    /// kind trusts the relay. A missing relay kind arrives as [`DeviceKind::Other`] and cannot decide.
     pub fn set_kind(&mut self, store: &Store, reported: remote_proto::account::DeviceKind) {
         use remote_proto::account::DeviceKind;
         if store
@@ -264,6 +265,9 @@ impl Visitor {
             Ok(Some(recorded)) => recorded,
             _ => reported,
         };
+        if self.kind == DeviceKind::Host {
+            self.kind = DeviceKind::Computer;
+        }
     }
 
     pub fn device(&self) -> &DeviceId {

@@ -181,6 +181,7 @@ fn ipc_builder() -> Builder<tauri::Wry> {
             remote::remote_enable,
             remote::remote_cancel,
             remote::remote_disable,
+            remote::remote_set_ask_first,
             remote::remote_pair,
             remote::remote_export,
             remote::remote_delete_account,
@@ -360,6 +361,7 @@ fn ipc_builder() -> Builder<tauri::Wry> {
             triggers::commands::TriggersChanged,
             notifications::NotificationsChanged,
             remote::RemotePairingRequested,
+            remote::RemoteDeviceLetIn,
             remote::RemoteChangedProjects,
             remote::sync::SyncChanged,
             computers::OtherComputersChanged

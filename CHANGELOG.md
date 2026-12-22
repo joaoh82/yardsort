@@ -18,6 +18,12 @@ has the downloads and the full commit lists.
   fixes it.
 - **A sign-in is not lost to a slow network.** When the server's answer to renewing a sign-in went
   missing, the app and the phone tried again too late, and the server signed the device out.
+- **A computer you sign in to Remote lets your own devices in.** Every device signed in to the same
+  account can use it, to watch and to type, with nobody at the computer to answer, and you are told
+  when one gets in. To answer each one as before, tick **Ask here before a new device gets in**, or
+  run `yardsort-host ask-first on` on a computer with no screen. A computer that is already signed in
+  goes on asking until you change it. `yardsort-host pair --review` now runs only on a computer that
+  asks first. See [Letting a device in](docs/guide/remote.md#letting-a-device-in).
 
 ## 0.40.0
 

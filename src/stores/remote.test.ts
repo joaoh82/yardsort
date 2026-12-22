@@ -60,3 +60,16 @@ it("lets a request go when it lapses, or when the server no longer has it waitin
   useRemoteStore.getState().told(tablet);
   expect(useRemoteStore.getState().asking).toEqual([tablet]);
 });
+
+it("says a device was let in, once, until the devices are looked at", () => {
+  const focus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  const device = { grantId: "g-3", deviceName: "Ana's phone" };
+  useRemoteStore.getState().letIn(device);
+  useRemoteStore.getState().letIn(device);
+  expect(useRemoteStore.getState().joined).toEqual([device]);
+  expect(native.notify).toHaveBeenCalledTimes(1);
+  expect(native.notify.mock.calls[0]?.[0]).toBe("Ana's phone can now use this computer");
+  useRemoteStore.getState().seen();
+  expect(useRemoteStore.getState().joined).toEqual([]);
+  focus.mockRestore();
+});
