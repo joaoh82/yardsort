@@ -37,7 +37,9 @@ when, and the errors.
 
 ## Turning it on
 
-Open **Settings**, then **Remote**. Give the server's address and a name for this computer, then press
+Open **Settings**, then **Remote**. The server's address starts as Yardsort's own,
+`https://remote.yardsort.sh`, or the one Remote was last on; type over it to use another. Give a name
+for this computer, then press
 **Turn on and sign in**, which opens your browser. The identity provider asks which account to sign in
 as, even when the browser is already signed in to one: pick yours. Its sign-in is kept in this
 computer's credential store, and the section says where. While it is on, Yardsort keeps a link to the
@@ -334,8 +336,8 @@ computer's agents to start.
 
 1. In **Settings → Remote**, under **Other computers**, give the server the other computer is signed in
    to and a name for this one, then press **Sign in to reach other computers**, which opens your
-   browser, and asks which account to sign in as. The server is filled in for you when this computer
-   is a host on one. Its **Account:** line says which account this sign-in is in: the same as the
+   browser, and asks which account to sign in as. The server is filled in for you: the one this
+   computer is a host on, or else Yardsort's own. Its **Account:** line says which account this sign-in is in: the same as the
    other computer's, or its code is not found.
 2. On the other computer, show a code: **Pair a device** in its **Settings → Remote**, or
    `yardsort-host pair` on one with no screen.

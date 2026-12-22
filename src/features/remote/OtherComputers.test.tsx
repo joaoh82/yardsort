@@ -1264,6 +1264,16 @@ describe("Settings → Remote → Other computers", () => {
     );
   });
 
+  it("offers Yardsort's own server when this computer is a host on none", async () => {
+    const none = { ...signedOut, suggestedServerUrl: null };
+    core.otherComputers.mockResolvedValue(none);
+    useOtherComputersStore.setState({ status: none });
+    render(<OtherComputersSettings />);
+    expect(screen.getByRole("textbox", { name: /Server/ })).toHaveValue(
+      "https://remote.yardsort.sh",
+    );
+  });
+
   it("says which account it signed in to, which need not be the host's", async () => {
     const signedIn = {
       ...paired,
