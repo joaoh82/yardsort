@@ -17,7 +17,7 @@
 //! (`http://127.0.0.1:8787`), which is how a development server runs. Certificates are checked
 //! against the operating system's roots; there is no switch to skip that.
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -42,6 +42,16 @@ pub use relay::{Incoming, LinkReader, LinkWriter, RelayLink};
 
 /// How long one request may take.
 const TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a refresh may take. The server takes the same refresh credential once more within 30
+/// seconds, for an answer lost on the way, and after that signs the device out as one whose
+/// credential was copied: given up on early enough, the next try is still in time.
+const REFRESH_TIMEOUT: Duration = Duration::from_secs(12);
+/// How long reaching the server may take, of that. A computer that just woke, or changed network,
+/// has a try or two that go nowhere, and each one that waits is time it cannot be reached.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a connection is kept for the next request. Short: one that died without a word, as in
+/// a sleep, looks as good as any until a request on it runs out its [`TIMEOUT`].
+const KEEP_IDLE: Duration = Duration::from_secs(15);
 /// How long a person has to sign in at the provider. The server keeps a sign-in for ten minutes.
 pub const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(600);
 /// An access credential is refreshed this long before it would lapse.
@@ -125,6 +135,8 @@ impl Client {
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(TIMEOUT)
+            .connect_timeout(CONNECT_TIMEOUT)
+            .pool_idle_timeout(KEEP_IDLE)
             .user_agent(concat!("Yardsort/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|e| ClientError::Invalid(chain(&e)))?;
@@ -183,8 +195,13 @@ impl Client {
         let request = TokenRequest::Refresh {
             refresh: refresh.clone(),
         };
-        self.send(self.http.post(self.url("v1/token")?).json(&request))
-            .await
+        self.send(
+            self.http
+                .post(self.url("v1/token")?)
+                .timeout(REFRESH_TIMEOUT)
+                .json(&request),
+        )
+        .await
     }
 
     /// `GET /v1/devices`.
@@ -568,15 +585,15 @@ pub struct Session {
     pub client: Client,
     pub device: DeviceId,
     access: Secret,
-    /// When `access` should be refreshed, on this process's clock.
-    refresh_at: tokio::time::Instant,
+    /// When `access` should be refreshed.
+    refresh_at: Due,
     refresh: Secret,
 }
 
 impl Session {
     /// From credentials the server just issued.
     pub fn new(client: Client, credentials: Credentials) -> Self {
-        let refresh_at = refresh_at(credentials.access_expires_in_ms);
+        let refresh_at = Due::before(credentials.access_expires_in_ms);
         Self {
             client,
             device: credentials.device,
@@ -601,9 +618,9 @@ impl Session {
         &mut self,
         keep: impl FnOnce(&Secret) -> std::result::Result<(), String>,
     ) -> Result<Secret> {
-        if tokio::time::Instant::now() >= self.refresh_at {
+        if self.refresh_at.passed() {
             let credentials = self.client.refresh(&self.refresh).await?;
-            self.refresh_at = refresh_at(credentials.access_expires_in_ms);
+            self.refresh_at = Due::before(credentials.access_expires_in_ms);
             self.access = credentials.access;
             self.refresh = credentials.refresh;
             keep(&self.refresh).map_err(ClientError::NotKept)?;
@@ -617,9 +634,28 @@ impl Session {
     }
 }
 
-fn refresh_at(expires_in_ms: u64) -> tokio::time::Instant {
-    tokio::time::Instant::now()
-        + Duration::from_millis(expires_in_ms.saturating_sub(REFRESH_MARGIN_MS))
+/// When something lapses, by this process's clock and by the one on the wall, whichever says so
+/// first. The first stands still while the computer sleeps, and the server's does not: access that
+/// lapsed in a sleep would be presented as good, and the refusal read as being signed out. The
+/// second can be set back.
+struct Due {
+    ran: tokio::time::Instant,
+    wall: SystemTime,
+}
+
+impl Due {
+    /// A little before a credential that lapses in `expires_in_ms` does.
+    fn before(expires_in_ms: u64) -> Self {
+        let left = Duration::from_millis(expires_in_ms.saturating_sub(REFRESH_MARGIN_MS));
+        Self {
+            ran: tokio::time::Instant::now() + left,
+            wall: SystemTime::now() + left,
+        }
+    }
+
+    fn passed(&self) -> bool {
+        tokio::time::Instant::now() >= self.ran || SystemTime::now() >= self.wall
+    }
 }
 
 /// HTTPS, or plain HTTP to a loopback address written as one.
@@ -1126,5 +1162,21 @@ mod tests {
         assert_eq!(presented.recv().await.unwrap(), "ys1.rt.2");
         assert_eq!(access.expose(), "ys1.at.3");
         assert_eq!(kept.as_deref(), Some("ys1.rt.3"));
+    }
+
+    #[tokio::test]
+    async fn access_that_lapsed_while_the_computer_slept_is_refreshed() {
+        let (client, _presented) = token_server().await;
+        let mut session = Session::resume(client, &Secret::new("ys1.rt.0"))
+            .await
+            .unwrap();
+        session.refresh_at = Due::before(15 * 60_000);
+        let access = session.access(|_| Ok(())).await.unwrap();
+        assert_eq!(access.expose(), "ys1.at.1", "still good");
+
+        // A night asleep: the clock on the wall went on, and this process's did not.
+        session.refresh_at.wall -= Duration::from_secs(7 * 3600);
+        let access = session.access(|_| Ok(())).await.unwrap();
+        assert_eq!(access.expose(), "ys1.at.2");
     }
 }

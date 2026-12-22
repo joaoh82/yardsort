@@ -54,6 +54,12 @@ import { Secret } from "./secret.ts";
 
 /** How long one request may take. */
 const TIMEOUT_MS = 30_000;
+/**
+ * How long a refresh may take. The server takes the same refresh credential once more within 30
+ * seconds, for an answer lost on the way, and after that signs the device out as one whose
+ * credential was copied: given up on early enough, the next try is still in time.
+ */
+const REFRESH_TIMEOUT_MS = 12_000;
 /** The most a JSON answer may hold. The server's are far smaller. */
 const MAX_ANSWER = 1024 * 1024;
 /**
@@ -248,7 +254,10 @@ export class Client {
 
   /** `POST /v1/token` with a refresh credential. The answer's refresh credential replaces it. */
   refresh(refresh: Secret): Promise<Credentials> {
-    return this.#token({ grant: "refresh", refresh });
+    return this.#token(
+      { grant: "refresh", refresh },
+      Math.min(this.#timeoutMs, REFRESH_TIMEOUT_MS),
+    );
   }
 
   /** `GET /v1/devices`. */
@@ -379,10 +388,10 @@ export class Client {
     return this.#send("POST", "v1/relay/tickets", relayTicket, { access, body });
   }
 
-  #token(request: TokenRequest): Promise<Credentials> {
+  #token(request: TokenRequest, timeoutMs = this.#timeoutMs): Promise<Credentials> {
     const invalid = validateTokenRequest(request);
     if (invalid) return Promise.reject(new ClientError("invalid", invalid));
-    return this.#send("POST", "v1/token", credentials, { body: request });
+    return this.#send("POST", "v1/token", credentials, { body: request, timeoutMs });
   }
 
   #needCrypto(): Crypto {
@@ -396,14 +405,18 @@ export class Client {
     method: "GET" | "POST",
     path: string,
     decoder: Decoder<T> | null,
-    { access, body }: { access?: Secret; body?: unknown } = {},
+    {
+      access,
+      body,
+      timeoutMs = this.#timeoutMs,
+    }: { access?: Secret; body?: unknown; timeoutMs?: number } = {},
   ): Promise<T> {
     const headers: Record<string, string> = { accept: "application/json" };
     if (access) headers.authorization = `Bearer ${access.expose()}`;
     if (body !== undefined) headers["content-type"] = "application/json";
     if (this.#userAgent) headers["user-agent"] = this.#userAgent;
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), this.#timeoutMs);
+    const timer = setTimeout(() => abort.abort(), timeoutMs);
     let answer: globalThis.Response;
     let text: string;
     try {

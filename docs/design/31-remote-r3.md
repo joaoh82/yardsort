@@ -648,7 +648,7 @@ the same day. The server needed no change, so staging needs no deploy; the stand
 - **Online is what the socket says** (`src/lib/presence.ts`, §5). A computer is online while a
   channel to it is open, offline with when it was last seen when the relay says so, and
   reconnecting in between, waiting 2 seconds, doubling up to 30. An offline computer is asked
-  about again every 15 seconds. A computer that no longer lets this phone in (4003, 4010,
+  about again every 15 seconds (5 since 2026-12-22). A computer that no longer lets this phone in (4003, 4010,
   `forbidden`, `not_found`) is not asked again until the next start, and the list is read again.
   Channels are held only while the list is on screen and the app is in the foreground.
 - **Left for later:** the small cache of computers (§5) comes with slice 4's workspaces, and telling

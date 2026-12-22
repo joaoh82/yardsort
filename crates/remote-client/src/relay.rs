@@ -21,6 +21,7 @@ use remote_proto::relay::{
 };
 use remote_proto::HostId;
 use tokio::net::TcpStream;
+use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::{CloseFrame, WebSocketConfig};
 use tokio_tungstenite::tungstenite::Message;
@@ -30,8 +31,9 @@ use crate::{chain, Client, ClientError, Result};
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
-/// How long opening the socket and hearing the relay's greeting may take.
-const OPEN_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long opening the socket and hearing the relay's greeting may take. Short enough that a try
+/// made as the network comes back does not use up the time the next one would have worked in.
+const OPEN_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// A connected relay socket, as its two halves.
 pub struct RelayLink {
@@ -52,15 +54,36 @@ pub struct LinkReader {
     stream: SplitStream<Socket>,
     /// The close frame's code, once one came.
     close_code: Option<u16>,
+    /// When anything at all last arrived, a ping included.
+    heard_at: Instant,
+    /// When the socket is taken to be dead, unless something arrives first. Kept here and not in
+    /// [`next`](Self::next): a caller that waits on something else too drops that call and makes
+    /// it again, and the time the socket has been silent must not start over each time.
+    dead_at: Instant,
 }
 
 impl LinkReader {
+    fn new(stream: SplitStream<Socket>) -> Self {
+        let now = Instant::now();
+        Self {
+            stream,
+            close_code: None,
+            heard_at: now,
+            dead_at: now + Duration::from_millis(SILENCE_MS),
+        }
+    }
+
     /// The next message, or why the socket closed. Pings are answered and not shown. A socket
-    /// that says nothing at all for [`SILENCE_MS`] is taken to be dead.
+    /// that says nothing at all for [`SILENCE_MS`] is taken to be dead, however many times this
+    /// was called meanwhile: it can be dropped and called again, as in a `select!`.
     pub async fn next(&mut self) -> std::result::Result<Incoming, CloseReason> {
-        let silence = Duration::from_millis(SILENCE_MS);
         loop {
-            match tokio::time::timeout(silence, self.stream.next()).await {
+            let arrived = tokio::time::timeout_at(self.dead_at, self.stream.next()).await;
+            if matches!(arrived, Ok(Some(Ok(_)))) {
+                self.heard_at = Instant::now();
+                self.dead_at = self.heard_at + Duration::from_millis(SILENCE_MS);
+            }
+            match arrived {
                 Err(_) | Ok(None) | Ok(Some(Err(_))) => return Err(CloseReason::Gone),
                 Ok(Some(Ok(Message::Text(text)))) => return Ok(Incoming::Text(text.to_string())),
                 Ok(Some(Ok(Message::Binary(bytes)))) => return Ok(Incoming::Binary(bytes.into())),
@@ -75,6 +98,17 @@ impl LinkReader {
                 Ok(Some(Ok(_))) => {}
             }
         }
+    }
+
+    /// How long nothing at all has arrived.
+    pub fn quiet_for(&self) -> Duration {
+        self.heard_at.elapsed()
+    }
+
+    /// Take the socket to be dead unless something arrives `within` this long, or sooner if it
+    /// was to be already. For after a [`LinkWriter::ping`], which a live one answers at once.
+    pub fn expect_within(&mut self, within: Duration) {
+        self.dead_at = self.dead_at.min(Instant::now() + within);
     }
 
     /// Why the socket closed, in a few words: [`CloseReason::text`], and the close frame's code
@@ -97,6 +131,11 @@ impl LinkWriter {
 
     pub async fn binary(&mut self, bytes: Vec<u8>) -> Result<()> {
         self.send(Message::Binary(bytes.into())).await
+    }
+
+    /// Ask the other end whether it is there: anything it answers with counts as heard.
+    pub async fn ping(&mut self) -> Result<()> {
+        self.send(Message::Ping(Vec::new().into())).await
     }
 
     /// Say goodbye and close the socket.
@@ -169,10 +208,7 @@ impl Client {
         .await
         .map_err(|e| ClientError::Unreachable(chain(&e)))?;
         let (writer, reader) = socket.split();
-        let mut reader = LinkReader {
-            stream: reader,
-            close_code: None,
-        };
+        let mut reader = LinkReader::new(reader);
         let mut writer = LinkWriter(writer);
         let presented = serde_json::to_string(&Presented { ticket }).expect("serialises");
         writer.text(presented).await?;

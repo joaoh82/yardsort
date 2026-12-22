@@ -283,7 +283,8 @@ upgrade — the way back to the version before it ([above](#going-back-to-the-ol
 your terminals. It is replaced each time one starts.
 
 `remote.log`, beside it too, is what Remote's link to the server said, each line with its time in
-UTC: when it connected, and when it lost the link or stopped trying, and why. Nothing a device
+UTC: when it connected, when it woke from sleep and checked the link, and when it lost the link or
+stopped trying, and why. Nothing a device
 sees or types is in it. Past 256 KB it moves to `remote.log.1`, replacing the one before.
 
 `ys doctor` prints all of these for your machine, which is quicker than reading the table.

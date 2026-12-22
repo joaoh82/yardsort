@@ -3,7 +3,7 @@
 
 // The HTTP client and the session, against small real servers on this machine.
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import {
   challengeFor,
@@ -142,6 +142,21 @@ describe("answers", () => {
     expect(((await client.describe().catch((e: unknown) => e)) as ClientError).kind).toBe(
       "timedOut",
     );
+  });
+
+  test("a refresh is given up on in time for the server to take the next try", async () => {
+    // The server takes a refresh credential again for 30 seconds (REFRESH_RETRY_MS).
+    const base = serve(() => Response.json({}));
+    const timers = spyOn(globalThis, "setTimeout");
+    try {
+      const refresh = new Client(base).refresh(new Secret("ys1.rt.one"));
+      const longest = Math.max(...timers.mock.calls.map(([, ms]) => Number(ms ?? 0)));
+      await refresh.catch(() => {});
+      expect(longest).toBeGreaterThan(0);
+      expect(longest * 2).toBeLessThan(30_000);
+    } finally {
+      timers.mockRestore();
+    }
   });
 
   test("the access credential goes in the header, nowhere else", async () => {

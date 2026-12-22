@@ -71,7 +71,7 @@ pub const WAITING_RELIST: Duration = Duration::from_secs(3);
 /// How often they are asked for again otherwise, so one taken back is seen to be.
 pub const IDLE_RELIST: Duration = Duration::from_secs(60);
 const FIRST_BACKOFF: Duration = Duration::from_secs(1);
-const MAX_BACKOFF: Duration = Duration::from_secs(60);
+const MAX_BACKOFF: Duration = Duration::from_secs(15);
 /// A link that lasted this long was a good one: the next failure starts the waits over.
 const STEADY: Duration = Duration::from_secs(60);
 

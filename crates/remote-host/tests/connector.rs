@@ -2,7 +2,9 @@
 //! PTYs: devices come through the link, a failed link lets go of everything they held while the
 //! programs run on, and the connector comes back by itself. Activity a device follows reaches it
 //! without its asking again. The relay's notices reach the host, and ones it does not know are
-//! let be. A link closed by something in between says the code it was closed with.
+//! let be. A link closed by something in between says the code it was closed with. A link that died
+//! without a word is given up and opened again, one that is only quiet is kept, and a device's long
+//! request does not hold the next link up.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -14,7 +16,7 @@ use axum::{Json, Router};
 use futures_util::StreamExt;
 use pty_host::{Controller, LaunchPlan, PtyHost, SessionState};
 use remote_client::Client;
-use remote_host::{Access, AccessFuture, Connector, Serving, Status};
+use remote_host::{Access, AccessFuture, Connector, Serving, Status, Timing};
 use remote_proto::account::Secret;
 use remote_proto::relay::{
     ChannelOpen, CloseReason, Greeting, HostNotice, LinkFrame, NOTICE_CHANNEL,
@@ -510,5 +512,129 @@ async fn a_link_closed_by_something_in_between_says_its_code() {
 
     // And connects again by itself.
     let _socket = relay.next_socket().await;
+    connector.stop().await;
+}
+
+/// Looks at the link many times within the silence it allows, as the real timing does.
+const QUICK: Timing = Timing {
+    look: Duration::from_millis(50),
+    quiet: Duration::from_millis(300),
+    answer: Duration::from_millis(500),
+};
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_that_died_without_a_word_is_given_up_and_opened_again() {
+    let mut relay = FakeRelay::start().await;
+    let here = here();
+    let connector = Connector::with_timing(
+        HostId::new("host-test").unwrap(),
+        Arc::new(Credentials(relay.base.clone())),
+        Arc::clone(&here) as Arc<dyn Serving>,
+        QUICK,
+    );
+    // Held open and never read: nothing arrives from it, no close and no answer to a ping, as
+    // from a relay that let go of this computer while it slept.
+    let _dead = relay.next_socket().await;
+
+    let mut socket = relay.next_socket().await;
+    send(&mut socket, open(1, "g-phone")).await;
+    say(
+        &mut socket,
+        1,
+        json!({"client": "test-phone/1", "protocols": [1]}),
+    )
+    .await;
+    let (_, welcome) = text(&mut socket).await;
+    assert!(welcome.get("welcome").is_some(), "{welcome}");
+    drop(socket);
+    connector.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_that_is_only_quiet_is_kept() {
+    let mut relay = FakeRelay::start().await;
+    let here = here();
+    let connector = Connector::with_timing(
+        HostId::new("host-test").unwrap(),
+        Arc::new(Credentials(relay.base.clone())),
+        Arc::clone(&here) as Arc<dyn Serving>,
+        QUICK,
+    );
+    let mut socket = relay.next_socket().await;
+    // Reading answers pings, and nothing else is said for several times what is allowed.
+    let mut pings = 0;
+    let _ = tokio::time::timeout(Duration::from_secs(3), async {
+        while let Some(message) = socket.next().await {
+            match message.expect("the link was given up") {
+                Message::Ping(_) => pings += 1,
+                other => panic!("the host said {other:?}"),
+            }
+        }
+        panic!("the link closed");
+    })
+    .await;
+    assert!(pings >= 2, "asked {pings} times");
+    assert_eq!(connector.status(), Status::Connected { devices: 0 });
+    assert!(relay.sockets.try_recv().is_err(), "a second link");
+    drop(socket);
+    connector.stop().await;
+}
+
+/// A host whose answers wait until the test lets them go.
+struct Busy {
+    here: Arc<Here>,
+    held: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+}
+
+impl Serving for Busy {
+    fn with(&self, f: &mut dyn FnMut(&Context<'_>)) {
+        let held = self.held.lock().unwrap().take();
+        if let Some(held) = held {
+            let _ = held.recv();
+        }
+        self.here.with(f);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_devices_long_request_does_not_hold_up_the_next_link() {
+    let mut relay = FakeRelay::start().await;
+    let (let_go, held) = std::sync::mpsc::channel();
+    let busy = Arc::new(Busy {
+        here: here(),
+        held: Mutex::new(Some(held)),
+    });
+    let connector = Connector::start(
+        HostId::new("host-test").unwrap(),
+        Arc::new(Credentials(relay.base.clone())),
+        Arc::clone(&busy) as Arc<dyn Serving>,
+    );
+    let mut socket = relay.next_socket().await;
+    send(&mut socket, open(1, "g-phone")).await;
+    tokio::task::spawn_blocking({
+        let busy = Arc::clone(&busy);
+        move || {
+            until("the channel is at work", || {
+                busy.held.lock().unwrap().is_none()
+            })
+        }
+    })
+    .await
+    .unwrap();
+
+    // The link goes while the channel is still at it, and another device gets in all the same.
+    drop(socket);
+    let mut socket = relay.next_socket().await;
+    send(&mut socket, open(2, "g-phone")).await;
+    say(
+        &mut socket,
+        2,
+        json!({"client": "test-phone/1", "protocols": [1]}),
+    )
+    .await;
+    let (channel, _welcome) = text(&mut socket).await;
+    assert_eq!(channel, 2);
+    let_go.send(()).unwrap();
+    drop(socket);
     connector.stop().await;
 }

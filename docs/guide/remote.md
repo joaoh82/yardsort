@@ -220,7 +220,10 @@ control is not taken back: press **Take control** again once it is back.
 
 On the phone, a computer is **Online** while the phone holds a connection to it, and **Reconnecting**
 while it tries again. It shows **Offline, last seen** and when, once the server says the computer is
-not connected to it: a computer that is asleep, shut down or off the network. Offline does not say
+not connected to it: a computer that is asleep, shut down or off the network, or where Yardsort is
+not open. The phone asks again every few seconds while you look. A computer that wakes, or whose
+network changes, finds out for itself that its link to the server died and opens a new one, usually
+within half a minute; nothing needs restarting. Offline does not say
 whether what runs there stopped: losing the connection stops nothing, and a computer that sleeps or
 shuts down stops its agents with it. What the phone last read from the computer, such as a
 workspace's conversations, approved memory or a workflow run, stays on its screen marked **As of**
