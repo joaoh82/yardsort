@@ -17,6 +17,9 @@ import { issuerHost } from "../lib/format";
 import { Body, Button, Card, Field, Mono, Problem, Screen, Title } from "../ui/parts";
 import { SettingsCorner } from "../ui/settings-corner";
 
+/** The server Yardsort runs, which the address starts as. Anyone using another one types over it. */
+const DEFAULT_SERVER = "https://remote.yardsort.sh";
+
 export default function Connect() {
   const { accounts, browser, deviceName: suggested, incoming } = useApp();
   const snapshot = useSnapshot();
@@ -26,7 +29,7 @@ export default function Connect() {
   const held = useSyncExternalStore(incoming.subscribe, incoming.get);
   // With a link waiting, back to the pair screen it was asked about on, not to a second one.
   const onward = () => (held ? router.dismissTo("/pair") : router.replace("/account"));
-  const [address, setAddress] = useState(params.address ?? "");
+  const [address, setAddress] = useState(params.address ?? DEFAULT_SERVER);
   const [found, setFound] = useState<Found | null>(null);
   const [deviceName, setDeviceName] = useState(suggested);
   const [busy, setBusy] = useState<"lookingUp" | "signingIn" | null>(null);
@@ -81,7 +84,8 @@ export default function Connect() {
       <Title>Connect to a server</Title>
       <Body muted>
         Yardsort reaches your computers through a server you sign in to: one you run yourself, or
-        one run for you. Type its address as its operator gave it.
+        one run for you. Yardsort’s own is filled in; for another, type its address as its operator
+        gave it.
       </Body>
       {held && <Body>After you sign in, this phone asks the computer to let it in.</Body>}
 

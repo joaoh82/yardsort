@@ -4,6 +4,7 @@ import { useOtherComputersStore } from "@/stores/otherComputers";
 import { buttonClass, Field, inputClass, primaryButtonClass } from "./fields";
 import { pairingText } from "@/features/sidebar/otherComputersText";
 import { AccountLine } from "./AccountLine";
+import { DEFAULT_SERVER } from "./defaultServer";
 
 /**
  * Remote the other way round: this computer reaching other hosts, as a phone does. It signs in as a
@@ -14,7 +15,8 @@ export function OtherComputersSettings() {
   const status = useOtherComputersStore((s) => s.status);
   const error = useOtherComputersStore((s) => s.error);
   const run = useOtherComputersStore((s) => s.run);
-  // `null` until typed in: until then, the server and name this computer is a host by.
+  // `null` until typed in: until then, the server and name this computer is a host by, or
+  // Yardsort's own server.
   const [typedServer, setServer] = useState<string | null>(null);
   const [typedName, setName] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -25,7 +27,7 @@ export function OtherComputersSettings() {
   }, []);
 
   if (!status) return null;
-  const server = typedServer ?? status.suggestedServerUrl ?? "";
+  const server = typedServer ?? (status.suggestedServerUrl || DEFAULT_SERVER);
   const name = typedName ?? status.suggestedName ?? "";
   const act = async (action: () => Promise<Awaited<ReturnType<typeof ipc.otherComputers>>>) => {
     setBusy(true);

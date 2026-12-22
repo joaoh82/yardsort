@@ -194,6 +194,16 @@ describe("Connect", () => {
     expect(server.asked).toEqual(["GET /v1/server"]);
   });
 
+  test("the address starts as Yardsort's own server, and another can be typed over it", async () => {
+    const { server } = await start();
+    const field = await screen.findByLabelText("Server address");
+    expect(field.props.value).toBe("https://remote.yardsort.sh");
+    await fireEvent.changeText(field, "https://remote.example.com");
+    await fireEvent.press(screen.getByRole("button", { name: "Look up" }));
+    expect(await screen.findByText("Example Remote")).toBeTruthy();
+    expect(server.asked).toEqual(["GET /v1/server"]);
+  });
+
   test("an address that is not a server's says why", async () => {
     await start();
     await fireEvent.changeText(

@@ -18,6 +18,10 @@ has the downloads and the full commit lists.
   fixes it.
 - **A sign-in is not lost to a slow network.** When the server's answer to renewing a sign-in went
   missing, the app and the phone tried again too late, and the server signed the device out.
+- **Remote starts with Yardsort's server filled in.** The **Server** field in **Settings → Remote**,
+  and under **Other computers**, starts as `https://remote.yardsort.sh` when there is no server to
+  offer already; type over it to use another. See
+  [Turning it on](docs/guide/remote.md#turning-it-on).
 
 ## 0.40.0
 

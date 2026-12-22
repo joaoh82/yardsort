@@ -97,6 +97,7 @@ it("turns on with the server and name given, then shows this computer", async ()
   render(<RemoteSettings />);
   const button = await screen.findByRole("button", { name: "Turn on and sign in" });
   expect(button).toBeDisabled();
+  await userEvent.clear(screen.getByRole("textbox", { name: "Server" }));
   await userEvent.type(
     screen.getByRole("textbox", { name: "Server" }),
     "https://remote.example.com",
@@ -143,13 +144,23 @@ it("offers the server and name it was last turned on with", async () => {
   expect(core.remoteEnable).toHaveBeenCalledWith("https://remote.example.com", "Workstation");
 });
 
+it("starts with Yardsort's own server when Remote was never on", async () => {
+  render(<RemoteSettings />);
+  await waitFor(() =>
+    expect(screen.getByRole("textbox", { name: "Server" })).toHaveValue(
+      "https://remote.yardsort.sh",
+    ),
+  );
+});
+
 it("says why turning on failed", async () => {
   core.remoteEnable.mockRejectedValue({
     code: "remote_address",
     message: "A server's address starts with https://",
   });
   render(<RemoteSettings />);
-  await userEvent.type(await screen.findByRole("textbox", { name: "Server" }), "http://x");
+  await userEvent.clear(await screen.findByRole("textbox", { name: "Server" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Server" }), "http://x");
   await userEvent.type(screen.getByRole("textbox", { name: "Name this computer" }), "W");
   await userEvent.click(screen.getByRole("button", { name: "Turn on and sign in" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("starts with https://");
