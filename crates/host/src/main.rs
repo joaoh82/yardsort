@@ -107,9 +107,9 @@ mod cli {
         /// Show a code for a device to pair with, and answer it when it asks. Only from a
         /// terminal on this computer that no agent runs in.
         Pair {
-            /// Review mode, for an app store's reviewers: keep a code on offer, and let in every
-            /// device of this account that enters one to watch this project alone, by name or id,
-            /// without asking. Until stopped. Only on an account made for review.
+            /// Review mode, for an app store's reviewers: let in every device of this account that
+            /// asks, by itself or with the code kept on offer, to watch this project alone, by name
+            /// or id, without asking you. Until stopped. Only on an account made for review.
             #[arg(long, value_name = "PROJECT")]
             review: Option<String>,
             /// In review mode, let devices type into the project's terminals too.

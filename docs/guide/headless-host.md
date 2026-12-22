@@ -512,11 +512,12 @@ It needs this computer to [ask first](#asking-first), and refuses to run otherwi
 lets in every device of its account would let a reviewer reach all of it.
 
 It says what it will do and asks you to confirm (`--yes` skips the question), then keeps a code on
-offer until you stop it. Every device that enters one is let in at once, **to watch the one project
-named** (`demo` here, by the name or id `ys project list` shows), and nothing else: no other
+offer until you stop it. Every device signed in to the account is let in at once, **to watch the one
+project named** (`demo` here, by the name or id `ys project list` shows), and nothing else: no other
 project, no workflow decisions, and no typing unless you add `--typing`, and even then only for a
-device that asked to type. A code that is used or lapses is replaced by a new one, and each device
-let in is printed with its name.
+device that asked to type. A phone asks by itself once it signs in, so it needs no code; the code is
+for one with an older app, or one whose access was taken back. A code that is used or lapses is
+replaced by a new one, and each device let in is printed with its name.
 
 `--page` also serves the code on a web page at that address, with its QR code, refreshed every ten
 seconds: that page, and nothing else, for the reviewers to open from anywhere. Put it behind an

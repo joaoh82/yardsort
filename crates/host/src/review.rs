@@ -2,11 +2,12 @@
 //! review account's sign-in but no one at this computer to answer them.
 //!
 //! The operator starts it at a terminal of their own, as `pair`, and says once what to give: one
-//! project, to watch (and, with `--typing`, to type into). From then on it keeps a code on offer,
-//! and lets in every device that redeems one with exactly that, without asking. Only a device
-//! signed in to this computer's own account can redeem its code (the server answers any other
-//! account's as if there were none), so a code shown to the world lets nobody else in. It is
-//! meant for an account made for review, on a computer made for it.
+//! project, to watch (and, with `--typing`, to type into). From then on it lets in every device of
+//! this computer's own account that asks with exactly that, without asking anyone: a phone asks by
+//! itself as it signs in, and one with an older app, or whose access was taken back, redeems the
+//! code kept on offer. The server answers any other account's device as if there were no code, so
+//! one shown to the world lets nobody else in. It is meant for an account made for review, on a
+//! computer made for it.
 //!
 //! With `--page`, it also serves the code on a web page, for the reviewers to read it from: the
 //! one thing on it, refreshed as each code is used or lapses.
@@ -61,9 +62,9 @@ pub async fn run(profile: &Profile, review: Review) -> Result<(), String> {
         _ => {}
     }
     println!(
-        "Review mode lets in every device signed in to this computer's account that enters a \
-         code, without asking you, to {} the project {} only. Anyone who can sign in to the \
-         account can then reach it. Use it only on an account made for review.",
+        "Review mode lets in every device signed in to this computer's account, without asking \
+         you, to {} the project {} only. Anyone who can sign in to the account can then reach it. \
+         Use it only on an account made for review.",
         if review.typing {
             "watch and type into"
         } else {
@@ -312,7 +313,9 @@ pub fn page(shown: Option<&Shown>, now: Instant) -> String {
          .qr svg{{width:240px;height:240px}}ol{{text-align:left}}</style>\n</head>\n<body>\n\
          <h1>Pair the Yardsort app with this computer</h1>\n\
          <ol><li>Sign in to the Yardsort app with the review account.</li>\
-         <li>Tap <b>Pair a computer</b>, then scan this QR code or type the code.</li></ol>\n\
+         <li>This computer lets the app in within a few seconds. If it does not, tap <b>Pair with a \
+         code</b> (<b>Pair a computer</b> in an older app), then scan this QR code or type the \
+         code.</li></ol>\n\
          {main}\n</body>\n</html>\n"
     )
 }
