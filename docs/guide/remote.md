@@ -64,7 +64,7 @@ can use it. Agents, projects and workspaces here stay as they are.
 
 ### If you signed in twice before
 
-Up to Yardsort 0.40 a computer signed in once to be reached and once more, under **Other computers**, to
+Up to Yardsort 0.41 a computer signed in once to be reached and once more, under **Other computers**, to
 reach others. After the update the two become one by themselves, with no new sign-in:
 
 - **Both in the same account:** the one your devices reach this computer by stays, and the other is
@@ -129,7 +129,7 @@ account. Asking first, whoever runs the server could not add a device by themsel
 
 Computers and phones on the same account need no code. One is for a computer that said no to a device
 or took its access back, and for giving a device you had limited everything. A phone app that has
-not been updated since, or a server older than 0.41.0, still needs one for each phone.
+not been updated since, or a server older than 0.42.0, still needs one for each phone.
 
 Press **Pair with a code…** in **Settings → Remote**:
 
@@ -491,7 +491,7 @@ Only one device types at a time. When the person at that computer types, or a ph
 bar says who is typing, and typing here takes it back. If that happens in the middle of what you were
 typing, the rest of it goes nowhere, so that half a line does not land in theirs: stop for a second,
 then type again. You can interrupt each other this way, so look at the bar first. A computer whose
-Yardsort is older than 0.41.0 does not give control up while its own person is typing: the window says
+Yardsort is older than 0.42.0 does not give control up while its own person is typing: the window says
 so, and you can type once they stop.
 
 A computer that lets this one only watch says so in the bar, and what you type goes nowhere; to change

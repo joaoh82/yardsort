@@ -509,7 +509,7 @@ Read requests go to the facade, as before. The terminal operations are answered 
 
 Closing a channel, for any reason, detaches what its device watched and releases what it
 controlled. When the link fails, every channel closes that way, the connector waits (1 second,
-doubling, up to 15 seconds; a minute before 0.41.0) and connects again. **The terminals are the daemon's and are never
+doubling, up to 15 seconds; a minute before 0.42.0) and connects again. **The terminals are the daemon's and are never
 touched**: the programs run on, and the person here types into them as before. Nothing a device
 typed is sent again after a reconnect: the lease it typed under is gone.
 
