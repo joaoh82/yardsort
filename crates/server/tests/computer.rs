@@ -406,7 +406,43 @@ async fn seen(watching: &mut terminal::Watching) -> Seen {
         .expect("still watched")
 }
 
-/// Everything seen until `done` says so, the output joined.
+/// What a terminal's output says, without its escape sequences. Windows' console redraws as it
+/// likes, and puts them in the middle of a line that was typed in two pieces.
+fn words(output: &str) -> String {
+    let mut said = String::new();
+    let mut chars = output.chars();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            said.push(c);
+            continue;
+        }
+        match chars.next() {
+            // Up to its final byte.
+            Some('[') => {
+                chars.find(|c| ('@'..='~').contains(c));
+            }
+            // Up to a bell, or an escape and the backslash after it.
+            Some(']') => {
+                let end = chars.find(|c| matches!(c, '\u{7}' | '\u{1b}'));
+                if end == Some('\u{1b}') {
+                    chars.next();
+                }
+            }
+            _ => {}
+        }
+    }
+    said
+}
+
+#[test]
+fn what_windows_draws_in_the_middle_of_a_line_is_not_part_of_what_it_says() {
+    // As a Windows runner printed it, for "hello " and then "there".
+    let drawn = "hello \u{1b}]9001;CmdNotFound;hello\u{1b}\\\u{1b}[?25lthere\r\n'hello' is not";
+    assert_eq!(words(drawn), "hello there\r\n'hello' is not");
+    assert_eq!(words("\u{1b}]0;a title\u{7}after\u{1b}[8;1H"), "after");
+}
+
+/// Everything seen until `done` says so, the output joined. `done` is given its [`words`].
 async fn seen_until(
     watching: &mut terminal::Watching,
     what: &str,
@@ -421,7 +457,7 @@ async fn seen_until(
         if let Seen::Output(bytes) = &item {
             output.push_str(&String::from_utf8_lossy(bytes));
         }
-        if done(&item, &output) {
+        if done(&item, &words(&output)) {
             return output;
         }
     }
