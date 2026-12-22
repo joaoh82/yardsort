@@ -3,7 +3,7 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
-## Unreleased
+## 0.41.0
 
 - **Remote starts with Yardsort's server filled in.** The **Server** field in **Settings → Remote**,
   and under **Other computers**, starts as `https://remote.yardsort.sh` when there is no server to
