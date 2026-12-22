@@ -183,7 +183,7 @@ export class Presence {
         waitMs = Math.min(waitMs * 2, most);
       } else if (outcome === "offline") {
         this.#set(host, { kind: "offline" }, cause);
-        await this.#sleep(watch, this.options.offlineRetryMs ?? 15_000);
+        await this.#sleep(watch, this.options.offlineRetryMs ?? 5_000);
       } else {
         this.#set(host, { kind: "reconnecting" }, cause);
         await this.#sleep(watch, waitMs);

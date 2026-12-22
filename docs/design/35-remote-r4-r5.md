@@ -741,7 +741,7 @@ on another computer, read-only. Watching and typing into its terminals are slice
   looks. It asked only to
   watch (`workspace:read`, `activity:read`, `memory:read`, `terminal:read`); slice 5 adds
   `terminal:control` (§14). One link per approved host,
-  opened again with waits up to a minute; through each, what the host shows is read when its activity
+  opened again with waits up to 15 seconds (a minute before 0.42.0); through each, what the host shows is read when its activity
   moves and every 20 s, and kept in memory with the link's state, online, connecting or offline since
   when. What a host last showed stays shown while it is away. A grant taken back ends the link and the
   list says so.
