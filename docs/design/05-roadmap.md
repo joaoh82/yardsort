@@ -1536,6 +1536,18 @@ harnesses each names ([guide](../guide/instructions.md), `crate::instructions`).
 - [ ] The composer says which instructions a launch will carry, as it does for the memory, with a
       box to leave them out of one launch.
 
+## M39 — One sign-in
+
+Asked for by the owner on 2026-12-22: signing in twice on a computer, and pairing each device with each
+computer, confused them. Planned in [51](51-one-sign-in.md).
+
+- [ ] Slice 1, the server: one sign-in reaches and is reached, and access is asked for without a code.
+- [ ] Slice 2, the host: it lets the account's devices in, or asks first when set to.
+- [ ] Slice 3, the desktop's sign-in, and moving from two.
+- [ ] Slice 4, one list of computers in the sidebar.
+- [ ] Slice 5, the phone without pairing.
+- [ ] Slice 6, reachable with the window closed.
+
 ## Later (unordered)
 
 - Commit / push / open PR from the UI; show PR + CI status on the workspace row.

@@ -1,0 +1,94 @@
+# 51 · One sign-in
+
+_Planned on 2026-12-22. The owner answered the four questions in section 2 that day. The frames are
+on the page "One sign-in" of the desktop file
+(<https://www.figma.com/design/HXSYFYmKvlzr1IXp0hBEh3?node-id=38-947>): B1 the window, B2 Remote
+settings, B3 the states. The owner approved them the same day. Slice 1 is being built._
+
+## 1 · Why
+
+A computer signs in twice today: once as a host, so that others reach it ([27](27-remote-r2.md)), and
+once as a client, to reach others ([35](35-remote-r4-r5.md) §3). Each pair of devices then needs a code
+and an approval, in each direction. The owner's words on 2026-12-22: signing in twice is confusing, and
+every computer and device on an account should be available to that account. A phone differs in one way
+only: nothing runs on it.
+
+## 2 · Decided
+
+By the owner on 2026-12-22:
+
+1. **Signing in is enough.** A device on the account gets full access to every computer on it, with no
+   code and no approval. The other devices are told when one joins, and can remove it.
+2. **No limits per device.** Watch only and some projects go, for one's own devices. A computer can be
+   set to ask first, which review mode ([headless host](../guide/headless-host.md)) needs.
+3. **One list of computers** in the sidebar, this one first. No **Other computers** section.
+4. **A computer stays reachable when Yardsort's window is closed**, and from login.
+
+This replaces three earlier decisions: 35 §3's "being on the account grants nothing", its second device
+for the desktop, and [44](44-other-computers-like-local.md) §6's **Other computers** heading.
+
+## 3 · What it costs
+
+- **The account is the key.** Whoever can sign in to it can type on every computer on it. The sign-in
+  page says so, and the notice to the other devices is how a stranger is seen.
+- **The server is trusted with more.** Today a host lets a device in only when its own person said yes,
+  so a server that lied could not add one (`crates/core/src/remote/host.rs`). With this, the host takes
+  the server's word for which devices are on the account. A computer set to ask first keeps today's
+  rule. Ending this trust needs devices to vouch for each other with keys of their own: not in this plan.
+
+## 4 · How
+
+**One device per computer.** The server lets a computer's one sign-in do both: register as a host, and
+open channels to other hosts. `ticket` stops refusing `DeviceKind::Host`, and `register_host` takes any
+device but a phone, so a computer signed in only as a client becomes a host without signing in again.
+A phone still cannot register.
+
+**Access without a code, on the grants there are.** A device asks a host on its account for access by
+its id. The server records a pending grant, as redeeming a code does, and tells the host with the same
+`PairingRequested` notice. The host approves it by itself, with every scope and all projects, and keeps
+it in its own record. So the ticket's check, revoking, and closing a channel stay as they are, and:
+
+- a host from before this shows the request as it shows one from a code, and its person answers;
+- a host set to ask first does the same;
+- a denied device is not asked about again until its person says so there.
+
+**Remove signs the device out of the account.** Taking back one grant would only have the device ask
+again. The confirmation says what stops: a computer's agents carry on, and it is no longer reached.
+
+**What exists already.** After the update a desktop uses its host sign-in for both and signs the client
+one out. If the two are in different accounts ([50](50-which-account.md)), it asks which to keep and
+changes nothing until then. A desktop says once that its devices now have full access, with the
+switch beside it. A `yardsort-host` that is already signed in stays on asking first until its operator
+changes it, since it may be a review host; a new sign-in starts open, and `pair --review` refuses to
+run unless the host asks first.
+
+**With one computer, nothing changes in the sidebar**: **Projects**, as today. **Computers** takes its
+place when the account has a second one.
+
+**The link outside the window.** Today the relay link lives in the app's process. It moves to a
+background process that holds the sign-in, as `yardsort-host` does, and the window asks it. One process
+must hold the session, because a refresh credential works once (27 §3). It starts at login: a systemd
+user unit or an autostart entry, a LaunchAgent, a Run key. Its own plan comes before its code.
+
+## 5 · Slices
+
+The server is released before any client that needs it, and each client keeps working against a server
+without it: it says the server must be updated, and keeps what it had.
+
+| #   | Slice                 | What it adds                                                                                              |
+| --- | --------------------- | --------------------------------------------------------------------------------------------------------- |
+| 1   | The server            | One sign-in for both, asking for access by host id, limits on how often, and a notice when a device joins |
+| 2   | The host              | Approving the account's devices, **Ask here before a new device gets in**, the same in `yardsort-host`    |
+| 3   | The desktop's sign-in | One sign-in, moving from two, the new Remote settings, removing a device                                  |
+| 4   | The sidebar           | One list of computers                                                                                     |
+| 5   | The phone             | Signing in shows every computer; pairing only for one that asks first                                     |
+| 6   | Reachable when closed | The background process, on three platforms, and starting at login                                         |
+
+Slices 1 to 5 are released together. Slice 6 stands alone.
+
+## 6 · Typing takes control
+
+Decided by the owner on 2026-12-22, with the frames: typing on another computer takes control of its
+terminal, with no **Take control** button, and typing there takes it back. The computer bar says when
+another device is typing. This replaces 35 §3's and 44 §4's rule that typing alone never takes it, for
+the desktop. It is built with slice 4.
