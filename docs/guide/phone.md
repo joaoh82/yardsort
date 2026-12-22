@@ -34,8 +34,8 @@ the computer, not on the phone, so they keep going whatever happens to the conne
   says how many, and its workspaces are marked. Opening a finished row marks it seen on the
   computer too. See [Notifications](notifications.md#on-the-phone).
 - **Be told when something needs you.** A task that moved, a review, a failed run, an agent or a
-  workflow waiting for an answer, or an agent that finished while nobody looked. The
-  notification opens that item. See [Notifications](remote.md#notifications).
+  workflow waiting for an answer, an agent that finished while nobody looked, or a new device on your
+  account. The notification opens that item. See [Notifications](remote.md#notifications).
 - **Export your account.** Settings → Your account saves everything the server keeps of it as a
   file, never a credential. See [Exporting your account](remote.md#exporting-your-account).
 - **Delete your account.** Settings → Your account → Delete my account removes everything the
@@ -53,11 +53,9 @@ the computer, not on the phone, so they keep going whatever happens to the conne
    account screen shows the account it signed in to, and **Settings → Remote** on the computer shows
    its own: they must match. Each sign-in asks which account to use, so a browser left signed in as
    someone else does not choose for you.
-3. **A code from the computer.** On the computer, **Settings → Remote → Pair with a
-   code… → Show a code for another device**. Enter it on the phone,
-   and the phone is let in. If the computer is set to [ask first](remote.md#asking-first), say yes
-   there and choose whether the phone may only watch or also type, and which projects it reaches. See
-   [Pairing with a code](remote.md#pairing-with-a-code).
+
+That is all: every computer on the account shows on the phone's account screen, and lets the phone in
+within a few seconds. See [Your computers and devices](#your-computers-and-devices).
 
 The phone reaches your computer through that server. **Whoever runs the server can see what passes
 through it**, so use one you run yourself or one run by someone you trust with that: see
@@ -65,6 +63,30 @@ through it**, so use one you run yourself or one run by someone you trust with t
 
 A Linux server with no screen can be the computer your phone reaches too: see
 [A computer with no screen](headless-host.md).
+
+## Your computers and devices
+
+The account screen lists every computer on your account. One the phone can use says whether it is
+online, and opens. One it cannot use yet says why:
+
+- **Waiting for its answer.** The phone has asked. If that computer is set to
+  [ask first](remote.md#asking-first), say yes there, and choose whether the phone may only watch or
+  also type, and which projects it reaches.
+- **It asks first, and nobody answered there in time.** Tap it to ask again.
+- **Offline.** The phone asks once the computer is back, while the account screen is open or when you
+  open it.
+- **It said no to this phone**, or **it no longer lets this phone in**. The phone does not ask again by
+  itself. Tap it and enter [a code that computer shows](remote.md#pairing-with-a-code). It says the
+  same after you choose **Unpair** on the phone.
+
+**Pair with a code** shows only when a code could help: for a computer in that list, or one that lets
+the phone only watch or reach some projects. Until the server you use is updated, it is how every
+computer is added.
+
+Under them is every device signed in to the account. **Remove** signs one out, after asking you: it
+uses none of your computers from then on, and comes back only by signing in again. When a new device
+signs in, a phone that gets [notifications](remote.md#notifications) is told, and the notification
+opens this list. If the device is not yours, remove it and change your account's password.
 
 ## Accessibility
 

@@ -29,6 +29,14 @@ has the downloads and the full commit lists.
   before, turn on **Ask here before a new device gets in**, or run `yardsort-host ask-first on` on a
   computer with no screen, which goes on asking until you change it. `yardsort-host pair --review` now
   runs only on a computer that asks first. See [Your devices](docs/guide/remote.md#your-devices).
+- **The phone needs no pairing.** Sign in on the phone, and every computer on your account is there,
+  let in within a few seconds. A computer that asks first, said no or is away says so in the list. The
+  phone can also **Remove** a device from your account. A code is only for a computer that refused the
+  phone or took its access back. It needs the updated server and the updated phone app. See
+  [Your computers and devices](docs/guide/phone.md#your-computers-and-devices).
+- **Your phone tells you when a device signs in to your account.** The notification opens your devices,
+  where you can remove one that is not yours. Turn it off with **New devices** in the phone's Settings →
+  Notifications. See [Notifications](docs/guide/remote.md#notifications).
 - **One list of computers.** With a second computer on your account, the sidebar's **Projects** becomes
   **Computers**: this one first, then the others, each with its projects and workspaces under it, in
   place of a separate **Other computers** section. With one computer nothing changes. See

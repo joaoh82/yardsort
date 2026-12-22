@@ -458,6 +458,9 @@ type, good once for five minutes. Enter it on the phone. The phone gets in, and 
 this computer lets in every device signed in to its account, unless you had it
 [ask first](#asking-first).
 
+A phone on the same account needs none of this unless this computer asks first: it asks by itself, as
+the desktop app does. A code is for a device this computer refused or took the access of.
+
 ### Asking first
 
 ```sh

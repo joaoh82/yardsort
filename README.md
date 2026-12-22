@@ -532,8 +532,8 @@ doing and how its pull request stands, read a conversation as a chat at the phon
 Claude Code when it asks to run a command, let a waiting smoke test run, and start new work, away
 from your desk. A bell lists what needs you and what finished on every computer, and the phone is
 told when an agent finishes while nobody is looking. The agents run on the computer, so they keep going whatever happens to the
-connection. The phone gets in only through a server you sign in to, and only after you say yes at
-the computer.
+connection. Sign in on the phone and on each computer, to the same server and account, and the phone
+has them all; a computer can also ask you before a new device gets in.
 
 **The app is invite only for now, and will be in the app stores in a few weeks.**
 [Write to us](mailto:hello@yardsort.sh) if you would like to try it before then. It is part of

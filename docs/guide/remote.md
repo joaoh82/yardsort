@@ -127,8 +127,9 @@ account. Asking first, whoever runs the server could not add a device by themsel
 
 ### Pairing with a code
 
-Computers need no code. One is for the phone app, which still asks for it, and for a computer that said
-no to this one or took its access back.
+Computers and phones on the same account need no code. One is for a computer that said no to a device
+or took its access back, and for giving a device you had limited everything. A phone app that has
+not been updated since, or a server older than 0.41.0, still needs one for each phone.
 
 Press **Pair with a code…** in **Settings → Remote**:
 
@@ -697,7 +698,7 @@ with "This server's records are being brought up to date after a restore. Try ag
 minutes." Its operator is making again what was done since the backup: devices revoked, computers
 removed, accounts deleted. A device you revoked stays revoked, and an account you deleted stays
 deleted. Anything else done since the backup may need doing again: a device signed in since
-signs in again, and a phone paired since pairs again. Nothing on your computer or your phone is
+signs in again, and a computer that asks first asks again about one let in since. Nothing on your computer or your phone is
 touched. Running a server yourself, see
 [the journal](../../crates/server/self-host/README.md#the-journal).
 
@@ -793,7 +794,8 @@ in a notification here when Settings → General includes it. It is never in the
 receives. The phone asks this computer for the code when you decide, over the connection you
 signed in on, and it does not show the code.
 
-A phone paired before this needs to be unpaired and paired again. Letting it watch includes
+A phone let in before this has to be [let in again with a code](#pairing-with-a-code), once its
+access was taken back. Letting it watch includes
 reading workflow runs when the phone asked to see them. Approving or answering is the checkbox
 **and approve or answer workflows**, shown only when the phone asked for that, or a separate yes
 on a computer with no screen, asked only then. Being allowed to type in a terminal does not
@@ -805,8 +807,10 @@ On the phone, Settings → Notifications asks once for permission to send notifi
 that, the token is registered for every account this phone is signed in to, when the app starts
 and after a sign-in. The screen can
 mute everything for this account, or turn one of those categories off. An agent has two
-switches, **Agents that need you** and **Agents that finish**, both on from the start. Each
-shows only once the server knows that kind of notification. A tap opens the item,
+switches, **Agents that need you** and **Agents that finish**, both on from the start. **New
+devices**, on too, is for a device that signs in to your account: the server sends that one itself,
+without naming the device, to your phones but not the one that signed in, and it opens the list where
+you can remove it. Each shows only once the server knows that kind of notification. A tap opens the item,
 including when the app was not running. A notice that was skipped while a category was off is not
 sent later if you turn it back on. A new event after that is.
 

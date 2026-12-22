@@ -1545,7 +1545,7 @@ computer, confused them. Planned in [51](51-one-sign-in.md).
 - [x] Slice 2, the host: it lets the account's devices in, or asks first when set to.
 - [x] Slice 3, the desktop's sign-in, and moving from two.
 - [x] Slice 4, one list of computers in the sidebar, and typing takes control.
-- [ ] Slice 5, the phone without pairing.
+- [x] Slice 5, the phone without pairing, told when a device joins. The run on a real phone is left.
 - [ ] Slice 6, reachable with the window closed.
 
 ## Later (unordered)

@@ -352,7 +352,7 @@ export class TerminalControl {
         : "Another device has control of this terminal.";
     }
     if (error instanceof ClientError && error.code === "forbidden") {
-      return "This computer lets this phone watch, but not type. To change that, pair again and allow control at the computer.";
+      return "This computer lets this phone watch, but not type. To change that, take this phone’s access back at the computer, then pair with a code it shows.";
     }
     return error instanceof ChannelClosed
       ? "The connection dropped before the computer answered."

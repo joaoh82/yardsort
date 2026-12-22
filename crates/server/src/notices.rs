@@ -1,4 +1,5 @@
-//! Accepting a notice from a computer, and handing it to the phones of that account.
+//! Accepting a notice from a computer, and handing it to the phones of that account. One is the
+//! server's own: that a device signed in.
 //!
 //! The computer names a category and an event key. The words are chosen here. A repeat of the
 //! same key, from the same computer or another, is one notice. Preferences that refuse it are
@@ -7,13 +8,13 @@
 use remote_proto::account::DeviceKind;
 use remote_proto::notify::{
     valid_event_key, NoticeCategory, NoticeReceipt, NoticeSubmission, NoticeView,
-    NotificationPreferences, PushRegistration, ReachableReceipt, NOTICE_TTL_MS,
+    NotificationPreferences, PushRegistration, ReachableReceipt, DEVICE_JOINED, NOTICE_TTL_MS,
 };
-use remote_proto::{ErrorCode, RemoteError};
+use remote_proto::{DeviceId, ErrorCode, RemoteError};
 use sha2::{Digest, Sha256};
 
 use crate::push::{PushMessage, PushOutcome};
-use crate::records::{DeliveryEnd, IncomingNotice, Records};
+use crate::records::{AccountId, DeliveryEnd, IncomingNotice, Records};
 use crate::service::{unreadable, Caller, ControlService};
 
 /// The sentence a category shows. The same words for every account.
@@ -55,6 +56,11 @@ pub fn copy(category: NoticeCategory, kind: &str) -> Option<(&'static str, &'sta
             "An agent finished",
             "Open it on this phone to see where it stands.",
         ),
+        // Nothing of the device itself: what a push carries, Apple and Google see.
+        (NoticeCategory::Device, DEVICE_JOINED) => (
+            "A device signed in to your account",
+            "It can use your computers. If it was not you, open this and remove it.",
+        ),
         _ => return None,
     })
 }
@@ -67,6 +73,7 @@ pub fn wire_name(category: NoticeCategory) -> &'static str {
         NoticeCategory::DesktopUpdate => "desktopUpdate",
         NoticeCategory::Workflow => "workflow",
         NoticeCategory::Agent => "agent",
+        NoticeCategory::Device => "device",
     }
 }
 
@@ -78,6 +85,7 @@ pub(crate) fn category_of(name: &str) -> Option<NoticeCategory> {
         "desktopUpdate" => NoticeCategory::DesktopUpdate,
         "workflow" => NoticeCategory::Workflow,
         "agent" => NoticeCategory::Agent,
+        "device" => NoticeCategory::Device,
         _ => return None,
     })
 }
@@ -95,7 +103,8 @@ impl<R: Records + Clone + 'static> ControlService<R> {
                 "A computer submits activity.",
             ));
         }
-        if !submission.category.allows(&submission.kind)
+        if !submission.category.from_a_computer()
+            || !submission.category.allows(&submission.kind)
             || !valid_event_key(submission.category, &submission.event_key)
         {
             return Err(RemoteError::new(
@@ -144,6 +153,7 @@ impl<R: Records + Clone + 'static> ControlService<R> {
                     workspace_id,
                     terminal_id,
                     host_id,
+                    since: submission.category.since(),
                 },
                 now,
             )
@@ -151,14 +161,54 @@ impl<R: Records + Clone + 'static> ControlService<R> {
             .map_err(unreadable)?;
         if record.fresh && !record.suppressed {
             // The computer is not kept waiting on APNs or FCM. The receipt is the row.
-            let records = self.records.clone();
-            let push = std::sync::Arc::clone(&self.push);
-            let account = caller.account.clone();
-            tokio::spawn(async move {
-                deliver(&records, push.as_ref(), &account, now).await;
-            });
+            self.deliver_soon(&caller.account, now);
         }
         Ok(NoticeReceipt { id: record.id })
+    }
+
+    /// `device` signed in to `account`: its phones are told, for the person to remove it if it
+    /// was not theirs. The device itself is not, since it has no push token yet. Best effort: a
+    /// notice that cannot be kept does not undo a sign-in.
+    pub(crate) async fn device_joined(&self, account: &AccountId, device: &DeviceId, now: i64) {
+        let category = NoticeCategory::Device;
+        let Some((title, body)) = copy(category, DEVICE_JOINED) else {
+            return;
+        };
+        let kept = async {
+            let preferences = self.records.notification_preferences(account).await?;
+            let notice = IncomingNotice {
+                id: uuid::Uuid::new_v4().to_string(),
+                event_key: format!("{}{}", category.prefix(), device.as_str()),
+                category: wire_name(category).to_owned(),
+                kind: DEVICE_JOINED.to_owned(),
+                title: title.to_owned(),
+                body: body.to_owned(),
+                expires_at: now.saturating_add(NOTICE_TTL_MS),
+                suppressed: !preferences.allows(category, DEVICE_JOINED),
+                run_id: None,
+                step_id: None,
+                workspace_id: None,
+                terminal_id: None,
+                host_id: None,
+                since: category.since(),
+            };
+            self.records.accept_notice(account, &notice, now).await
+        };
+        match kept.await {
+            Ok(record) if record.fresh && !record.suppressed => self.deliver_soon(account, now),
+            Ok(_) => {}
+            Err(error) => tracing::error!("notices: {error}"),
+        }
+    }
+
+    /// Hand `account`'s queued notices to its phones, on a task of its own.
+    fn deliver_soon(&self, account: &AccountId, now: i64) {
+        let records = self.records.clone();
+        let push = std::sync::Arc::clone(&self.push);
+        let account = account.clone();
+        tokio::spawn(async move {
+            deliver(&records, push.as_ref(), &account, now).await;
+        });
     }
 }
 
@@ -192,6 +242,7 @@ impl<R: Records> ControlService<R> {
                 &caller.device,
                 platform,
                 &registration.token,
+                registration.minor.unwrap_or(0),
                 now,
             )
             .await

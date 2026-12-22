@@ -300,7 +300,7 @@ function Computer({ host }: { host: HostId }) {
 function confirmUnpair(name: string, unpair: () => void): void {
   Alert.alert(
     `Unpair ${name}?`,
-    "This phone stops reaching it, and stays signed in. To reach it again, pair again and say yes at that computer.",
+    "This phone stops reaching it, and stays signed in. To reach it again, pair with a code it shows.",
     [
       { text: "Cancel", style: "cancel" },
       { text: "Unpair", style: "destructive", onPress: unpair },

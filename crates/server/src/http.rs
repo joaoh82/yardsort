@@ -452,7 +452,7 @@ async fn callback<R: Records>(
     }
 }
 
-async fn token<R: Records>(
+async fn token<R: Records + Clone + 'static>(
     State(service): State<Service<R>>,
     request: Result<Json<TokenRequest>, JsonRejection>,
 ) -> Response {

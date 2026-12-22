@@ -14,6 +14,11 @@ export function noticeRoute(path: string): string | null {
   return id ? `/notice/${id}` : null;
 }
 
+/** Where a notice that a device signed in opens: the account, with its devices to remove one. */
+export function accountTarget(notice: { category: string }): "/account" | null {
+  return notice.category === "device" ? "/account" : null;
+}
+
 /**
  * Where an agent notice opens: the terminal of the agent that asked, or that finished, on the
  * computer that said so. Ids only, as the server gave them. Null for any other notice, or one

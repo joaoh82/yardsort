@@ -163,7 +163,13 @@ in to the account may read or replace them. The default is all on, and not muted
 The `agent` category has two flags, one for each of its kinds: `agent` for an agent that needs
 you, and `agentFinished` for one that finished (migration `0013`). Every other category has one.
 
-`agent` and `agentFinished` came later than the rest, so each may be absent both ways. A phone
+`device`, a device that signed in to the account, is the server's own notice: no computer may submit
+it ([51](51-one-sign-in.md) §11). A phone's app from before a category cannot open its notice, so the
+phone registers its token with the protocol minor it speaks (`minor`, migration `0016`), and only one
+new enough for the category is told. A server from before minor 17 refuses the field, so the phone
+leaves it out there.
+
+`agent`, `agentFinished` and `device` came later than the rest, so each may be absent both ways. A phone
 from before one saves without it, and the stored value is kept. A server from before one does
 not send it, and the phone then does not show the switch, and does not send the field back.
 

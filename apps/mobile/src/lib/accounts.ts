@@ -26,11 +26,14 @@ import {
   ClientError,
   codeFromRedirect,
   type Crypto,
+  CURRENT,
   DELETE_CAPABILITY,
+  type DeviceId,
   type DevicePage,
   type GrantId,
   type GrantSummary,
   type HostId,
+  type HostSummary,
   NotKept,
   type OfferKey,
   openChannel,
@@ -124,13 +127,42 @@ export interface Computer {
   projects: ProjectGrant | null;
 }
 
-/** The active profile's computers, and the requests still waiting for an answer at one. */
+/** A computer of the account that this phone cannot use, and why (51 §2). */
+export interface Outside {
+  host: HostId;
+  name: string;
+  why:
+    /** Asked, and not answered yet: at once, unless it asks its person first. */
+    | "waiting"
+    /** It asks first, and nobody answered there in time. */
+    | "unanswered"
+    /** Its person said no to this phone. Only a code it shows asks again. */
+    | "refused"
+    /** Its access was taken back, there or here. Only a code it shows asks again. */
+    | "takenBack"
+    /** Away, so not asked: it is once it is back. */
+    | "offline"
+    /** It could not be asked. The next reading tries again. */
+    | "notAsked";
+}
+
+/** The active profile's computers, and those it cannot use yet. */
 export interface ComputerList {
   computers: Computer[];
+  /** The account's other computers. Empty from a server where only a code asks (before minor 17). */
+  outside: Outside[];
+  /** Requests waiting at a computer of such an older server. */
   waiting: GrantSummary[];
+  /** Whether a code from a computer could give this phone something it has not got. */
+  byCode: boolean;
+  /** Why a computer could not be asked just now, in words. */
+  problem: string | null;
   /** Every computer on the account, whether or not it lets this phone in. */
   onAccount: ReadonlySet<HostId>;
 }
+
+/** From this protocol minor on, a device asks a computer of its account by itself, with no code. */
+const ACCESS_MINOR = 17;
 
 /** What a pairing asks for. Workflow scopes need a server that speaks protocol minor 7. */
 export function askedScopes(protocol: { major: number; minor: number }): Scope[] {
@@ -182,6 +214,10 @@ export class Accounts {
    */
   #opening = new Map<string, Promise<void>>();
   #loading: Promise<void> | null = null;
+  /** The computers asked for access since the app started, by profile and host. */
+  #askedOnce = new Set<string>();
+  /** Asking under way, so that two screens reading the list at once ask each computer once. */
+  #asking = new Map<string, Promise<GrantSummary>>();
   #listeners = new Set<() => void>();
 
   constructor(
@@ -588,7 +624,14 @@ export class Accounts {
     for (const profile of ordered) {
       try {
         await this.#withAccessOf(profile, this.#sessionOf(profile), async (session, access) => {
-          if (token) await session.client.registerPushToken(access, token);
+          if (token) {
+            // With what this app can open, to a server that takes it: an older one refuses it.
+            const { protocol } = await session.client.describe();
+            await session.client.registerPushToken(access, {
+              ...token,
+              ...(protocol.minor >= ACCESS_MINOR ? { minor: CURRENT.minor } : {}),
+            });
+          }
           await session.client.markNotificationsReachable(access);
         });
         registered = true;
@@ -637,8 +680,10 @@ export class Accounts {
   }
 
   /**
-   * The computers that let this phone in. A grant's computer no longer on the account is not one:
-   * the server has taken it off, and nothing can reach it.
+   * The account's computers, each asked to let this phone in if it has not been: signing in is
+   * enough, and a computer answers by itself unless it asks its person first (51 §2). A grant's
+   * computer no longer on the account is not one: the server has taken it off, and nothing can
+   * reach it.
    */
   computers(): Promise<ComputerList> {
     const observed = this.observed();
@@ -662,14 +707,91 @@ export class Accounts {
           projects: grant.projects,
         });
       }
+      const { outside, problem } = await this.#outside(session, access, profile, hosts, grants);
+      const known = new Set(outside.map(({ host }) => host));
       const dropped = (await observed?.keepComputers(computers)) ?? [];
       if (profile) this.#noteLost(profile, dropped, onAccount);
       return {
         computers,
-        waiting: grants.filter((grant) => grant.state === "pending"),
+        outside,
+        waiting: grants.filter((grant) => grant.state === "pending" && !known.has(grant.host)),
+        byCode:
+          outside.length > 0 || hosts.some((host) => !host.device) || computers.some(isLimited),
+        problem,
         onAccount: new Set(onAccount.keys()),
       };
     });
+  }
+
+  /**
+   * The computers that do not let this phone in, those not asked yet asked now. A computer that
+   * said no, or took this phone back, is not asked again: that takes a code it shows. One that is
+   * away is not either, since the request would lapse before anyone saw it.
+   */
+  async #outside(
+    session: Session,
+    access: Secret,
+    profile: string | undefined,
+    hosts: readonly HostSummary[],
+    grants: readonly GrantSummary[],
+  ): Promise<{ outside: Outside[]; problem: string | null }> {
+    const outside: Outside[] = [];
+    let problem: string | null = null;
+    for (const host of hosts) {
+      // A server before minor 17 names no device, and takes only a code.
+      if (!host.device) continue;
+      const mine = grants.filter((grant) => grant.host === host.id);
+      if (mine.some((grant) => grant.state === "approved")) continue;
+      let last = mine.reduce<GrantSummary | undefined>(
+        (newest, grant) => (!newest || grant.createdAt > newest.createdAt ? grant : newest),
+        undefined,
+      );
+      const key = `${profile}/${host.id}`;
+      const unasked = !last || (last.state === "expired" && !this.#askedOnce.has(key));
+      // One that could not be asked is no reason to try the rest: they would fail the same way.
+      if (unasked && host.online !== false && problem === null) {
+        try {
+          last = await this.#ask(session, access, key, host.id);
+        } catch (error) {
+          if (refused(error)) throw error;
+          problem = messageOf(error);
+        }
+      }
+      // One that answered at once is with the others at the next reading.
+      outside.push({ host: host.id, name: host.name, why: whyOutside(last, host) });
+    }
+    return { outside, problem };
+  }
+
+  #ask(session: Session, access: Secret, key: string, host: HostId): Promise<GrantSummary> {
+    let asking = this.#asking.get(key);
+    if (!asking) {
+      asking = session.client
+        .askAccess(access, host, { scopes: ASKED_SCOPES })
+        .then((grant) => {
+          this.#askedOnce.add(key);
+          return grant;
+        })
+        .finally(() => this.#asking.delete(key));
+      this.#asking.set(key, asking);
+    }
+    return asking;
+  }
+
+  /** Ask a computer again, that asks first and that nobody answered at. */
+  async askAgain(host: HostId): Promise<void> {
+    const profile = this.#profiles?.active?.id;
+    await this.#withAccess((session, access) =>
+      this.#ask(session, access, `${profile}/${host}`, host),
+    );
+  }
+
+  /**
+   * Sign another device out of the account: it uses none of its computers from then on, and
+   * nothing uses it. It comes back by signing in again.
+   */
+  removeDevice(device: DeviceId): Promise<void> {
+    return this.#withAccess((session, access) => session.client.revokeDevice(access, device));
   }
 
   /** Say so of computers this phone knew and the server no longer lists, unless it did that itself. */
@@ -802,6 +924,29 @@ export class Accounts {
     await this.#forget(id);
     this.#changed();
   }
+}
+
+/** Why a computer that has not let this phone in has not. */
+function whyOutside(last: GrantSummary | undefined, host: HostSummary): Outside["why"] {
+  switch (last?.state) {
+    // Approved, when it answered as it was asked: it is let in at the next reading.
+    case "approved":
+    case "pending":
+      return "waiting";
+    case "denied":
+      return "refused";
+    case "revoked":
+      return "takenBack";
+    case "expired":
+      return "unanswered";
+    default:
+      return host.online === false ? "offline" : "notAsked";
+  }
+}
+
+/** Whether a computer lets this phone do less than a phone can: watch only, or some projects. */
+function isLimited(computer: Computer): boolean {
+  return computer.projects?.kind === "only" || !computer.scopes.includes("terminal:control");
 }
 
 /** The server refused this phone's own credential. */

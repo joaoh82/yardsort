@@ -52,6 +52,23 @@ describe("what reaches the phone", () => {
     expect(view.terminalId).toBe("pty-7");
   });
 
+  test("a device that signed in is a notice of its own, with a switch of its own", () => {
+    const view = noticeView(
+      {
+        id: "236247a3-f387-4e7b-9428-28d17abb6f84",
+        category: "device",
+        kind: "joined",
+        title: "A device signed in to your account",
+        body: "It can use your computers. If it was not you, open this and remove it.",
+        deepLink: "yardsort://notice/device/236247a3-f387-4e7b-9428-28d17abb6f84",
+      },
+      "notice",
+    );
+    expect(view.category).toBe("device");
+    expect(notificationPreferences({ ...known, device: false }, "preferences").device).toBe(false);
+    expect(notificationPreferences(known, "preferences").device).toBeUndefined();
+  });
+
   test("a category this build does not know is refused, not guessed at", () => {
     expect(() =>
       noticeView(

@@ -8,7 +8,15 @@
 
 import { bool, DecodeError, integer, object, optional, text, type Decoder } from "./decode.ts";
 
-export type NoticeCategory = "task" | "review" | "failure" | "desktopUpdate" | "workflow" | "agent";
+export type NoticeCategory =
+  | "task"
+  | "review"
+  | "failure"
+  | "desktopUpdate"
+  | "workflow"
+  | "agent"
+  /** A device signed in to the account. Told only to a phone that registered with its `minor`. */
+  | "device";
 
 export interface NotificationPreferences {
   muted: boolean;
@@ -27,11 +35,18 @@ export interface NotificationPreferences {
    * switch of its own. Left out by a server from before it, as `agent` is.
    */
   agentFinished?: boolean;
+  /** A device that signed in to the account. Left out by a server from before it, as `agent` is. */
+  device?: boolean;
 }
 
 export interface PushRegistration {
   platform: "apns" | "fcm";
   token: string;
+  /**
+   * The protocol minor this app speaks, so that it is sent only what it can open. A server from
+   * before minor 17 refuses the field: leave it out there.
+   */
+  minor?: number;
 }
 
 export interface NoticeView {
@@ -62,7 +77,8 @@ const category: Decoder<NoticeCategory> = (value, path) => {
     name === "failure" ||
     name === "desktopUpdate" ||
     name === "workflow" ||
-    name === "agent"
+    name === "agent" ||
+    name === "device"
   ) {
     return name;
   }
@@ -78,6 +94,7 @@ export const notificationPreferences: Decoder<NotificationPreferences> = object(
   workflow: bool,
   agent: optional(bool),
   agentFinished: optional(bool),
+  device: optional(bool),
 });
 
 export const noticeView: Decoder<NoticeView> = object({

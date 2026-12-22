@@ -95,18 +95,105 @@ function watching(accounts: Accounts) {
   return { presence, seen, reached };
 }
 
+describe("with no code", () => {
+  test("a phone that signed in asks each computer by itself, and is let in", async () => {
+    const accounts = await signedIn("New phone");
+    // Two screens at once ask it once.
+    const [first, second] = await Promise.all([accounts.computers(), accounts.computers()]);
+    expect(first.outside.map((c) => c.why)).toEqual(["waiting"]);
+    expect(second.outside).toEqual(first.outside);
+    const asked = await standIn.pending();
+    expect(asked.deviceName).toBe("New phone");
+    expect([...asked.requested].sort()).toEqual([...ASKED_SCOPES].sort());
+    await standIn.approve(asked.id);
+    const list = await accounts.computers();
+    expect(list.computers.map((c) => c.host)).toEqual([standIn.host]);
+    expect(list).toMatchObject({ outside: [], waiting: [], byCode: false, problem: null });
+    await expect(standIn.pending()).rejects.toThrow("nobody asked");
+
+    // Taken back there, it is not asked for again: a computer that lets its account in would
+    // give it straight back.
+    await standIn.revoke(asked.id);
+    const after = await accounts.computers();
+    expect(after.computers).toEqual([]);
+    expect(after.outside.map((c) => c.why)).toEqual(["takenBack"]);
+    expect(after.byCode).toBe(true);
+    await expect(accounts.askAgain(standIn.host)).rejects.toThrow("pair it with a code");
+    // A code from it is what asks again.
+    const { code } = await standIn.offer();
+    const again = await accounts.pair({ kind: "code", value: new Secret(code) });
+    await standIn.approve(again.id, ["workspace:read"]);
+    const limited = await accounts.computers();
+    expect(limited.computers).toHaveLength(1);
+    // Let in to look only: a code could still give it the rest.
+    expect(limited.byCode).toBe(true);
+    await accounts.unpair(again.id);
+  }, 30_000);
+
+  test("a no is kept, and says so", async () => {
+    const accounts = await signedIn("Unwelcome phone");
+    await accounts.computers();
+    await standIn.deny((await standIn.pending()).id);
+    expect((await accounts.computers()).outside.map((c) => c.why)).toEqual(["refused"]);
+  });
+
+  test("a computer that is away is asked only once it is back", async () => {
+    const accounts = await signedIn("Early phone");
+    await standIn.hostOffline();
+    try {
+      expect((await accounts.computers()).outside.map((c) => c.why)).toEqual(["offline"]);
+    } finally {
+      await standIn.hostOnline();
+    }
+    expect((await accounts.computers()).outside.map((c) => c.why)).toEqual(["waiting"]);
+    await standIn.deny((await standIn.pending()).id);
+  });
+
+  test("a phone is told of a device that signs in, and can sign it out again", async () => {
+    const accounts = await signedIn("Watchful phone");
+    await accounts.registerForNotifications(async () => ({ platform: "apns", token: "watchful" }));
+    const told = async () => (await standIn.pushes()).filter((p) => p.category === "device");
+    expect(await told()).toEqual([]);
+    const other = await signedIn("Someone’s phone");
+    const deadline = Date.now() + 5_000;
+    while ((await told()).length === 0 && Date.now() < deadline) await Bun.sleep(20);
+    const [alert] = await told();
+    if (!alert) throw new Error("no phone was told");
+    expect(alert.title).toBe("A device signed in to your account");
+    expect(JSON.stringify(alert)).not.toContain("Someone");
+    const id = alert.deepLink.split("/").at(-1) ?? "";
+    expect((await accounts.notice(id)).notice).toMatchObject({
+      category: "device",
+      kind: "joined",
+    });
+
+    const listed = (await accounts.devices()).devices.find((d) => d.name === "Someone’s phone");
+    if (!listed) throw new Error("the other phone is not listed");
+    await accounts.removeDevice(listed.id);
+    await expect(other.devices()).rejects.toThrow();
+    expect(other.getSnapshot().active).toBeNull();
+    expect(accounts.getSnapshot().standing?.kind).toBe("signedIn");
+  });
+});
+
 describe("pairing", () => {
   test("by the typed code: it asks, the computer says yes, and the computer is listed", async () => {
     const accounts = await signedIn("Typing phone");
+    // Reading the list asked it already.
     expect((await accounts.computers()).computers).toEqual([]);
+    const itself = await standIn.pending();
 
     const { code } = await standIn.offer();
     const asked = await accounts.pair({ kind: "code", value: new Secret(code) });
     expect(asked.state).toBe("pending");
     expect(asked.requested).toEqual(expect.arrayContaining(ASKED_SCOPES));
+    // The same request, so its person is asked once.
+    expect(asked.id).toBe(itself.id);
     const waiting = await accounts.computers();
     expect(waiting.computers).toEqual([]);
-    expect(waiting.waiting.map((g) => g.id)).toEqual([asked.id]);
+    expect(waiting.outside).toEqual([
+      { host: standIn.host, name: standIn.hostName, why: "waiting" },
+    ]);
 
     const answer = waitForAnswer(accounts, asked, FAST);
     await standIn.approve((await standIn.pending()).id, ["workspace:read", "terminal:read"]);

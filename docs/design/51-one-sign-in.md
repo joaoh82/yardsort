@@ -228,3 +228,31 @@ view of what is on the other computer, so it is work of its own after this plan'
 Checked in `crates/server/tests/computer.rs` with the real server, relay and a real shell, in
 `serve/tests.rs` for who may take it from whom, and in the app off screen against a `yardsort-host`: typed
 there, taken by the stand-in phone, and typed back.
+
+## 11 · Slice 5: the phone
+
+Built on 2026-12-22, in `apps/mobile` (`accounts.ts`, `ui/computers.tsx`, `app/account.tsx`) and the server's
+`notices.rs`. The Figma page has no phone frames: the screens use the app's own rows and buttons.
+
+- **Reading the computers asks them.** `Accounts.computers()` asks each computer that has no grant for
+  this phone, once at a time however many screens read it, and never one that is away. A request nobody
+  answered is asked again once per start of the app, and otherwise when its row is tapped. This is the
+  desktop's rule (§9).
+- **Every computer is in the list**, with why it cannot be used: waiting, unanswered, refused, taken
+  back, offline or could not be asked. The list is read every 2 seconds while one waits, and every 15
+  while one is outside it or the account has none yet.
+- **No Cancel on a request the phone made by itself.** The server counts a request taken back as a no,
+  so cancelling would lock the phone out until a code.
+- **The code stays reachable while it could help**: some computer is outside the list, or gives the phone
+  less than it asks for. Review mode depends on it.
+- **A device is removed from the phone too**, not only from a computer.
+- **A server before minor 17** names no device for a host. The phone then shows what it did: the
+  computers it was paired with, and pairing for the rest.
+- **The notice that a device joined** is made as the sign-in is answered, and is not a reason to fail one.
+  It names no device, since Apple and Google carry it. The phone that signed in has no push token yet,
+  so it is not told of itself. Phones whose app is older are not told either (40, Preferences).
+
+Checked against the real server in `apps/mobile/test/lib/pairing.test.ts`, in the screens' tests, and on
+both stores in `crates/server/tests/notifications.rs`. In the Android emulator against the stand-in: signed
+in, asked without a code, let in, taken back, and the question **Remove** asks. Not yet on a real phone, nor
+with a real push.

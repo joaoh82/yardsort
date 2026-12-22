@@ -387,7 +387,9 @@ impl<R: Records> ControlService<R> {
         }
         LoginFinish::SignedIn(with_query(&back, "code", handoff.secret.expose()))
     }
+}
 
+impl<R: Records + Clone + 'static> ControlService<R> {
     /// `POST /v1/token`.
     pub async fn token(
         &self,
@@ -454,6 +456,7 @@ impl<R: Records> ControlService<R> {
                     email: handoff.email,
                     ..pair.for_device(id.clone())
                 };
+                let joined = id.clone();
                 self.records
                     .add_device(
                         Device {
@@ -471,6 +474,7 @@ impl<R: Records> ControlService<R> {
                     .await
                     .map_err(unreadable)?;
                 self.devices_changed(&handoff.account).await;
+                self.device_joined(&handoff.account, &joined, now).await;
                 Ok(credentials)
             }
             TokenRequest::Refresh { refresh } => {
@@ -505,7 +509,9 @@ impl<R: Records> ControlService<R> {
             }
         }
     }
+}
 
+impl<R: Records> ControlService<R> {
     /// The device an `Authorization: Bearer` access credential belongs to, if it may act.
     pub async fn authenticate(&self, access: &str, now: i64) -> Result<Caller, RemoteError> {
         let signed_out = || unauthenticated("Sign in again.");

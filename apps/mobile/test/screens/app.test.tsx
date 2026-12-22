@@ -287,7 +287,7 @@ describe("Account", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
     expect(Alert.alert).toHaveBeenCalledWith(
       "Sign out of Example Remote?",
-      expect.stringContaining("stops letting it in"),
+      expect.stringContaining("stops reaching your computers"),
       expect.any(Array),
     );
     await answerAlert("Cancel");
@@ -606,10 +606,10 @@ describe("Computers", () => {
   async function pairedComputer(server = new FakeServer()) {
     const app = await start({ server });
     await signIn();
-    await fireEvent.press(await screen.findByRole("button", { name: "Pair a computer" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Pair with a code" }));
     await fireEvent.changeText(await screen.findByLabelText("Pairing code"), "abcd-2345");
     await fireEvent.press(screen.getByRole("button", { name: "Pair with ABCD-2345" }));
-    await screen.findByText("Say yes at Workstation");
+    await screen.findByText("Asking Workstation");
     server.answer("approved");
     await screen.findByText("Workstation let this phone in", undefined, ANSWER);
     await fireEvent.press(screen.getByRole("button", { name: "Done" }));
@@ -740,10 +740,10 @@ describe("Computers", () => {
   test("a request still waiting is shown, and can be cancelled", async () => {
     const { server } = await start();
     await signIn();
-    await fireEvent.press(await screen.findByRole("button", { name: "Pair a computer" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Pair with a code" }));
     await fireEvent.changeText(await screen.findByLabelText("Pairing code"), "ABCD2345");
     await fireEvent.press(screen.getByRole("button", { name: "Pair with ABCD-2345" }));
-    await screen.findByText("Say yes at Workstation");
+    await screen.findByText("Asking Workstation");
 
     await act(async () => router.back());
     await screen.findByText("Waiting for an answer at Workstation.");
@@ -753,11 +753,157 @@ describe("Computers", () => {
   });
 });
 
+describe("One sign-in", () => {
+  /** A server from protocol minor 17 on, where a device asks its account's computers by itself. */
+  function modern(): FakeServer {
+    const server = new FakeServer();
+    server.minor = 17;
+    return server;
+  }
+  const laptop = {
+    id: "host-laptop",
+    name: "Laptop",
+    createdAt: 1_700_000_000_000,
+    lastSeenAt: 1_700_000_100_000,
+    current: false,
+  };
+  const asksFor = (server: FakeServer, host: string) =>
+    server.asked.filter((a) => a === `POST /v1/hosts/${host}/access`).length;
+
+  test("signing in is enough: every computer of the account is there, with no code", async () => {
+    const server = modern();
+    server.hosts.push(laptop);
+    server.letsIn = new Set(["host-work", "host-laptop"]);
+    await start({ server });
+    await signIn();
+    await screen.findByRole("button", { name: /^Workstation, / }, ANSWER);
+    await screen.findByRole("button", { name: /^Laptop, / }, ANSWER);
+    await waitFor(() => expect(screen.getAllByText("Online")).toHaveLength(2));
+    expect(screen.queryByRole("button", { name: "Pair with a code" })).toBeNull();
+    expect(server.presented).toEqual([]);
+    // Asked for all a phone uses, once each.
+    expect(server.grants.map((g) => g.requested.includes("terminal:control"))).toEqual([
+      true,
+      true,
+    ]);
+    expect(asksFor(server, "host-work")).toBe(1);
+  });
+
+  test("a computer that asks first says so, and lets the phone in once answered there", async () => {
+    const server = modern();
+    await start({ server });
+    await signIn();
+    await screen.findByText(/^Waiting for its answer/);
+    // The heading counts what is listed, not only what can be opened.
+    expect(screen.queryByText("0")).toBeNull();
+    // It is not a request to cancel: that would need a code afterwards.
+    expect(screen.queryByRole("button", { name: "Cancel the request" })).toBeNull();
+    server.answer("approved");
+    await screen.findByText("Online", undefined, ANSWER);
+    expect(asksFor(server, "host-work")).toBe(1);
+  });
+
+  test("one that said no is not asked again, and takes a code", async () => {
+    const server = modern();
+    await start({ server });
+    await signIn();
+    await screen.findByText(/^Waiting for its answer/);
+    server.answer("denied");
+    await fireEvent.press(await screen.findByText(/^It said no to this phone/, undefined, ANSWER));
+    await screen.findByLabelText("Pairing code");
+    expect(asksFor(server, "host-work")).toBe(1);
+    await fireEvent.changeText(screen.getByLabelText("Pairing code"), "ABCD2345");
+    await fireEvent.press(screen.getByRole("button", { name: "Pair with ABCD-2345" }));
+    await screen.findByText("Asking Workstation");
+    server.answer("approved");
+    await screen.findByText("Workstation let this phone in", undefined, ANSWER);
+  });
+
+  test("one nobody answered at is asked again when pressed, and not before", async () => {
+    const server = modern();
+    await start({ server });
+    await signIn();
+    await screen.findByText(/^Waiting for its answer/);
+    server.answer("expired");
+    const row = await screen.findByText(/nobody answered there in time/, undefined, ANSWER);
+    expect(asksFor(server, "host-work")).toBe(1);
+    await fireEvent.press(row);
+    await screen.findByText(/^Waiting for its answer/);
+    expect(asksFor(server, "host-work")).toBe(2);
+  });
+
+  test("one that is away is not asked, and says it will be", async () => {
+    const server = modern();
+    server.offline.add("host-work");
+    await start({ server });
+    await signIn();
+    await screen.findByText("Offline. This phone asks to use it once it is back.");
+    expect(asksFor(server, "host-work")).toBe(0);
+  });
+
+  test("no computer yet: it says to sign in on one, and nothing of a code", async () => {
+    const server = modern();
+    server.hosts = [];
+    await start({ server });
+    await signIn();
+    await screen.findByText(/No computer is signed in to this account yet/);
+    expect(screen.queryByRole("button", { name: "Pair with a code" })).toBeNull();
+  });
+
+  test("unpaired here, it stays out and says what lets it in again", async () => {
+    const server = modern();
+    server.letsIn.add("host-work");
+    await start({ server });
+    await signIn();
+    await fireEvent.press(await screen.findByRole("button", { name: /^Workstation, / }, ANSWER));
+    await fireEvent.press(await screen.findByRole("button", { name: "Unpair Workstation" }));
+    await answerAlert("Unpair");
+    await screen.findByText(/^It no longer lets this phone in/);
+    expect(asksFor(server, "host-work")).toBe(1);
+  });
+
+  test("a device is removed from the account after a yes, and this phone never offers itself", async () => {
+    const server = modern();
+    await start({ server });
+    await signIn();
+    const remove = await screen.findByRole("button", { name: "Remove Workstation" });
+    expect(screen.queryByRole("button", { name: "Remove Ana’s phone" })).toBeNull();
+    await fireEvent.press(remove);
+    await answerAlert("Cancel");
+    expect(server.devices.find((d) => d.id === "dev-workstation")?.revokedAt).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Remove Workstation" }));
+    await answerAlert("Remove");
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Remove Workstation" })).toBeNull(),
+    );
+    expect(server.devices.find((d) => d.id === "dev-workstation")?.revokedAt).not.toBeNull();
+  });
+
+  test("the notice that a device signed in opens the account, with its devices", async () => {
+    const server = modern();
+    const id = "33333333-3333-4333-8333-333333333333";
+    server.notices.set(id, {
+      id,
+      category: "device",
+      kind: "joined",
+      title: "A device signed in to your account",
+      body: "It can use your computers. If it was not you, open this and remove it.",
+      deepLink: `yardsort://notice/device/${id}`,
+    });
+    await start({ server });
+    await signIn();
+    await act(async () => router.push(`/notice/${id}`));
+    await screen.findByRole("button", { name: "Remove Workstation" });
+    expect((screen as unknown as { getPathname(): string }).getPathname()).toBe("/account");
+    expect(router.canGoBack()).toBe(false);
+  });
+});
+
 describe("Pairing", () => {
   async function pairScreen(options: Parameters<typeof start>[0] = {}) {
     const app = await start(options);
     await signIn();
-    await fireEvent.press(await screen.findByRole("button", { name: "Pair a computer" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Pair with a code" }));
     await screen.findByLabelText("Pairing code");
     return app;
   }
@@ -802,7 +948,7 @@ describe("Pairing", () => {
       const { server } = await pairScreen();
       await fireEvent.changeText(screen.getByLabelText("Pairing code"), "ABCD2345");
       await fireEvent.press(screen.getByRole("button", { name: "Pair with ABCD-2345" }));
-      await screen.findByText("Say yes at Workstation");
+      await screen.findByText("Asking Workstation");
       server.answer(state);
       expect(await screen.findByText(says, undefined, ANSWER)).toBeTruthy();
       await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
@@ -814,7 +960,7 @@ describe("Pairing", () => {
     const { server } = await pairScreen();
     await fireEvent.changeText(screen.getByLabelText("Pairing code"), "ABCD2345");
     await fireEvent.press(screen.getByRole("button", { name: "Pair with ABCD-2345" }));
-    await screen.findByText("Say yes at Workstation");
+    await screen.findByText("Asking Workstation");
     server.answer("approved");
     const grant = server.grants[0] as (typeof server.grants)[number];
     grant.scopes = ["workspace:read", "terminal:read"];
@@ -836,7 +982,7 @@ describe("Pairing", () => {
       expect(screen.queryByTestId("camera")).toBeNull();
       await fireEvent.press(screen.getByRole("button", { name: "Scan the code" }));
       await scan(LINK);
-      await screen.findByText("Say yes at Workstation");
+      await screen.findByText("Asking Workstation");
       expect(server.presented).toEqual(["ys1.of.scanned"]);
     });
 
@@ -849,7 +995,7 @@ describe("Pairing", () => {
       for (let seen = 0; seen < 5; seen++) {
         await fireEvent(camera, "barcodeScanned", { data: LINK });
       }
-      await screen.findByText("Say yes at Workstation");
+      await screen.findByText("Asking Workstation");
       expect(server.presented).toEqual(["ys1.of.scanned"]);
     });
 
@@ -900,7 +1046,7 @@ describe("Pairing", () => {
     test("on the server in use: a yes asks the computer", async () => {
       const { server, incoming } = await twoServers(ADDRESS);
       await fireEvent.press(await screen.findByRole("button", { name: "Ask the computer" }));
-      await screen.findByText("Say yes at Workstation");
+      await screen.findByText("Asking Workstation");
       expect(server.presented).toEqual(["ys1.of.linked"]);
       expect(incoming.get()).toBeNull();
     });
@@ -939,7 +1085,7 @@ describe("Pairing", () => {
         expect(app.incoming.get()?.link.secret).toBe(newer);
         expect(screen.getByText("Pair with a computer?")).toBeTruthy();
         await fireEvent.press(screen.getByRole("button", { name: "Ask the computer" }));
-        await screen.findByText("Say yes at Workstation");
+        await screen.findByText("Asking Workstation");
         expect(app.server.presented).toEqual(["ys1.of.linked", "ys1.of.newer"]);
         expect(app.incoming.get()).toBeNull();
       });
@@ -947,17 +1093,17 @@ describe("Pairing", () => {
       test("the first one's late answer does not take the screen from it", async () => {
         const app = await firstHeldBack();
         await fireEvent.press(screen.getByRole("button", { name: "Ask the computer" }));
-        await screen.findByText("Say yes at Workstation");
+        await screen.findByText("Asking Workstation");
         (app.server.hosts[0] as { name: string }).name = "Late";
         await answerFirst(app, 1);
-        expect(screen.getByText("Say yes at Workstation")).toBeTruthy();
+        expect(screen.getByText("Asking Workstation")).toBeTruthy();
       });
 
       test("waiting for a computer: it asks first, and a no goes back to waiting", async () => {
         const { server, incoming } = await twoServers(ADDRESS);
         server.offers.add("ys1.of.newer");
         await fireEvent.press(await screen.findByRole("button", { name: "Ask the computer" }));
-        await screen.findByText("Say yes at Workstation");
+        await screen.findByText("Asking Workstation");
 
         await act(async () => incoming.hold({ server: ADDRESS, secret: newer }, false));
         await screen.findByText("Pair with a computer?");
@@ -965,7 +1111,7 @@ describe("Pairing", () => {
         expect(server.presented).toEqual(["ys1.of.linked"]);
 
         await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
-        await screen.findByText("Say yes at Workstation");
+        await screen.findByText("Asking Workstation");
         expect(server.presented).toEqual(["ys1.of.linked"]);
       });
 
@@ -973,12 +1119,12 @@ describe("Pairing", () => {
         const { server, incoming } = await twoServers(ADDRESS);
         server.offers.add("ys1.of.newer");
         await fireEvent.press(await screen.findByRole("button", { name: "Ask the computer" }));
-        await screen.findByText("Say yes at Workstation");
+        await screen.findByText("Asking Workstation");
 
         await act(async () => incoming.hold({ server: ADDRESS, secret: newer }, false));
         await fireEvent.press(await screen.findByRole("button", { name: "Ask the computer" }));
         await waitFor(() => expect(server.presented).toEqual(["ys1.of.linked", "ys1.of.newer"]));
-        await screen.findByText("Say yes at Workstation");
+        await screen.findByText("Asking Workstation");
         expect(server.grants.map((grant) => grant.state)).toEqual(["pending", "pending"]);
 
         // The newest is the one this screen is waiting for.
@@ -989,7 +1135,7 @@ describe("Pairing", () => {
       test("showing an answer: it asks first, and a no goes back to the answer", async () => {
         const { server, incoming } = await twoServers(ADDRESS);
         await fireEvent.press(await screen.findByRole("button", { name: "Ask the computer" }));
-        await screen.findByText("Say yes at Workstation");
+        await screen.findByText("Asking Workstation");
         server.answer("approved");
         await screen.findByText("Workstation let this phone in", undefined, ANSWER);
 
@@ -1007,7 +1153,7 @@ describe("Pairing", () => {
         });
         await act(async () => incoming.hold({ server: OTHER, secret }, false));
         await fireEvent.press(await screen.findByRole("button", { name: "Ask the computer" }));
-        await screen.findByText("Say yes at Workstation");
+        await screen.findByText("Asking Workstation");
 
         server.offers.add("ys1.of.newer");
         let release = () => {};
@@ -1029,7 +1175,7 @@ describe("Pairing", () => {
         expect(server.asked.filter((asked) => asked.startsWith("GET /v1/grants/"))).toEqual([]);
 
         release();
-        await screen.findByText("Say yes at Workstation");
+        await screen.findByText("Asking Workstation");
       });
     });
 
@@ -1046,7 +1192,7 @@ describe("Pairing", () => {
       expect(other.presented).toEqual([]);
       await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
 
-      await screen.findByText("Say yes at Workstation");
+      await screen.findByText("Asking Workstation");
       expect(other.presented).toEqual(["ys1.of.linked"]);
       expect(server.presented).toEqual([]);
       // The first server's sign-in was never shown to the second.
@@ -1069,7 +1215,7 @@ describe("Pairing", () => {
       await fireEvent.press(
         screen.getByRole("button", { name: "Switch to Example Remote and pair" }),
       );
-      await screen.findByText("Say yes at Workstation");
+      await screen.findByText("Asking Workstation");
       expect(accounts.getSnapshot().active?.serverName).toBe("Example Remote");
       expect(server.presented).toEqual(["ys1.of.linked"]);
       expect(other.presented).toEqual([]);
@@ -1098,10 +1244,10 @@ describe("A computer", () => {
       ...(pickImage ? { pickImage } : {}),
     });
     await signIn();
-    await fireEvent.press(await screen.findByRole("button", { name: "Pair a computer" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Pair with a code" }));
     await fireEvent.changeText(await screen.findByLabelText("Pairing code"), "ABCD2345");
     await fireEvent.press(screen.getByRole("button", { name: "Pair with ABCD-2345" }));
-    await screen.findByText("Say yes at Workstation");
+    await screen.findByText("Asking Workstation");
     server.answer("approved");
     await fireEvent.press(await screen.findByRole("button", { name: "Done" }, ANSWER));
     await screen.findByRole("button", { name: /^Workstation, / });
@@ -1722,10 +1868,10 @@ describe("A computer", () => {
         await accounts.signIn(await accounts.lookUp(OTHER_ADDRESS), "Ana’s phone", signedInBrowser);
         await accounts.activate(accounts.getSnapshot().profiles[0]?.id as string);
       });
-      await fireEvent.press(await screen.findByRole("button", { name: "Pair a computer" }));
+      await fireEvent.press(await screen.findByRole("button", { name: "Pair with a code" }));
       await fireEvent.changeText(await screen.findByLabelText("Pairing code"), "ABCD2345");
       await fireEvent.press(screen.getByRole("button", { name: "Pair with ABCD-2345" }));
-      await screen.findByText("Say yes at Workstation");
+      await screen.findByText("Asking Workstation");
       server.answer("approved");
       await fireEvent.press(await screen.findByRole("button", { name: "Done" }, ANSWER));
       await fireEvent.press(await open());
@@ -3075,10 +3221,10 @@ describe("A computer", () => {
         env: { ...envFor(server), shelf: new MemoryVault() },
       });
       await signIn();
-      await fireEvent.press(await screen.findByRole("button", { name: "Pair a computer" }));
+      await fireEvent.press(await screen.findByRole("button", { name: "Pair with a code" }));
       await fireEvent.changeText(await screen.findByLabelText("Pairing code"), "ABCD2345");
       await fireEvent.press(screen.getByRole("button", { name: "Pair with ABCD-2345" }));
-      await screen.findByText("Say yes at Workstation");
+      await screen.findByText("Asking Workstation");
       app.server.answer("approved");
       await screen.findByText("Workstation let this phone in", undefined, ANSWER);
       await fireEvent.press(screen.getByRole("button", { name: "Done" }));

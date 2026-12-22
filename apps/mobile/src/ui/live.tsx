@@ -252,11 +252,11 @@ export const UNREACHABLE =
 export const PARTED: Record<Parted, { what: string; next: string }> = {
   tookBack: {
     what: "no longer lets this phone in.",
-    next: "To reach it again, pair again and say yes at that computer.",
+    next: "To use it again, pair with a code it shows.",
   },
   removed: {
     what: "is no longer on this account.",
-    next: "If it is set up again, pair with it again.",
+    next: "If it signs in again, it shows here again.",
   },
 };
 

@@ -260,6 +260,7 @@ export function Field({
 
 export function Button({
   title,
+  label,
   onPress,
   kind = "plain",
   busy = false,
@@ -267,6 +268,8 @@ export function Button({
   compact = false,
 }: {
   title: string;
+  /** What a screen reader says, when the title alone does not say of what. */
+  label?: string;
   onPress: () => void;
   kind?: "primary" | "plain" | "quiet" | "danger";
   busy?: boolean;
@@ -288,7 +291,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={label ?? title}
       accessibilityState={{ disabled: off, busy }}
       disabled={off}
       onPress={onPress}

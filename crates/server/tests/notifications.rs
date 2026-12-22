@@ -68,6 +68,7 @@ for_each_store!(
     an_older_phone_keeps_the_agent_preference,
     an_agent_that_finished_has_a_switch_of_its_own,
     a_switch_turned_off_drops_what_was_queued_for_it,
+    a_device_that_signs_in_is_told_to_the_phones_that_know_of_it,
 );
 
 struct World {
@@ -802,7 +803,7 @@ async fn a_revoked_phone_is_not_sent(records: impl Records + Clone + 'static) {
         .unwrap()
         .is_empty());
     assert!(!records
-        .save_push_token(&account, &phone.id, "apns", "again", 2_000)
+        .save_push_token(&account, &phone.id, "apns", "again", 0, 2_000)
         .await
         .unwrap());
 }
@@ -834,7 +835,7 @@ async fn a_gone_token_is_deleted(records: impl Records + Clone + 'static) {
         .unwrap()
         .is_empty());
     assert!(records
-        .save_push_token(&account, &phone.id, "apns", "replacement", 1_000)
+        .save_push_token(&account, &phone.id, "apns", "replacement", 0, 1_000)
         .await
         .unwrap());
     let again = records.prepare_flush(&account, 1_000).await.unwrap();
@@ -857,6 +858,7 @@ fn incoming(key: &str) -> IncomingNotice {
         workspace_id: None,
         terminal_id: None,
         host_id: None,
+        since: 0,
     }
 }
 
@@ -887,7 +889,7 @@ async fn enroll_phone(
         .await
         .unwrap();
     assert!(records
-        .save_push_token(account, &phone.id, "apns", "tok", 1_000)
+        .save_push_token(account, &phone.id, "apns", "tok", 0, 1_000)
         .await
         .unwrap());
     phone
@@ -921,7 +923,7 @@ async fn an_expired_notice_is_not_delivered(records: impl Records + Clone + 'sta
         .await
         .unwrap();
     assert!(records
-        .save_push_token(&account, &phone.id, "apns", "tok", 1_000)
+        .save_push_token(&account, &phone.id, "apns", "tok", 0, 1_000)
         .await
         .unwrap());
     let id = uuid::Uuid::new_v4().to_string();
@@ -942,6 +944,7 @@ async fn an_expired_notice_is_not_delivered(records: impl Records + Clone + 'sta
                 workspace_id: None,
                 terminal_id: None,
                 host_id: None,
+                since: 0,
             },
             1_000,
         )
@@ -1319,5 +1322,102 @@ async fn a_switch_turned_off_drops_what_was_queued_for_it(records: impl Records 
     // Turned back on, it was dropped, not kept for later.
     save(true, true).await;
     assert_eq!(reachable().await, 0);
+    assert_eq!(world.push.sent().len(), 2);
+}
+
+/// The server's own notice: a device signed in to the account. Its phones are told, but not the
+/// one that signed in, nor one whose app is from before the notice, which could not open it.
+async fn a_device_that_signs_in_is_told_to_the_phones_that_know_of_it(
+    records: impl Records + Clone + 'static,
+) {
+    let world = world(records, PushOutcome::Sent).await;
+    let register = async |phone: &remote_proto::account::Secret, body: Value| {
+        let answer = world
+            .served
+            .post_as(phone, "v1/notifications/token", Some(&body))
+            .await;
+        assert_eq!(answer.status(), StatusCode::NO_CONTENT);
+    };
+    let save = async |phone: &remote_proto::account::Secret, body: Value| {
+        let answer = world
+            .served
+            .post_as(phone, "v1/notifications/preferences", Some(&body))
+            .await;
+        assert_eq!(answer.status(), StatusCode::NO_CONTENT);
+    };
+    let phone = signed(&world, "ada", "Phone", DeviceKind::Phone).await;
+    let older = signed(&world, "ada", "Older phone", DeviceKind::Phone).await;
+    let stranger = signed(&world, "bob", "Bob's phone", DeviceKind::Phone).await;
+    for (who, token) in [(&phone, "phone-token"), (&stranger, "bobs-token")] {
+        register(
+            who,
+            json!({ "platform": "apns", "token": token, "minor": 17 }),
+        )
+        .await;
+    }
+    register(
+        &older,
+        json!({ "platform": "apns", "token": "older-token" }),
+    )
+    .await;
+    // Those sign-ins came before any phone could be told, and are not told of afterwards.
+    await_quiet(&world.push, 0).await;
+    assert!(world.push.sent().is_empty());
+
+    let host = signed(&world, "ada", "Sam's laptop", DeviceKind::Host).await;
+    await_quiet(&world.push, 1).await;
+    let sent = world.push.sent();
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    let alert = sent[0].json.clone();
+    assert!(
+        alert.contains("A device signed in to your account"),
+        "{alert}"
+    );
+    // What is pushed does not name the device.
+    assert!(!alert.contains("laptop"), "{alert}");
+    let id = alert
+        .split("yardsort://notice/device/")
+        .nth(1)
+        .and_then(|rest| rest.get(..36))
+        .unwrap_or_else(|| panic!("no link in {alert}"))
+        .to_owned();
+    let view: Value = world
+        .served
+        .get_as(&phone, &format!("v1/notifications/{id}"))
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(view["category"], "device");
+    assert_eq!(view["kind"], "joined");
+
+    // No computer can say it: the words would frighten someone for nothing.
+    let refused = submit(&world, &host, &notice("device:made-up", "device", "joined")).await;
+    assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
+
+    // It has a switch of its own, which a phone from before it leaves as it is.
+    let mut all = json!({
+        "muted": false, "task": true, "review": true, "failure": true,
+        "desktopUpdate": true, "workflow": true, "agent": true, "agentFinished": true
+    });
+    let mut off = all.clone();
+    off["device"] = json!(false);
+    save(&phone, off).await;
+    save(&older, all.clone()).await;
+    let now: Value = world
+        .served
+        .get_as(&phone, "v1/notifications/preferences")
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(now["device"], false);
+    signed(&world, "ada", "Another", DeviceKind::Host).await;
+    await_quiet(&world.push, 1).await;
+    assert_eq!(world.push.sent().len(), 1);
+    all["device"] = json!(true);
+    save(&phone, all).await;
+    signed(&world, "ada", "One more", DeviceKind::Phone).await;
+    await_quiet(&world.push, 2).await;
     assert_eq!(world.push.sent().len(), 2);
 }
