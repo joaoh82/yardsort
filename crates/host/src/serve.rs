@@ -483,6 +483,7 @@ async fn pair(home: &Arc<HostHome>, line: &mut Line) {
     {
         return;
     }
+    home.tell_waiting().await;
     loop {
         let request = tokio::select! {
             asked = asking.recv() => match asked {

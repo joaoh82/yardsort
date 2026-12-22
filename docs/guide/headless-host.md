@@ -476,9 +476,11 @@ all of them if you just press Enter. Nothing is let in without your answer.
 your own, as `pair` does. `ask-first on` needs neither. The devices already let in stay as they are
 either way.
 
-The device can be a phone, or the desktop app on another computer, signed in under **Settings → Remote →
-Other computers** ([Reaching another computer](remote.md#reaching-another-computer)). The app asks to
-watch and to type, as a phone does, and `pair` asks the same questions it asks a phone.
+The device can be a phone, or the desktop app on another computer
+([Reaching another computer](remote.md#reaching-another-computer)). The app asks to watch and to type, as
+a phone does, and `pair` asks the same questions it asks a phone. Signed in to the same account, the app
+asks by itself. When this computer asks first, run `pair` to answer: a request that is waiting is asked
+about at once, with no code to type.
 
 Or pair from the [dashboard](host-dashboard.md#remote)'s **Remote** tab, in a browser you signed in
 to it: the same code, QR code and questions, answered on the page.

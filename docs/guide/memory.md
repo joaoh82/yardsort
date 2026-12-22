@@ -121,7 +121,7 @@ the server keeps it in plain text, readable by whoever runs it.
   server stands, and the second yields to it. A third edit while one waits replaces the one
   waiting, which is kept in the history.
 
-Notes sync while Yardsort runs with Remote on, right after you change one, and when another
+Notes sync while Yardsort runs, signed in to Remote, right after you change one, and when another
 computer did. **Stop syncing** keeps every note here as it is. The switches stay each computer's
 own: whether a project's agents get its memory, and whether they share conversations.
 

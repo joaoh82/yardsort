@@ -198,8 +198,9 @@ It is modeled on tools like Conductor and Superset, with the requirement they do
   requests with what needs attention. `ys workspace delete` removes one when the work is
   done, keeping the branch. Every command takes `--json`.
 - **Remote, still under development.** Reach this computer's workspaces and terminals from your
-  phone, and start new ones there, through a Yardsort server you sign in to. It stays off, and connects to nothing, until you
-  turn it on, and a device gets in only if you say yes at this computer. The phone can be told
+  phone, and start new ones there, through a Yardsort server you sign in to. Sign in once on each
+  computer and phone, and each can use every computer on your account; a computer can also ask you
+  before a new device gets in. It connects to nothing until you sign in. The phone can be told
   about a task, a review, a failure, a desktop update, a workflow question or approval, an
   agent that needs you, or one that finished while nobody looked. The
   notification opens that item. You can answer or approve a workflow on the phone while this

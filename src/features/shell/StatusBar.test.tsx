@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it } from "vitest";
 import { useLayoutStore } from "@/stores/layout";
@@ -15,7 +15,6 @@ const phone = {
 
 beforeEach(() => {
   useRemoteStore.getState().settled([]);
-  useRemoteStore.getState().seen();
   useLayoutStore.setState({ settingsOpen: false, settingsSection: "harnesses" });
 });
 
@@ -32,16 +31,4 @@ it("says a device asks to pair, and opens Settings → Remote to answer", async 
 
   useRemoteStore.getState().settled([phone, { ...phone, grantId: "g-2", deviceName: "Tablet" }]);
   expect(await screen.findByRole("button", { name: "2 devices ask to pair" })).toBeInTheDocument();
-});
-
-it("says a device was let in by itself, and opens the list of them", async () => {
-  render(<StatusBar />);
-  act(() => useRemoteStore.setState({ joined: [{ grantId: "g-1", deviceName: "Ana's phone" }] }));
-  await userEvent.click(
-    await screen.findByRole("button", { name: "Ana's phone can now use this computer" }),
-  );
-  expect(useLayoutStore.getState()).toMatchObject({
-    settingsOpen: true,
-    settingsSection: "remote",
-  });
 });

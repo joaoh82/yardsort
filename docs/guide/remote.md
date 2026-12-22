@@ -1,7 +1,7 @@
 # Remote
 
 > **Remote is still under development, and will be until the whole plan for it is finished.** Expect it
-> to change. It stays off, and connects to nothing, unless you turn it on. [The phone app](phone.md)
+> to change. It connects to nothing until you sign in. [The phone app](phone.md)
 > is invite only for now, and will be in the app stores in a few weeks.
 
 Remote lets your phone reach the agents on this computer through a Yardsort server you sign in to. Look
@@ -38,46 +38,85 @@ when, and the errors.
 ## Turning it on
 
 Open **Settings**, then **Remote**. Give the server's address and a name for this computer, then press
-**Turn on and sign in**, which opens your browser. The identity provider asks which account to sign in
-as, even when the browser is already signed in to one: pick yours. Its sign-in is kept in this
-computer's credential store, and the section says where. While it is on, Yardsort keeps a link to the
-server from the moment it starts.
+**Sign in**, which opens your browser. The identity provider asks which account to sign in as, even
+when the browser is already signed in to one: pick yours. The next time, the server is filled in, and
+**Use another server…** changes it. The sign-in is kept in this computer's credential store, and the
+section says where. While you are signed in, Yardsort keeps a link to the server from the moment it
+starts.
 
-**Every device signed in to the same account can then use this computer**, to watch its terminals and
+**Sign in once on each computer and phone.** That one sign-in works both ways: this computer can use
+the others on your account, and they can use this one. A phone uses your computers; nothing runs on it.
+
+**Every device signed in to the same account can use this computer**, to watch its terminals and
 to type into them, which is anything you could do at it yourself. Anyone who gets into your account
-can too, so protect its sign-in. To answer each new device yourself, tick
+can too, so protect its sign-in. To answer each new device yourself, turn on
 [**Ask here before a new device gets in**](#asking-first), before you sign in or later.
 
-**Account:** shows the email you signed in as. Your phone has to be signed in to the same account on
-the same server to reach this computer: a device in another account cannot find its pairing code,
-and does not see it at all. Two sign-ins with the same email address can still be two accounts, when
-the identity provider has two users with it. Compare with the account on the phone's account screen.
-A computer that signed in before Yardsort kept the account says it is not known here; it shows from
-the next sign-in. The server keeps no email: it hands it to the device once, as it signs in.
+**Signed in as** shows the email you signed in with. Your other devices have to be signed in to the
+same account on the same server: a device in another account does not see this computer at all. Two
+sign-ins with the same email address can still be two accounts, when the identity provider has two
+users with it. Compare with the account on the phone's account screen. A computer that signed in
+before Yardsort kept the account shows no email; it shows from the next sign-in. The server keeps no
+email: it hands it to the device once, as it signs in.
 
-**Turn off** ends that link.
+**Sign out** ends all of it on this computer: it uses none of your computers, and none of your devices
+can use it. Agents, projects and workspaces here stay as they are.
 
-## Letting a device in
+### If you signed in twice before
 
-Sign the device in to your account, then press **Pair a device** here. It shows a QR code and a code
-to type, good for five minutes. Enter it on the device, and it gets in: to every project, to watch,
-to type and to answer workflows, as far as it asked for those. The status bar says so, and a
-notification does when you are not looking at Yardsort, so a device that is not yours is seen.
+Up to Yardsort 0.40 a computer signed in once to be reached and once more, under **Other computers**, to
+reach others. After the update the two become one by themselves, with no new sign-in:
 
-**Devices let in** lists them. **Revoke** takes one back, and it is not let in again unless you give it
-a new code. A device signed out of your account goes from the list by itself.
+- **Both in the same account:** the one your devices reach this computer by stays, and the other is
+  signed out. A computer that [asks first](#asking-first) then asks its person about this one again,
+  since the device it knew is gone.
+- **In two different accounts:** **Settings → Remote** asks which to keep, and nothing changes until you
+  choose. This computer signs out of the other.
+- **Only signed in to reach others:** it stays that way. **Let my other devices use this computer** is
+  off, and turning it on needs no new sign-in.
+- **The server is older:** both stay as they were, and the section says the server has to be updated.
+
+A computer that asked about each new device now lets your account's devices in, and says so once in
+**Settings → Remote**, with **Ask me first** beside it. One whose settings file cannot be read, or where
+you had chosen, is left as it is. So is a [computer with no screen](headless-host.md#only-a-person-can-pair-a-device).
+
+## Your devices
+
+**Settings → Remote** lists every device signed in to your account. Under **Computers**, this one comes
+first, then the others, each _online_, or _offline_ and since when it was last used. Under **Phones**,
+each says when it was last used. When the server cannot be asked, the devices this computer let in are
+listed from its own record.
+
+**Remove** signs a device out of your account, after asking you. It can no longer use any of your
+computers, and nothing can use it; agents running on a computer you remove carry on. To come back it
+signs in again.
+
+**When a device signs in to your account**, a notice in the corner of the window says so, and a desktop
+notification does when you are not looking at Yardsort. Press **It was me**, or **Remove it** if it was
+not, and then change your account's password.
+
+A line under a computer says why this one cannot use it yet: it asks first and waits for an answer
+there, nobody answered in time (**Ask again** asks once more), or it said no or took the access back,
+and then only [a code](#pairing-with-a-code) from it lets this computer in.
+
+**Let my other devices use this computer** is on once you sign in. Turned off, this computer still
+uses your others, and none of your devices can use it, or finds it. Yardsort asks first, because its
+projects also stop [syncing](#syncing-projects) and have to be linked again afterwards. It needs the
+server: if that cannot be reached, nothing changes.
 
 ### Asking first
 
-Tick **Ask here before a new device gets in**, and a device that enters a code waits instead, under
-**Waiting for you**. You choose whether it can only watch or can also type, and which projects it can
-reach. The status bar tells you when one is waiting. The devices already let in stay as they are.
+Turn on **Ask here before a new device gets in**, and a new device waits instead, under
+**Waiting for you**, for up to five minutes. You choose whether it can only watch or can also type, and
+which projects it can reach. The status bar tells you when one is waiting. The devices already let in
+stay as they are, and each gets a **Take back access** button: the device stays on your account and no
+longer reaches this computer.
 
 Turn it off, and every device of the account gets in as it asks, one waiting at that moment included.
-A device you had limited keeps its limits until it enters a new code.
+A device you had limited keeps its limits, and its row says so. To give it everything, take its access
+back and [pair it with a code](#pairing-with-a-code).
 
-**A computer that signed in before this choice existed goes on asking** until you turn that off,
-also when it signs in again. One you turned off and on starts by letting your devices in.
+Use it for an account you share, such as one for app review.
 
 Nothing but this window can answer a device or change this: not `ys`, and nothing an agent is given. On
 a computer with no screen it is [`yardsort-host`](headless-host.md#only-a-person-can-pair-a-device), at
@@ -85,6 +124,18 @@ a terminal of your own.
 
 When this computer does not ask first, it takes the server's word for which devices are on your
 account. Asking first, whoever runs the server could not add a device by themselves.
+
+### Pairing with a code
+
+Computers need no code. One is for the phone app, which still asks for it, and for a computer that said
+no to this one or took its access back.
+
+Press **Pair with a code…** in **Settings → Remote**:
+
+- **Show a code for another device** shows a QR code and a code to type, good once, for five minutes.
+  Enter it on the device, and it gets in, or waits for your answer when this computer asks first.
+- **A code another computer shows** is where you type one from that computer. One with no screen shows
+  it with `yardsort-host pair`.
 
 ## Who has control
 
@@ -352,25 +403,17 @@ drag. A program on its alternate screen, as a full-screen program uses, has no h
 
 ## Reaching another computer
 
-The desktop app can reach another computer running Yardsort too, as your phone does: one with the app
-and Remote on, or one with no screen running [`yardsort-host`](headless-host.md). Its projects and
+The desktop app can reach another computer running Yardsort too, as your phone does: one with the app,
+or one with no screen running [`yardsort-host`](headless-host.md). Its projects and
 workspaces are listed in the sidebar under that computer, and a workspace there opens like one of your
 own: its terminals as tabs, to watch and, once this computer has control, to type into, and that
 computer's agents to start.
 
-1. In **Settings → Remote**, under **Other computers**, give the server the other computer is signed in
-   to and a name for this one, then press **Sign in to reach other computers**, which opens your
-   browser, and asks which account to sign in as. The server is filled in for you when this computer
-   is a host on one. Its **Account:** line says which account this sign-in is in: the same as the
-   other computer's, or its code is not found.
-2. On the other computer, show a code: **Pair a device** in its **Settings → Remote**, or
-   `yardsort-host pair` on one with no screen.
-3. Type the code under **Pairing code** here and press **Pair**. This computer asks to watch and to
-   type, as a phone does. Watching includes reading workflow runs when this computer asked to see
-   them. The other computer lets it in, unless it is set to [ask first](#asking-first). Then its
-   person is asked there, and lets it watch, watch and type, or refuses. When this computer asked to
-   approve or answer workflows, they can allow that separately. Until then the pairing says _waiting
-   for its answer_.
+**Sign in to the same account on both**, in **Settings → Remote**, and that is all: each asks the other
+for access by itself, and gets it. If the other computer is set to [ask first](#asking-first), its
+person is asked there, and lets this one watch, watch and type, or refuses. When this computer asked to
+approve or answer workflows, they can allow that separately. A computer that is away is asked when it
+is back. [Your devices](#your-devices) says how each stands.
 
 **In the sidebar.** Once let in, the other computer is listed under **Other computers**, below your
 projects, by its name and how it stands: _online_, _connecting_, _offline_ and for how long, _waiting_
@@ -380,7 +423,7 @@ branch, how many agents are open, and the task it was started from, which opens 
 Click a computer or a project to fold it; what you folded is remembered. A computer that is offline
 folds by itself, and opened, it shows what it last showed, dimmed. The search above your projects
 filters this list too, by a computer's name or a project's. The **+** beside the heading opens
-**Settings → Remote**, where pairing is. Nothing of another computer is mixed into your own projects.
+**Settings → Remote**, where your computers are listed. Nothing of another computer is mixed into your own projects.
 
 **A workspace there.** Click one to open it in the middle of the window, as a workspace of your own
 opens. The bar across the top names the computer and says how it stands; the tabs are that
@@ -436,8 +479,8 @@ takes nothing, and what you type goes nowhere. Press **Take control** to type in
 then fits this window, and the person at that computer sees who has it. **Release** hands it back.
 For a terminal that was already running, control is taken only by pressing. If the person at that
 computer types, or a phone takes control, the bar says who took it and offers **Take control** again.
-A computer that lets this one only watch offers no **Take control**, and says so; to change that,
-**Forget** it under **Pairings**, pair again, and let it type there. If the connection drops, the
+A computer that lets this one only watch offers no **Take control**, and says so; to change that, take
+this computer's access back there, pair again [with a code](#pairing-with-a-code), and let it type. If the connection drops, the
 terminal is watched again by itself once the other computer is back, from where it was, and control
 has to be taken again. Something typed as it dropped may not have arrived, and the window says so:
 nothing is sent twice.
@@ -475,14 +518,14 @@ for it.
 
 ### Run on
 
-Once this computer is signed in to reach other computers, the title of the composer for a new
+Once there is another computer on your account, the title of the composer for a new
 workspace reads _New workspace in project on **This computer**_. The last part is a menu:
 
-- **This computer**, then every computer you are paired with and how it stands.
+- **This computer**, then every computer that lets this one in and how it stands.
 - A computer that is **online** can be chosen. One that is offline, still connecting, or that lets
   this computer only watch is listed with the reason and cannot be chosen. Nothing is queued for a
   computer that is away.
-- **Pair another computer…** opens Settings → Remote.
+- **Your computers…** opens Settings → Remote.
 
 Choosing a computer keeps what you have typed and changes the rest of the composer to that
 computer's:
@@ -539,18 +582,11 @@ there is not offered: its terminals are ended at that computer, or by the progra
 listed in this computer's [Notifications](notifications.md#other-computers), each row naming the
 computer. Marking one seen here marks it there. It needs 0.36.0 or later on the other computer.
 
-**This is a device of its own.** Signing in here makes a second device at the server, apart from this
-computer as a host: turning Remote on or off above leaves it signed in, and **Sign out** under Other
-computers leaves this computer's host as it is. Its sign-in is kept in the same credential store. The
-other computer lists it among its devices let in, where it can be revoked. A pairing it revoked or
-refused stays under **Pairings**, saying so, until you press **Forget**. **Forget** on one still in
-force takes it back from this side. Either way it is no longer listed here; pairing with that computer
-again makes a new pairing, which shows.
-
 ## Syncing projects
 
-Your computers can share a project through the server: two computers with Remote on, signed in to
-the same account on the same server. That is the project itself, its name and its remote; its
+Your computers can share a project through the server: two computers signed in to
+the same account on the same server, each with
+[**Let my other devices use this computer**](#your-devices) on. That is the project itself, its name and its remote; its
 [approved notes](memory.md#on-your-other-computers), which reach every computer's agents; and its
 workspaces, which every other computer shows and never makes. Nothing syncs until you turn it on for
 a project, and **never its files, its path or its terminals**.
@@ -560,7 +596,7 @@ sends: the project's name, the address of its Git remote (`origin`) without any 
 it, or none for a remote that is a folder, and how many approved notes and workspaces go with it. **The server
 keeps synced records in plain text, readable by whoever runs it.** Press **Turn on sync**. The section says _Waiting to reach the
 server…_ until the server has it, then _Syncing with your other computers_, and when it last
-synced. With Remote off, the section says sync needs it and links to **Settings → Remote**.
+synced. While you are signed out, or this computer does not let your other devices use it, the section says sync needs it and links to **Settings → Remote**.
 
 **On your other computer**, add the same repository as a project, a clone of it say, open its
 **Project settings…** and press **Link to a synced project…**. It lists the projects your other
@@ -570,7 +606,7 @@ is and press **Link**. Link only to the same repository, since what syncs of it 
 with this one: the notes synced from there arrive here, and this project's own approved notes go
 there.
 
-Yardsort syncs while it runs with Remote on: right after a change here, when the server says
+Yardsort syncs while it runs, signed in: right after a change here, when the server says
 another computer changed something, and every five minutes otherwise. When the server cannot be
 reached, it tries again by itself, waiting longer each time, up to five minutes, and the section
 says why the last attempt failed. When the server refuses something, the section says why, and it
@@ -592,7 +628,8 @@ has its own.
   your other computers keep syncing it.
 - **Remove from the server…** asks first, then removes the project's records from the server for
   every computer. Each keeps its own copy of the project, and stops syncing it.
-- **Turning Remote off**, or moving this computer to another server, stops every project syncing
+- **Signing out**, turning off **Let my other devices use this computer**, or moving this computer to
+  another server, stops every project syncing
   here. What is on the server stays for your other computers; turn sync on or link again
   afterwards.
 
@@ -633,8 +670,8 @@ and only something it never did waits, saying the server cannot check the plan r
 ## If this computer is signed out
 
 If the server signs this computer out, **Settings → Remote** says so and offers **Sign in again**. It
-stays the same computer on your phone, and your devices stay paired. **Turn off** is for when you want
-Remote off: your devices have to pair again afterwards, though they will still find one computer.
+stays the same computer on your phone, and your devices stay paired. **Sign out** is for when you want
+to stop using Remote here.
 
 The usual reason is the server seeing this computer's sign-in used twice, which it treats as stolen. A
 second copy of Yardsort used to cause that. Now only one copy runs on a profile, and starting it again
@@ -691,7 +728,7 @@ or your other devices is deleted, and Yardsort keeps working without an account.
 It says what goes and what stays first. Type **delete**, press **Sign in again and delete**, and
 sign in again in the browser. Nothing is deleted until that sign-in comes back, and **Cancel** stops
 waiting for it. Afterwards Settings → Remote says how many devices, computers and synced records went,
-and Remote is off here. Every other device is signed out, and says the account was deleted the next
+and this computer is signed out. Every other device is signed out, and says the account was deleted the next
 time it reaches the server. Export your account first to keep a copy, since deleting cannot be
 undone.
 
@@ -708,7 +745,7 @@ be in the app stores in a few weeks. Its code is in
 
 ## Notifications
 
-With Remote on, this computer can tell your phone when something needs a look. These are the
+Signed in, this computer can tell your phone when something needs a look. These are the
 notifications the phone's system shows. The list inside the app, of what waits and what
 finished on every computer, is [another thing](#what-waits-on-the-phone), read from the
 computers themselves.

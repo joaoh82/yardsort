@@ -271,6 +271,8 @@ impl Remote for HostRemote {
         state.lapses = Some(lapses);
         state.waiting = Some(waiting);
         drop(state);
+        // After the offer is kept, which would otherwise be put over the device it tells of.
+        self.runtime.block_on(self.home.tell_waiting());
         Ok(self.pairing())
     }
 

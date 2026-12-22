@@ -233,10 +233,14 @@ export interface HostSummary {
   id: HostId;
   name: string;
   createdAt: number;
-  /** History, not presence: a computer is online while a channel to it is open. */
+  /** History, not presence: `online` says that. */
   lastSeenAt: number | null;
   /** The device asking is this host. */
   current: boolean;
+  /** The device it is signed in as. Absent from a server before minor 17. */
+  device?: DeviceId | undefined;
+  /** Its link to the relay is open. Absent from a server before minor 17. */
+  online?: boolean | undefined;
 }
 
 /** `GET /v1/hosts`: the account's computers, newest first. Removed ones are not listed. */
@@ -252,6 +256,8 @@ export const hostPage: Decoder<HostPage> = object({
       createdAt: i64,
       lastSeenAt: nullable(i64),
       current: bool,
+      device: optional(id<DeviceId>()),
+      online: optional(bool),
     }),
   ),
 });

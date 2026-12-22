@@ -76,22 +76,19 @@ beforeEach(() => {
 
 /** Another computer this one is let into, with one workspace that has an agent and a shell. */
 const others: OtherComputers = {
-  client: { serverUrl: "https://remote.example.com", name: "Workstation", since: 1, email: null },
-  signingIn: false,
+  signedIn: true,
   hosts: [
     {
-      grantId: "g-1",
       hostId: "h-1",
       name: "Build box",
       pairing: "paired",
       link: { kind: "online" },
+      online: true,
     },
-    { grantId: "g-2", hostId: "h-2", name: "Not let in", pairing: "waiting", link: null },
+    { hostId: "h-2", name: "Not let in", pairing: "waiting", link: null, online: true },
   ],
   problem: null,
   signedOut: false,
-  suggestedServerUrl: null,
-  suggestedName: null,
 };
 const there: OtherHostView = {
   hostId: "h-1",

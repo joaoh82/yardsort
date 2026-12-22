@@ -104,7 +104,9 @@ fn status(ys: &Yardsort, out: &Output) -> Result<(), Failure> {
     };
     out.emit(&status, || {
         if !status.remote {
-            sayln!("Remote is off here, so nothing syncs.");
+            sayln!(
+                "Nothing syncs here: this computer is signed out of Remote, or does not let your other devices use it."
+            );
             return;
         }
         if status.projects.is_empty() {

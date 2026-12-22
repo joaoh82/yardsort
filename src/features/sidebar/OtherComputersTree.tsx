@@ -25,15 +25,15 @@ const COMPUTERS = "sidebar.computers";
 const FOLDED_PROJECTS = "sidebar.computerProjects";
 
 /**
- * Below the projects: the other computers this one reaches as a client, as a tree. Each computer
+ * Below the projects: the account's other computers, as a tree. Each computer
  * has its projects under it, and their workspaces under those, drawn as this computer's own are.
  * They are kept apart from the projects, so nothing of another computer is taken for this one's,
- * and a computer folds, so many of them stay manageable. Nothing shows until this computer is
- * paired with one.
+ * and a computer folds, so many of them stay manageable. Nothing shows until this one is let into
+ * one, or waits for its answer.
  */
 export function OtherComputersTree({ query = "" }: { query?: string }) {
   const status = useOtherComputersStore((s) => s.status);
-  const hosts = status?.client ? status.hosts : [];
+  const hosts = status?.signedIn ? status.hosts : [];
   const shown = hosts.filter((h) => h.pairing === "paired" || h.pairing === "waiting");
   if (shown.length === 0) return null;
   return (
@@ -47,8 +47,8 @@ export function OtherComputersTree({ query = "" }: { query?: string }) {
         </h2>
         <button
           type="button"
-          aria-label="Pair another computer"
-          title="Pair another computer, in Settings → Remote"
+          aria-label="Your computers"
+          title="Your computers, in Settings → Remote"
           onClick={() => useLayoutStore.getState().openSettings("remote")}
           className="size-7 shrink-0 rounded text-ink-muted hover:bg-raised hover:text-ink"
         >
@@ -62,7 +62,7 @@ export function OtherComputersTree({ query = "" }: { query?: string }) {
         className="min-h-0 overflow-y-auto py-1"
       >
         {shown.map((host) => (
-          <ComputerNode key={host.grantId} host={host} filter={query.trim().toLowerCase()} />
+          <ComputerNode key={host.hostId} host={host} filter={query.trim().toLowerCase()} />
         ))}
       </ul>
     </section>

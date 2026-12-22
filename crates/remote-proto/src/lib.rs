@@ -118,7 +118,8 @@ pub const PROTOCOL_MAJOR: u16 = 1;
 /// - 16: `harness.models`.
 /// - 17: a server that takes `POST /v1/hosts/{host}/access` ([`pairing::AccessRequest`]), lets
 ///   one sign-in be a host and reach others, and tells hosts `devicesChanged`
-///   ([`relay::HostNotice::DevicesChanged`]).
+///   ([`relay::HostNotice::DevicesChanged`]); `device` and `online` in a
+///   [`pairing::HostSummary`].
 pub const PROTOCOL_MINOR: u16 = 17;
 /// A server that states this minor or a newer one takes a request for access without a code.
 pub const ACCESS_MINOR: u16 = 17;

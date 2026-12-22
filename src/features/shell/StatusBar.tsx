@@ -18,7 +18,6 @@ export function StatusBar() {
   const collapsed = useLayoutStore((s) => s.collapsed);
   const toggle = useLayoutStore((s) => s.toggle);
   const asking = useRemoteStore((s) => s.asking);
-  const joined = useRemoteStore((s) => s.joined);
 
   return (
     <footer className="flex h-7 shrink-0 items-center justify-between border-t border-line bg-surface px-2 text-small text-ink-faint">
@@ -71,18 +70,6 @@ export function StatusBar() {
             {asking.length === 1
               ? `${asking[0]?.deviceName} asks to pair`
               : `${asking.length} devices ask to pair`}
-          </button>
-        )}
-        {joined.length > 0 && (
-          <button
-            type="button"
-            onClick={() => useLayoutStore.getState().openSettings("remote")}
-            title="See your devices in Settings → Remote"
-            className="rounded px-1 text-amber-400 hover:bg-raised"
-          >
-            {joined.length === 1
-              ? `${joined[0]?.deviceName} can now use this computer`
-              : `${joined.length} new devices can use this computer`}
           </button>
         )}
         {daemon && !daemon.running && (

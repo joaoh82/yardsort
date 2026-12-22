@@ -29,7 +29,7 @@ export function RunOn({
   const menu = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ x: 0, y: 0 });
 
-  const hosts = (status?.client ? status.hosts : []).filter((h) => h.pairing === "paired");
+  const hosts = (status?.signedIn ? status.hosts : []).filter((h) => h.pairing === "paired");
   const chosen = hosts.find((h) => h.hostId === hostId);
   const name = hostId === null ? "This computer" : (chosen?.name ?? "Another computer");
 
@@ -129,7 +129,7 @@ export function RunOn({
             const why = whyNotThere(host, views[host.hostId]);
             return (
               <Row
-                key={host.grantId}
+                key={host.hostId}
                 name={host.name}
                 checked={host.hostId === hostId}
                 why={why}
@@ -148,7 +148,7 @@ export function RunOn({
               }}
               className="block w-full px-3 py-1.5 text-left text-ink-muted outline-none hover:bg-line hover:text-ink focus-visible:bg-line"
             >
-              Pair another computer…
+              Your computers…
             </button>
           </div>
         </div>

@@ -116,12 +116,7 @@ pub fn watch<H: ComputerHome>(
 ) -> std::result::Result<Watching, Failure> {
     let terminal = TerminalId::new(terminal.to_owned())
         .map_err(|_| Failure::new("remote_terminal", "No such terminal."))?;
-    let me = home
-        .store()
-        .remote_computer()
-        .ok()
-        .flatten()
-        .and_then(|row| DeviceId::new(row.device_id).ok());
+    let me = super::device(home.as_ref());
     let open = {
         let known = lock(home.computer());
         known

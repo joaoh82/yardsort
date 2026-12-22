@@ -46,17 +46,18 @@ the computer, not on the phone, so they keep going whatever happens to the conne
 
 ## What it needs
 
-1. **Yardsort on your computer, with Remote on.** Remote is off until you turn it on in
-   **Settings → Remote**, where you sign in to a Yardsort server. See
+1. **Yardsort on your computer, signed in** to a Yardsort server in **Settings → Remote**, with
+   **Let my other devices use this computer** on, as it is once you sign in. See
    [Turning it on](remote.md#turning-it-on).
 2. **The app on your phone**, signed in to the same server, as the same account. The phone's
    account screen shows the account it signed in to, and **Settings → Remote** on the computer shows
    its own: they must match. Each sign-in asks which account to use, so a browser left signed in as
    someone else does not choose for you.
-3. **A code from the computer.** **Pair a device** on the computer shows one. Enter it on the phone,
+3. **A code from the computer.** On the computer, **Settings → Remote → Pair with a
+   code… → Show a code for another device**. Enter it on the phone,
    and the phone is let in. If the computer is set to [ask first](remote.md#asking-first), say yes
    there and choose whether the phone may only watch or also type, and which projects it reaches. See
-   [Letting a device in](remote.md#letting-a-device-in).
+   [Pairing with a code](remote.md#pairing-with-a-code).
 
 The phone reaches your computer through that server. **Whoever runs the server can see what passes
 through it**, so use one you run yourself or one run by someone you trust with that: see

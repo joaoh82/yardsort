@@ -29,6 +29,8 @@ use std::sync::{Arc, OnceLock};
 use pty_host::{SessionInfo, SessionState};
 use remote_client::SIGN_IN_TIMEOUT;
 use remote_host::account::{self, Answer, Failure, Home, LetIn, Remote, Request};
+use remote_host::computer::one::{self, AccountDevice, Keep, Two};
+use remote_host::computer::{self, Computer, ComputerHome};
 use remote_proto::account::{DeviceKind, NewDevice, Secret};
 use remote_proto::{Platform, ProjectGrant, Scope};
 use serde::{Deserialize, Serialize};
@@ -42,7 +44,7 @@ use yardsort_core::remote::start::{Starter, Starting};
 use yardsort_core::remote::workflow::WorkflowGate;
 use yardsort_core::remote::{HostIdentity, PullRequests, TestGate};
 use yardsort_core::settings::SettingsFile;
-use yardsort_core::store::Store;
+use yardsort_core::store::{RemoteOpened, Store};
 
 pub mod sync;
 
@@ -61,8 +63,9 @@ pub struct RemoteState {
     signing_in: std::sync::Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
 }
 
-/// This app as a host: its records and terminals, and the window to tell of a device asking.
-struct AppHome {
+/// This app as a computer on its account: its records and terminals, the window to tell of a device
+/// asking, and the other computers it reaches ([`crate::computers`]).
+pub(crate) struct AppHome {
     app: AppHandle,
     git: OnceLock<Option<yardsort_core::git::Git>>,
     starting: Arc<AppStarting>,
@@ -70,7 +73,7 @@ struct AppHome {
 }
 
 impl AppHome {
-    fn new(app: &AppHandle) -> Self {
+    pub(crate) fn new(app: &AppHandle) -> Self {
         Self {
             app: app.clone(),
             git: OnceLock::new(),
@@ -150,13 +153,44 @@ impl Home for AppHome {
     fn let_in(&self, device: LetIn) {
         let _ = RemoteDeviceLetIn {
             grant_id: device.grant_id,
+            device_id: device.device_id,
             device_name: device.device_name,
         }
         .emit(&self.app);
     }
 
+    fn devices_changed(&self) {
+        computer::relist_soon(self);
+    }
+
     fn synced(&self) {
         let _ = sync::SyncChanged {}.emit(&self.app);
+    }
+}
+
+impl ComputerHome for AppHome {
+    fn computer(&self) -> &Computer {
+        &self.state().computers.computer
+    }
+
+    fn client_name(&self) -> String {
+        format!(
+            "yardsort-desktop/{} ({})",
+            env!("CARGO_PKG_VERSION"),
+            match Platform::current() {
+                Platform::Macos => "macos",
+                Platform::Windows => "windows",
+                _ => "linux",
+            }
+        )
+    }
+
+    fn changed(&self) {
+        let _ = crate::computers::OtherComputersChanged {}.emit(&self.app);
+    }
+
+    fn notifications_changed(&self) {
+        crate::notifications::changed(&self.app);
     }
 }
 
@@ -427,13 +461,21 @@ pub struct RemotePairingRequested {
 #[serde(rename_all = "camelCase")]
 pub struct RemoteDeviceLetIn {
     pub grant_id: String,
+    /// What it is on the account, to be taken off it.
+    pub device_id: String,
     pub device_name: String,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteStatus {
-    /// This computer as a host, when Remote is on.
+    /// The account this computer is signed in to, when it is.
+    pub account: Option<RemoteAccount>,
+    /// Why it still has two sign-ins, one from before a computer had one for everything.
+    pub two: Option<RemoteTwo>,
+    /// It was moved to letting its account's devices in, and its person has not been told.
+    pub opened: bool,
+    /// This computer as a host, while the account's other devices may use it.
     pub host: Option<RemoteHost>,
     /// The devices let in here.
     pub devices: Vec<RemoteDevice>,
@@ -460,6 +502,72 @@ pub struct RemoteEarlierDaemon {
     pub agents: Vec<String>,
     /// How many running sessions are not agents.
     pub shells: u32,
+}
+
+/// What this computer is signed in to.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteAccount {
+    pub server_url: String,
+    /// What this computer is called there.
+    pub name: String,
+    /// Who it signed in as, as the identity provider said; `None` when it would not say, or for a
+    /// sign-in from before this was kept.
+    pub email: Option<String>,
+}
+
+/// Why this computer has two sign-ins: one it is reached by, one it reaches others by.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum RemoteTwo {
+    /// The server has to be updated before one can do for both.
+    OldServer,
+    /// They are in different accounts: the person says which stays.
+    Accounts {
+        host: RemoteAccount,
+        computer: RemoteAccount,
+    },
+}
+
+/// Which of two sign-ins stays.
+#[derive(Debug, Clone, Copy, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum RemoteKeep {
+    /// The one this computer is reached by.
+    Host,
+    /// The one it reaches others by.
+    Computer,
+}
+
+/// A device signed in to this computer's account.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteAccountDevice {
+    pub id: String,
+    pub name: String,
+    /// A computer, which can run agents, and not a phone.
+    pub computer: bool,
+    /// This computer.
+    pub current: bool,
+    pub last_seen_at: Option<f64>,
+    /// The host it is, when the account's devices may use it.
+    pub host_id: Option<String>,
+    /// Whether it is connected now; `None` when it is no host, or the server does not say.
+    pub online: Option<bool>,
+}
+
+impl From<AccountDevice> for RemoteAccountDevice {
+    fn from(device: AccountDevice) -> Self {
+        Self {
+            id: device.id,
+            name: device.name,
+            computer: device.computer,
+            current: device.current,
+            last_seen_at: device.last_seen_at.map(|at| at as f64),
+            host_id: device.host,
+            online: device.online,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -554,6 +662,7 @@ pub(crate) fn clone_for_dashboard(app: &AppHandle, remote: &str) -> IpcResult<(S
 #[serde(rename_all = "camelCase")]
 pub struct RemoteDevice {
     pub grant_id: String,
+    pub device_id: String,
     pub name: String,
     /// It may type into terminals, not only watch them.
     pub control: bool,
@@ -695,6 +804,26 @@ fn status(app: &AppHandle) -> IpcResult<RemoteStatus> {
     let state = state.inner();
     let last = state.settings.get().remote;
     let host = state.store.remote_host().map_err(store_failed)?;
+    let computer = state.store.remote_computer().map_err(store_failed)?;
+    let as_host = host.as_ref().map(|h| RemoteAccount {
+        server_url: h.server_url.clone(),
+        name: h.name.clone(),
+        email: h.email.clone(),
+    });
+    let as_computer = computer.map(|c| RemoteAccount {
+        server_url: c.server_url,
+        name: c.name,
+        email: c.email,
+    });
+    let two = match (one::two(&AppHome::new(app)), &as_host, &as_computer) {
+        (Some(Two::OldServer), Some(_), Some(_)) => Some(RemoteTwo::OldServer),
+        (Some(Two::Accounts), Some(host), Some(computer)) => Some(RemoteTwo::Accounts {
+            host: host.clone(),
+            computer: computer.clone(),
+        }),
+        _ => None,
+    };
+    let opened = state.store.remote_opened().map_err(store_failed)? == RemoteOpened::ToTell;
     let devices = match &host {
         Some(_) => host::local_grants(&state.store)
             .map_err(store_failed)?
@@ -709,6 +838,9 @@ fn status(app: &AppHandle) -> IpcResult<RemoteStatus> {
         None => last.ask_first == Some(true),
     };
     Ok(RemoteStatus {
+        account: as_host.or(as_computer),
+        two,
+        opened,
         ask_first,
         host: host.map(|h| RemoteHost {
             server_url: h.server_url,
@@ -758,6 +890,7 @@ fn earlier_daemon_of(version: Option<String>, sessions: &[SessionInfo]) -> Remot
 fn device(grant: LocalGrant) -> RemoteDevice {
     RemoteDevice {
         grant_id: grant.id.to_string(),
+        device_id: grant.grant.device.to_string(),
         name: grant.device_name,
         control: grant.grant.allows(Scope::TerminalControl),
         projects: match grant.grant.projects {
@@ -791,18 +924,24 @@ async fn status_of(app: AppHandle) -> IpcResult<RemoteStatus> {
     blocking(app, move |_| status(&handle)).await
 }
 
-/// Turn Remote on with the server at `server_url`, as `name`: sign in through the browser, then
-/// register this computer as a host. Waits for the browser, for up to ten minutes, unless
+/// Sign in at `server_url`, as `name`, through the browser: this computer then reaches the
+/// account's others and is reached by its devices, unless it was one that only reaches, and signs
+/// in again as that. Waits for the browser, for up to ten minutes, unless
 /// [`remote_cancel`] is called.
 #[tauri::command]
 #[specta::specta]
-pub async fn remote_enable(
+pub async fn remote_sign_in(
     app: AppHandle,
     server_url: String,
     name: String,
 ) -> IpcResult<RemoteStatus> {
     let name = name.trim().to_owned();
     let (client, server) = account::prepare(&server_url, &name).await.map_err(ipc)?;
+    let only_reaches = {
+        let store = &app.state::<AppState>().store;
+        store.remote_host().map_err(store_failed)?.is_none()
+            && store.remote_computer().map_err(store_failed)?.is_some()
+    };
     let sign_in = client
         .begin_sign_in()
         .await
@@ -829,7 +968,11 @@ pub async fn remote_enable(
             .map_err(|e| IpcError::new("remote_browser", e.to_string()))?;
         let device = NewDevice {
             name: name.clone(),
-            kind: DeviceKind::Host,
+            kind: if only_reaches {
+                DeviceKind::Computer
+            } else {
+                DeviceKind::Host
+            },
             platform: Platform::current(),
         };
         tokio::select! {
@@ -843,10 +986,17 @@ pub async fn remote_enable(
     }
     let signed_in = finished?;
     let home = Arc::new(AppHome::new(&app));
-    account::enable(&home, client, &server, &name, signed_in)
-        .await
-        .map_err(ipc)?;
-    account::connect(&home);
+    if only_reaches {
+        computer::sign_in(&home, client, &server, &name, signed_in)
+            .await
+            .map_err(ipc)?;
+    } else {
+        account::enable(&home, client, &server, &name, signed_in)
+            .await
+            .map_err(ipc)?;
+        account::connect(&home);
+        computer::start(&home);
+    }
     status_of(app).await
 }
 
@@ -862,13 +1012,78 @@ pub async fn remote_cancel(app: AppHandle) -> IpcResult<RemoteStatus> {
     status_of(app).await
 }
 
-/// Turn Remote off: remove this host at the server and sign its device out there, then forget
-/// both here. Done here even when the server cannot be reached, which the error then says.
+/// Sign this computer out, here and at the server: it reaches nothing and nothing reaches it. Done
+/// here even when the server cannot be told, which the error then says.
 #[tauri::command]
 #[specta::specta]
-pub async fn remote_disable(app: AppHandle) -> IpcResult<RemoteStatus> {
-    account::disable(&AppHome::new(&app)).await.map_err(ipc)?;
+pub async fn remote_sign_out(app: AppHandle) -> IpcResult<RemoteStatus> {
+    one::sign_out(&AppHome::new(&app)).await.map_err(ipc)?;
     status_of(app).await
+}
+
+/// Let the account's other devices use this computer, or stop them. It reaches them either way,
+/// and stays signed in.
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_share(app: AppHandle, share: bool) -> IpcResult<RemoteStatus> {
+    let home = Arc::new(AppHome::new(&app));
+    if share {
+        one::share(&home).await.map_err(ipc)?;
+        account::connect(&home);
+    } else {
+        one::unshare(&home).await.map_err(ipc)?;
+    }
+    status_of(app).await
+}
+
+/// Of two sign-ins in different accounts, the one that stays. The other is signed out.
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_keep(app: AppHandle, keep: RemoteKeep) -> IpcResult<RemoteStatus> {
+    let keep = match keep {
+        RemoteKeep::Host => Keep::Host,
+        RemoteKeep::Computer => Keep::Computer,
+    };
+    one::keep(&Arc::new(AppHome::new(&app)), keep)
+        .await
+        .map_err(ipc)?;
+    status_of(app).await
+}
+
+/// The person was told that this computer now lets its account's devices in.
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_told_opened(app: AppHandle) -> IpcResult<RemoteStatus> {
+    let store = &app.state::<AppState>().store;
+    if store.remote_opened().map_err(store_failed)? == RemoteOpened::ToTell {
+        store
+            .set_remote_opened(RemoteOpened::Settled)
+            .map_err(store_failed)?;
+    }
+    status_of(app).await
+}
+
+/// Every device signed in to this computer's account, by the server's word: this one first, then
+/// the computers, then the phones.
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_devices(app: AppHandle) -> IpcResult<Vec<RemoteAccountDevice>> {
+    let devices = one::devices(&AppHome::new(&app)).await.map_err(ipc)?;
+    Ok(devices.into_iter().map(Into::into).collect())
+}
+
+/// Sign another device out of the account. What runs on it goes on; it reaches nothing, and
+/// nothing reaches it, until it signs in again.
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_remove_device(
+    app: AppHandle,
+    device_id: String,
+) -> IpcResult<Vec<RemoteAccountDevice>> {
+    one::remove(&Arc::new(AppHome::new(&app)), &device_id)
+        .await
+        .map_err(ipc)?;
+    remote_devices(app).await
 }
 
 /// Set whether a new device of this computer's account waits for an answer here. Turned off, those
@@ -906,9 +1121,7 @@ pub async fn remote_pair(app: AppHandle) -> IpcResult<RemotePairing> {
 #[tauri::command]
 #[specta::specta]
 pub async fn remote_export(app: AppHandle, path: String) -> IpcResult<RemoteExported> {
-    let export = remote_host::export::export(&AppHome::new(&app))
-        .await
-        .map_err(ipc)?;
+    let export = one::export(&AppHome::new(&app)).await.map_err(ipc)?;
     remote_host::export::save(&export, std::path::Path::new(&path), true).map_err(ipc)?;
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     Ok(RemoteExported {
@@ -927,7 +1140,7 @@ pub async fn remote_export(app: AppHandle, path: String) -> IpcResult<RemoteExpo
 #[specta::specta]
 pub async fn remote_delete_account(app: AppHandle) -> IpcResult<RemoteDeleted> {
     let home = AppHome::new(&app);
-    let (_client, sign_in) = remote_host::delete::begin(&home).await.map_err(ipc)?;
+    let (_client, sign_in) = one::begin_delete(&home).await.map_err(ipc)?;
     let (cancel, cancelled) = tokio::sync::oneshot::channel();
     {
         let state = app.state::<AppState>();
@@ -960,7 +1173,7 @@ pub async fn remote_delete_account(app: AppHandle) -> IpcResult<RemoteDeleted> {
     if let Ok(mut signing_in) = app.state::<AppState>().remote.signing_in.lock() {
         signing_in.take();
     }
-    let deleted = remote_host::delete::finish(&home, sign_in, returned?)
+    let deleted = one::finish_delete(&home, sign_in, returned?)
         .await
         .map_err(ipc)?;
     Ok(RemoteDeleted {

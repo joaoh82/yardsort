@@ -65,7 +65,7 @@ impl<R: Records> ControlService<R> {
                 host
             }
         };
-        Ok(host_summary(host, caller))
+        Ok(host_summary(host, caller, None))
     }
 
     /// `GET /v1/hosts`: the account's hosts, newest first.
@@ -75,10 +75,22 @@ impl<R: Records> ControlService<R> {
             .hosts(&caller.account)
             .await
             .map_err(unreadable)?;
+        let signed_out: Vec<_> = self
+            .devices(caller)
+            .await?
+            .devices
+            .into_iter()
+            .filter(|d| d.revoked_at.is_some())
+            .map(|d| d.id)
+            .collect();
+        hosts.retain(|h| !signed_out.contains(&h.device));
         hosts.sort_by_key(|h| std::cmp::Reverse(h.created_at));
-        Ok(HostPage {
-            hosts: hosts.into_iter().map(|h| host_summary(h, caller)).collect(),
-        })
+        let mut listed = Vec::with_capacity(hosts.len());
+        for host in hosts {
+            let online = self.is_linked(&host.id).await?;
+            listed.push(host_summary(host, caller, Some(online)));
+        }
+        Ok(HostPage { hosts: listed })
     }
 
     /// `POST /v1/hosts/{host}/offers`: a new offer, in place of any the host still had open.
@@ -160,7 +172,38 @@ impl<R: Records> ControlService<R> {
                 "A host cannot pair with itself. Use the code on another device.",
             ));
         }
+        // One that waits already, as a computer that asked by itself has, is the one answered: a
+        // second beside it would still wait once the first is answered, or taken back.
+        if let Some(waiting) = self
+            .grants_on(caller, &host.id, now)
+            .await?
+            .into_iter()
+            .find(|g| g.state == GrantState::Pending && request.scopes.is_subset(&g.requested))
+        {
+            return Ok(waiting);
+        }
         self.ask(caller, host.id, &request.scopes, now).await
+    }
+
+    /// The caller's own grants on `host`, newest first.
+    async fn grants_on(
+        &self,
+        caller: &Caller,
+        host: &HostId,
+        now: i64,
+    ) -> Result<Vec<GrantSummary>, RemoteError> {
+        Ok(self
+            .records
+            .grants(
+                &caller.account,
+                GrantFilter::ForDevice(caller.device.clone()),
+            )
+            .await
+            .map_err(unreadable)?
+            .into_iter()
+            .filter(|v| v.grant.host == *host)
+            .map(|v| grant_summary(v, now))
+            .collect())
     }
 
     /// `POST /v1/hosts/{host}/access`: the caller asks a host of its own account for access,
@@ -190,33 +233,21 @@ impl<R: Records> ControlService<R> {
                 "A computer does not ask itself for access.",
             ));
         }
-        let had: Vec<GrantSummary> = self
-            .records
-            .grants(
-                &caller.account,
-                GrantFilter::ForDevice(caller.device.clone()),
-            )
-            .await
-            .map_err(unreadable)?
-            .into_iter()
-            .filter(|v| v.grant.host == host.id)
-            .map(|v| grant_summary(v, now))
-            .collect();
-        for state in [GrantState::Approved, GrantState::Pending] {
-            if let Some(grant) = had.iter().find(|g| g.state == state) {
-                return Ok(grant.clone());
-            }
+        let had = self.grants_on(caller, &host.id, now).await?;
+        if let Some(grant) = had.iter().find(|g| g.state == GrantState::Approved) {
+            return Ok(grant.clone());
         }
-        // Newest first: what was decided last.
-        if had
-            .first()
-            .is_some_and(|g| matches!(g.state, GrantState::Denied | GrantState::Revoked))
-        {
-            return Err(RemoteError::new(
-                ErrorCode::Forbidden,
-                "This device's access to that computer was refused or taken back. To let it in \
-                 again, pair it with a code from that computer.",
-            ));
+        // What was asked last stands: an older request still waiting does not undo a later no.
+        match had.first() {
+            Some(last) if last.state == GrantState::Pending => return Ok(last.clone()),
+            Some(last) if matches!(last.state, GrantState::Denied | GrantState::Revoked) => {
+                return Err(RemoteError::new(
+                    ErrorCode::Forbidden,
+                    "This device's access to that computer was refused or taken back. To let it \
+                     in again, pair it with a code from that computer.",
+                ));
+            }
+            _ => {}
         }
         self.ask(caller, host.id, &request.scopes, now).await
     }
@@ -458,9 +489,11 @@ fn workflow_scope(scope: remote_proto::Scope) -> bool {
     )
 }
 
-pub(crate) fn host_summary(host: Host, caller: &Caller) -> HostSummary {
+pub(crate) fn host_summary(host: Host, caller: &Caller, online: Option<bool>) -> HostSummary {
     HostSummary {
         current: host.device == caller.device,
+        device: Some(host.device),
+        online,
         id: host.id,
         name: host.name,
         created_at: host.created_at,

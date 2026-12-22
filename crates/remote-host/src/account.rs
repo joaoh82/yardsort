@@ -57,6 +57,8 @@ pub trait Home: Send + Sync + 'static {
     /// A device of this account was let in without asking: tell the person here, which is how
     /// one that is not theirs is seen.
     fn let_in(&self, _device: LetIn) {}
+    /// A device joined the account, left it, or was signed out.
+    fn devices_changed(&self) {}
     /// Sync changed something a person sees here: a project stopped syncing, an op was refused,
     /// a pass failed or recovered.
     fn synced(&self) {}
@@ -65,7 +67,7 @@ pub trait Home: Send + Sync + 'static {
 /// The host's session with its server, and the link to the server's relay.
 #[derive(Default)]
 pub struct Remote {
-    session: tokio::sync::Mutex<Option<Session>>,
+    pub(crate) session: tokio::sync::Mutex<Option<Session>>,
     connector: Mutex<Option<Connector>>,
     /// Hands queued phone notices to the server. One for the life of the process.
     notices: Mutex<Option<tokio::task::JoinHandle<()>>>,
@@ -158,6 +160,7 @@ pub struct Request {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LetIn {
     pub grant_id: String,
+    pub device_id: String,
     pub device_name: String,
 }
 
@@ -228,7 +231,7 @@ fn store_failed(error: impl std::fmt::Display) -> Failure {
     Failure::new("remote_store", error.to_string())
 }
 
-fn keep_refresh(
+pub(crate) fn keep_refresh(
     home: &impl Home,
     device: &str,
     refresh: &Secret,
@@ -238,14 +241,14 @@ fn keep_refresh(
         .set(&refresh_entry(device), refresh)
 }
 
-fn forget_refresh(home: &impl Home, device: &str) -> std::result::Result<(), String> {
+pub(crate) fn forget_refresh(home: &impl Home, device: &str) -> std::result::Result<(), String> {
     home.credentials()
         .map_err(|e| e.message)?
         .delete(&refresh_entry(device))
 }
 
 /// An access credential, keeping any new refresh credential under the session's device.
-async fn access(home: &impl Home, session: &mut Session) -> Result<Secret> {
+pub(crate) async fn access(home: &impl Home, session: &mut Session) -> Result<Secret> {
     let device = session.device.clone();
     session
         .access(|refresh| keep_refresh(home, device.as_str(), refresh))
@@ -487,6 +490,7 @@ impl<H: Home> Serving for HomeServing<H> {
                 });
             }
             HostNotice::DevicesChanged => {
+                home.devices_changed();
                 tokio::spawn(async move {
                     // One signed out is taken off the list here, and its channel closed. One
                     // that joined asks for itself.
@@ -603,6 +607,7 @@ async fn let_in(home: &impl Home, row: &RemoteHostRow, asked: &GrantSummary) -> 
     ));
     home.let_in(LetIn {
         grant_id: asked.id.to_string(),
+        device_id: asked.device.to_string(),
         device_name: asked.device_name.clone(),
     });
     Ok(())
@@ -766,7 +771,7 @@ pub async fn disable(home: &impl Home) -> Result<()> {
             return Err(Failure::new(
                 "remote_off_here_only",
                 format!(
-                    "Remote is off on this computer, but the server could not be told: {}. \
+                    "This computer is signed out, but the server could not be told: {}. \
                      Sign this computer out from another device if it still shows there.",
                     error.message
                 ),
@@ -999,7 +1004,7 @@ fn host_before(
 }
 
 /// The session, resumed from the kept refresh credential after a restart.
-async fn ensure<'a>(
+pub(crate) async fn ensure<'a>(
     home: &impl Home,
     slot: &'a mut Option<Session>,
     row: &RemoteHostRow,

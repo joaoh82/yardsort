@@ -4,7 +4,8 @@ description: >-
   Signs yardsort-host in to the stand-in server with nothing said about asking. It says every device
   of the account can use it, and refuses review mode. A pretend phone enters a code and is let in
   with nobody answering, types into a shell there and reads the answer. Then the computer is told to
-  ask first, which status says, and to stop asking again, at a terminal of the operator's own; asked
+  ask first, which status says; a device that
+  asked with no code while nobody was there is asked about as soon as pair runs; and it is told to stop asking again, at a terminal of the operator's own; asked
   by a script, it refuses to stop. Linux only. No window opens.
 version: 1
 timeout: 45m
@@ -104,6 +105,19 @@ steps:
       sh .yardsort/tests/support/headless.sh yardsort-host status
     expect:
       stdout_contains: "New devices: each waits for your answer"
+  - id: a_device_asks_with_nobody_there
+    action: run
+    program: bun
+    args: [.yardsort/tests/support/phone.ts, "{{ run.dir }}", asks-by-itself, Smoke box]
+    expect:
+      stdout_contains: with no code, and it waits
+  - id: pair_asks_about_it_at_once
+    action: run
+    program: bun
+    args: [.yardsort/tests/support/host.ts, "{{ run.dir }}", pair-waiting]
+    timeout: 60s
+    expect:
+      stdout_contains: Let in. It reaches this computer now.
   - id: a_script_cannot_turn_it_off
     action: shell
     line: sh .yardsort/tests/support/headless.sh yardsort-host ask-first off < /dev/null 2>&1 || echo refused

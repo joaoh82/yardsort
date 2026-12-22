@@ -188,7 +188,7 @@ saved, as `name_instructions` under `[draft]`. See
 ## Remote
 
 Reach this computer from your phone or from another computer through a Yardsort server, and sync a
-project between your computers. Still under development, and off until you turn it on: see
+project between your computers. Still under development, and it connects to nothing until you sign in: see
 [Remote](remote.md).
 
 **Host dashboard**, at the foot of the section, serves a web page on this computer for looking after

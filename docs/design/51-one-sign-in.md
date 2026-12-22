@@ -152,3 +152,48 @@ so once, is that slice's too.
 
 Checked in `crates/server/tests/one_sign_in.rs`, with the real server and relay and a host signed in
 through `remote_host::account`.
+
+## 9 · Slice 3: the desktop's sign-in
+
+Built on 2026-12-22, in `remote_host::computer` and `remote_host::computer::one`.
+
+- **One sign-in is kept in one of two places.** `remote_host` when the account's devices may use this
+  computer, whose session also reaches the others; `remote_computer` when it only reaches. The switch
+  moves the row and the session between them, so neither way needs the browser. A refresh credential
+  works once, so a move copies it under its new name, changes the record in one step, then forgets the
+  old name: a crash on either side leaves a record that names a good credential.
+- **Moving from two** happens at the first listing that reaches the server, and again at each until it is
+  done. In one account the host's stays and the client device is signed out. In two, or at two servers,
+  nothing changes until the person says. One that is signed out already does not count. A server below
+  minor 17 leaves both.
+- **From asking to letting in, once.** `remote_host.opened` says whether a computer was signed in before
+  there was a choice, was moved and is to be told, or is settled. It is not moved while its settings
+  cannot be read, or where something was chosen.
+- **Asking the others** is done once for each computer on the account that is online and was not asked,
+  and never against an older server. A lapsed request is asked again at the next start or by **Ask again**.
+- **The list of devices** joins the server's devices with its hosts: `HostSummary` gained `device` and
+  `online`. A host whose device was signed out is no longer listed.
+- **Export and delete** work for either kind of sign-in.
+
+**Found on the way.** A computer asks by itself, so entering a code as well left two requests, and taking
+back the one answered left the other waiting. A code now answers the request that waits, and what was
+asked last decides (`ControlService::pair`, `ask_access`).
+
+**`yardsort-host pair` and the dashboard heard only what was asked while they ran**, since the relay tells
+of a request once. A computer now asks by itself, often before anyone is at the other end, and its
+request would have lapsed unseen. Both now ask the server who waits as they begin. Review mode is a `pair`
+too, so it answers such a request within its one project, as it does one with a code.
+
+**What a person may trip on:**
+
+- The switch off removes the host at the server, so project sync stops and has to be linked again. The
+  confirmation says so.
+- After the move from two, a computer that asks first has to let this one in again: the device it knew
+  was the client one.
+- A computer that was only a client is not made reachable by the update.
+
+**Not here:** "Stay reachable when Yardsort is closed", in the design's settings frame, is slice 6's. The
+phone still needs a code until slice 5. No default server is built in.
+
+Checked in `crates/server/tests/one_sign_in_desktop.rs`, with the real server and relay and computers
+signed in as the app is.

@@ -1,15 +1,16 @@
-//! This computer as a client of other hosts: a device of kind `computer` at a Yardsort server,
-//! paired with hosts as a phone is, and showing what each lets it see. See
+//! This computer reaching the account's others: let in by each as a phone is, and showing what
+//! each lets it see. See
 //! docs/design/35-remote-r4-r5.md §3, "The desktop as a client".
 //!
-//! **A device of its own.** Signing in here makes a second device beside this computer's host
-//! device ([`crate::account`]), with its own refresh credential under [`refresh_entry`]: the server
-//! lets only host devices register hosts, and only device tickets reach other hosts. Either can be
-//! signed in or out without the other.
+//! **One sign-in, both ways** (docs/design/51-one-sign-in.md). A computer others reach is signed in
+//! as a host ([`crate::account`]), and that same session is what reaches from here. One that lets
+//! nobody in has no host, and keeps its session here, with its refresh credential under
+//! [`refresh_entry`]. [`one`] moves the sign-in between the two, and makes one of the two that
+//! versions before had.
 //!
-//! **What it is let do is the host's person's to say.** It asks to watch and to type ([`ASKED`]),
-//! as a phone does; the person at that host approves at their own screen or terminal, and may let
-//! it only watch. Nothing here approves anything.
+//! **It asks every computer on the account, by itself** ([`ASKED`]), and the answer is that
+//! computer's: it lets its account's devices in, or has its person say. A no is not asked about
+//! again; a code from that computer is the way back in ([`pair`]).
 //!
 //! **One link per host it may reach**, kept open while the process runs and opened again, waiting
 //! longer each time, when it drops. Through each, what the host shows is read again when its
@@ -24,12 +25,13 @@
 //! the link drops, and typed into only once its person here takes control. Work is started there
 //! through it too ([`start`]), by that host's ids.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub mod look;
 pub mod notifications;
+pub mod one;
 pub mod publish;
 pub mod start;
 pub mod terminal;
@@ -37,16 +39,17 @@ pub mod terminal;
 use remote_client::channel::Followed;
 use remote_client::{Channel, Client, Session};
 use remote_proto::account::{Credentials, Secret, ServerDescription};
-use remote_proto::pairing::{normalize_code, GrantState, GrantSummary, OfferKey, PairingRequest};
+use remote_proto::pairing::{
+    normalize_code, AccessRequest, GrantState, GrantSummary, HostSummary, OfferKey, PairingRequest,
+};
 use remote_proto::{
-    ActivityEvent, ActivityListParams, ActivitySubscribeParams, ErrorCode, GrantId,
+    ActivityEvent, ActivityListParams, ActivitySubscribeParams, DeviceId, ErrorCode,
     HostDescription, HostId, ProjectSummary, Scope, SessionListParams, SessionPage,
     WorkspaceListParams, WorkspaceSummary, MAX_PAGE,
 };
-use yardsort_core::remote::host::CredentialStore;
-use yardsort_core::store::{RemoteComputerRow, Store};
+use yardsort_core::store::RemoteComputerRow;
 
-use crate::account::{failed, now_ms, refused_here, Failure, Result};
+use crate::account::{self, failed, now_ms, refused_here, Failure, Home, Result};
 
 /// What this computer asks a host for: all it uses, as a phone asks. The host's person may let it
 /// only watch.
@@ -80,12 +83,10 @@ pub fn refresh_entry(device: &str) -> String {
     format!("remote-computer-refresh-{}", device.to_ascii_lowercase())
 }
 
-/// Where a client computer keeps what it is, and how the window hears that something changed.
-pub trait ComputerHome: Send + Sync + 'static {
+/// A computer that reaches others as well as being one ([`Home`]), and how its window hears that
+/// something about them changed.
+pub trait ComputerHome: Home {
     fn computer(&self) -> &Computer;
-    fn store(&self) -> &Store;
-    /// Where the client's refresh credential is kept.
-    fn credentials(&self) -> Result<Box<dyn CredentialStore>>;
     /// Who this is, for a host's list of devices: `yardsort-desktop/0.23.0 (linux)`.
     fn client_name(&self) -> String;
     /// A host's link or what it shows changed, or the list of hosts did.
@@ -95,7 +96,8 @@ pub trait ComputerHome: Send + Sync + 'static {
     fn notifications_changed(&self) {}
 }
 
-/// The session, the hosts paired with, and a link to each it may reach.
+/// The account's other computers, and a link to each this one may reach. The session too, while
+/// this computer is not a host.
 #[derive(Default)]
 pub struct Computer {
     session: tokio::sync::Mutex<Option<Session>>,
@@ -105,15 +107,30 @@ pub struct Computer {
     /// Wakes every link to read what its host shows again: something was started there.
     reread: tokio::sync::Notify,
     lister: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// Held while the sign-in moves between reaching only and being reached too ([`one`]).
+    moving: tokio::sync::Mutex<()>,
+    /// Why there are still two sign-ins here, once that is known.
+    two: Mutex<Option<one::Two>>,
 }
 
 #[derive(Default)]
 struct Known {
-    grants: Vec<GrantSummary>,
+    hosts: Vec<Listed>,
+    /// Asked by itself since this started. One that nobody answered in time is asked again at
+    /// the next start or when a person here says so, and not every few minutes.
+    asked: HashSet<HostId>,
     listed_at: Option<Instant>,
     /// Why the hosts could not be listed, when they could not.
     problem: Option<Failure>,
     links: HashMap<HostId, HostLink>,
+}
+
+/// Another computer on the account, and this one's access to it: the grant in force, else what
+/// was last said to it. `None` for one that has not been asked.
+#[derive(Clone)]
+struct Listed {
+    host: HostSummary,
+    grant: Option<GrantSummary>,
 }
 
 struct HostLink {
@@ -171,15 +188,17 @@ pub struct Shown {
     pub read_at_ms: i64,
 }
 
-/// A host this computer asked to be let in to, by the server's word, with what it shows.
+/// Another computer on this account, by the server's word, with what it shows.
 #[derive(Debug, Clone)]
 pub struct Paired {
-    pub grant: GrantSummary,
+    pub host: HostSummary,
+    /// This computer's access to it; `None` when it has not been asked.
+    pub grant: Option<GrantSummary>,
     /// For an approved grant: its link and what it last showed.
     pub view: Option<HostView>,
 }
 
-/// Signed in at `server`: keep it, as this computer's client device.
+/// Signed in at `server` to reach others and not be reached: keep it.
 pub async fn sign_in<H: ComputerHome>(
     home: &Arc<H>,
     client: Client,
@@ -238,27 +257,38 @@ pub async fn sign_out(home: &impl ComputerHome) -> Result<()> {
         client.revoke_device(&access, &device).await.map_err(failed)
     }
     .await;
+    forget(home, &row).await?;
+    told
+}
+
+/// Forget the sign-in that only reaches, here alone.
+pub(crate) async fn forget(home: &impl ComputerHome, row: &RemoteComputerRow) -> Result<()> {
     *home.computer().session.lock().await = None;
-    if let Some(lister) = home
-        .computer()
-        .lister
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .take()
-    {
-        lister.abort();
-    }
-    *lock(home.computer()) = Known::default();
+    stop(home);
     let _ = forget_refresh(home, &row.device_id);
     home.store()
         .forget_remote_computer()
         .map_err(store_failed)?;
     home.changed();
-    told
+    Ok(())
 }
 
-/// Ask the host whose code this is to let this computer watch it. The answer is its person's:
-/// the grant waits until they give it.
+/// Reach nothing from here on: this computer is signed out.
+pub fn stop(home: &impl ComputerHome) {
+    let lister = home
+        .computer()
+        .lister
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take();
+    if let Some(lister) = lister {
+        lister.abort();
+    }
+    *lock(home.computer()) = Known::default();
+}
+
+/// Ask the host whose code this is to let this computer in: the way back into one that refused it
+/// or took its access away. The grant waits for that host's answer.
 pub async fn pair<H: ComputerHome>(home: &Arc<H>, code: &str) -> Result<GrantSummary> {
     let Some(code) = normalize_code(code) else {
         return Err(Failure::new(
@@ -287,52 +317,32 @@ pub async fn pair<H: ComputerHome>(home: &Arc<H>, code: &str) -> Result<GrantSum
     Ok(grant)
 }
 
-/// Stop reaching a host, and stop listing the pairing: one still in force is taken back at the
-/// server first. The server goes on listing grants it has taken back or refused, so the pairing is
-/// also kept as forgotten here, and a new pairing with the host is a new grant that shows.
-pub async fn forget<H: ComputerHome>(home: &Arc<H>, grant: &str) -> Result<()> {
-    let id = GrantId::new(grant.to_owned())
-        .map_err(|_| Failure::new("remote_grant", "No such pairing."))?;
-    let in_force = lock(home.computer())
-        .grants
-        .iter()
-        .any(|g| g.id == id && matches!(g.state, GrantState::Approved | GrantState::Pending));
-    if in_force {
-        let (client, access) = signed_in(home.as_ref()).await?;
-        client
-            .revoke_grant(&access, &id)
-            .await
-            .map_err(refused_here)?;
-    }
-    home.store()
-        .forget_remote_pairing(grant)
-        .map_err(store_failed)?;
+/// Ask `host` for access once more, when nobody there answered in time.
+pub async fn ask_again<H: ComputerHome>(home: &Arc<H>, host: &str) -> Result<()> {
+    lock(home.computer()).asked.retain(|id| id.as_str() != host);
     refresh(home).await
 }
 
-/// Ask the server which hosts this computer is paired with, and keep a link to each it may
-/// reach: one is opened for each grant newly approved, and dropped for each gone.
+/// Ask the server which computers are on the account, ask each not asked yet for access, and keep
+/// a link to each that gave it: one is opened for each grant newly approved, and dropped for each
+/// gone.
 pub async fn refresh<H: ComputerHome>(home: &Arc<H>) -> Result<()> {
-    let listed = async {
-        let (client, access) = signed_in(home.as_ref()).await?;
-        client.grants(&access).await.map_err(refused_here)
-    }
-    .await;
+    let listed = list(home.as_ref()).await;
     let mut known = lock(home.computer());
     known.listed_at = Some(Instant::now());
     match listed {
-        Ok(page) => {
+        Ok(hosts) => {
             known.problem = None;
-            let forgotten = home.store().forgotten_remote_pairings().unwrap_or_default();
-            known.grants = newest_per_host(page.grants);
-            known
-                .grants
-                .retain(|g| !forgotten.iter().any(|id| id == g.id.as_str()));
+            known.hosts = hosts;
             let approved: Vec<HostId> = known
-                .grants
+                .hosts
                 .iter()
-                .filter(|g| g.state == GrantState::Approved)
-                .map(|g| g.host.clone())
+                .filter(|l| {
+                    l.grant
+                        .as_ref()
+                        .is_some_and(|g| g.state == GrantState::Approved)
+                })
+                .map(|l| l.host.id.clone())
                 .collect();
             known.links.retain(|host, _| approved.contains(host));
             for host in approved {
@@ -360,9 +370,9 @@ pub async fn refresh<H: ComputerHome>(home: &Arc<H>) -> Result<()> {
             Ok(())
         }
         Err(problem) => {
-            // Signed out at the server: nothing it was paired with can be reached now.
+            // Signed out at the server: no other computer can be reached now.
             if problem.is_signed_out() {
-                known.grants.clear();
+                known.hosts.clear();
                 known.links.clear();
             }
             known.problem = Some(problem.clone());
@@ -373,11 +383,79 @@ pub async fn refresh<H: ComputerHome>(home: &Arc<H>) -> Result<()> {
     }
 }
 
+/// The account's other computers and this one's access to each, once those not asked yet were.
+async fn list(home: &impl ComputerHome) -> Result<Vec<Listed>> {
+    let (client, access) = signed_in(home).await?;
+    let mut hosts = client.hosts(&access).await.map_err(refused_here)?.hosts;
+    // Signed in twice, by an earlier version, this computer is a host its other sign-in lists.
+    let here = home.store().remote_host().map_err(store_failed)?;
+    hosts.retain(|h| {
+        !h.current
+            && here
+                .as_ref()
+                .is_none_or(|here| here.host_id != h.id.as_str())
+    });
+    hosts.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.as_str().cmp(b.id.as_str())));
+    let grants = client.grants(&access).await.map_err(refused_here)?.grants;
+    let mut listed: Vec<Listed> = hosts
+        .into_iter()
+        .map(|host| Listed {
+            grant: access_to(&host.id, &grants),
+            host,
+        })
+        .collect();
+    for entry in &mut listed {
+        if !to_ask(entry, &lock(home.computer()).asked) {
+            continue;
+        }
+        let request = AccessRequest {
+            scopes: ASKED.into_iter().collect(),
+        };
+        match client.ask_access(&access, &entry.host.id, &request).await {
+            Ok(grant) => {
+                lock(home.computer()).asked.insert(entry.host.id.clone());
+                entry.grant = Some(grant);
+            }
+            Err(error) if error.code() == Some(ErrorCode::Unauthenticated) => {
+                return Err(refused_here(error))
+            }
+            // The next listing asks again: too many at once, or the server went away.
+            Err(error) => {
+                crate::log::note(&format!("remote: asking a computer for access: {error}"));
+                break;
+            }
+        }
+    }
+    Ok(listed)
+}
+
+/// Whether to ask a computer for access now, by itself. Not one that said no, nor one that is
+/// away: the request would lapse before anyone saw it. A server that does not say which device a
+/// host is does not take the question either.
+fn to_ask(entry: &Listed, asked: &HashSet<HostId>) -> bool {
+    let unanswered = match entry.grant.as_ref().map(|g| g.state) {
+        None => true,
+        Some(GrantState::Expired) => !asked.contains(&entry.host.id),
+        Some(_) => false,
+    };
+    unanswered && entry.host.device.is_some() && entry.host.online != Some(false)
+}
+
 /// Start at launch, when signed in: list the hosts, and reach those it may. Needs a Tokio runtime.
 pub fn start<H: ComputerHome>(home: &Arc<H>) {
-    if matches!(home.store().remote_computer(), Ok(Some(_))) {
+    if is_signed_in(home.as_ref()) {
         relist(home);
     }
+}
+
+/// The account's devices are not what they were: list its computers again, soon.
+pub fn relist_soon(home: &impl ComputerHome) {
+    home.computer().relist.notify_one();
+}
+
+fn is_signed_in(home: &impl ComputerHome) -> bool {
+    matches!(home.store().remote_computer(), Ok(Some(_)))
+        || matches!(home.store().remote_host(), Ok(Some(_)))
 }
 
 /// List the hosts again soon, on a task of its own: what a link learns, that its grant was taken
@@ -389,10 +467,18 @@ fn relist<H: ComputerHome>(home: &Arc<H>) {
         let home = Arc::clone(home);
         *lister = Some(tokio::spawn(async move {
             loop {
+                match one::settle(&home).await {
+                    // Signed out is shown in the window, and is no news every minute.
+                    Err(error) if !error.is_signed_out() => {
+                        crate::log::note(&format!("remote: one sign-in: {}", error.message));
+                    }
+                    _ => {}
+                }
                 let _ = refresh(&home).await;
                 let waiting = lock(home.computer())
-                    .grants
+                    .hosts
                     .iter()
+                    .filter_map(|l| l.grant.as_ref())
                     .any(|g| g.state == GrantState::Pending);
                 let every = if waiting { WAITING_RELIST } else { IDLE_RELIST };
                 tokio::select! {
@@ -406,7 +492,7 @@ fn relist<H: ComputerHome>(home: &Arc<H>) {
     }
 }
 
-/// The hosts paired with, as last listed, and why they could not be listed again, if so. Asks
+/// The account's other computers, as last listed, and why they could not be listed again, if so. Asks
 /// again, in the background, when the list is older than [`RELIST_EVERY`].
 pub fn paired<H: ComputerHome>(home: &Arc<H>) -> (Vec<Paired>, Option<Failure>) {
     let known = lock(home.computer());
@@ -414,19 +500,20 @@ pub fn paired<H: ComputerHome>(home: &Arc<H>) -> (Vec<Paired>, Option<Failure>) 
         .listed_at
         .is_none_or(|at| at.elapsed() >= RELIST_EVERY);
     let paired = known
-        .grants
+        .hosts
         .iter()
-        .map(|grant| Paired {
-            grant: grant.clone(),
+        .map(|listed| Paired {
+            host: listed.host.clone(),
+            grant: listed.grant.clone(),
             view: known
                 .links
-                .get(&grant.host)
+                .get(&listed.host.id)
                 .map(|link| link.view.lock().expect("host view").clone()),
         })
         .collect();
     let problem = known.problem.clone();
     drop(known);
-    if stale && matches!(home.store().remote_computer(), Ok(Some(_))) {
+    if stale && is_signed_in(home.as_ref()) {
         relist(home);
     }
     (paired, problem)
@@ -442,23 +529,13 @@ pub fn view(home: &impl ComputerHome, host: &str) -> Option<HostView> {
         .map(|(_, link)| link.view.lock().expect("host view").clone())
 }
 
-/// One grant per host: the one in force, else the newest.
-fn newest_per_host(mut grants: Vec<GrantSummary>) -> Vec<GrantSummary> {
-    let rank = |g: &GrantSummary| match g.state {
-        GrantState::Approved => 0,
-        GrantState::Pending => 1,
-        _ => 2,
-    };
-    grants.sort_by(|a, b| {
-        a.host
-            .as_str()
-            .cmp(b.host.as_str())
-            .then(rank(a).cmp(&rank(b)))
-            .then(b.created_at.cmp(&a.created_at))
-    });
-    grants.dedup_by(|later, kept| later.host == kept.host);
-    grants.sort_by(|a, b| a.host_name.cmp(&b.host_name));
+/// This computer's access to `host`: the grant in force, else what became of its last request.
+fn access_to(host: &HostId, grants: &[GrantSummary]) -> Option<GrantSummary> {
     grants
+        .iter()
+        .filter(|g| g.host == *host)
+        .max_by_key(|g| (g.state == GrantState::Approved, g.created_at))
+        .cloned()
 }
 
 // --- a host's link -------------------------------------------------------------------------------
@@ -653,22 +730,34 @@ fn lock(computer: &Computer) -> std::sync::MutexGuard<'_, Known> {
     computer.known.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The server's client and an access credential, when signed in.
-async fn signed_in(home: &impl ComputerHome) -> Result<(Client, Secret)> {
-    let row = home
-        .store()
-        .remote_computer()
-        .map_err(store_failed)?
-        .ok_or_else(|| {
-            Failure::new(
-                "remote_not_signed_in",
-                "This computer is not signed in to reach other computers.",
-            )
-        })?;
-    let mut slot = home.computer().session.lock().await;
-    let session = ensure(home, &mut slot, &row).await?;
-    let access = access(home, session).await?;
-    Ok((Client::new(&row.server_url).map_err(failed)?, access))
+/// The server's client and an access credential, when signed in: with the sign-in that only
+/// reaches, when there is one, else as the host this computer is.
+pub(crate) async fn signed_in(home: &impl ComputerHome) -> Result<(Client, Secret)> {
+    {
+        // The row is read once the session is held: the sign-in may be moving.
+        let mut slot = home.computer().session.lock().await;
+        if let Some(row) = home.store().remote_computer().map_err(store_failed)? {
+            let session = ensure(home, &mut slot, &row).await?;
+            let access = access(home, session).await?;
+            return Ok((Client::new(&row.server_url).map_err(failed)?, access));
+        }
+    }
+    match home.store().remote_host().map_err(store_failed)? {
+        Some(row) => account::client(home, &row).await,
+        None => Err(Failure::new(
+            "remote_not_signed_in",
+            "This computer is not signed in.",
+        )),
+    }
+}
+
+/// The device this computer is at the server, when it reaches others.
+pub(crate) fn device(home: &impl ComputerHome) -> Option<DeviceId> {
+    let id = match home.store().remote_computer().ok()? {
+        Some(row) => row.device_id,
+        None => home.store().remote_host().ok()??.device_id,
+    };
+    DeviceId::new(id).ok()
 }
 
 /// The session, resumed from the kept refresh credential after a restart.
@@ -732,7 +821,7 @@ mod tests {
 
     fn grant(host: &str, state: GrantState, created_at: i64) -> GrantSummary {
         GrantSummary {
-            id: GrantId::new(format!("g-{host}-{created_at}")).unwrap(),
+            id: remote_proto::GrantId::new(format!("g-{host}-{created_at}")).unwrap(),
             host: HostId::new(host).unwrap(),
             host_name: host.to_uppercase(),
             device: remote_proto::DeviceId::new("d").unwrap(),
@@ -748,28 +837,57 @@ mod tests {
         }
     }
 
-    /// Asked twice, once refused and once let in: the host shows once, as let in.
+    /// Asked twice, once refused and once let in: the one in force counts. A no given after a
+    /// request that was left waiting is the later word.
     #[test]
-    fn each_host_shows_once_by_the_grant_in_force_else_the_newest() {
-        let shown = newest_per_host(vec![
+    fn access_is_the_grant_in_force_else_what_was_asked_last() {
+        let grants = [
             grant("b", GrantState::Denied, 3),
             grant("a", GrantState::Denied, 5),
             grant("a", GrantState::Approved, 1),
             grant("b", GrantState::Pending, 2),
             grant("c", GrantState::Revoked, 1),
             grant("c", GrantState::Denied, 4),
-        ]);
-        let states: Vec<_> = shown
-            .iter()
-            .map(|g| (g.host.as_str().to_owned(), g.state, g.created_at))
-            .collect();
-        assert_eq!(
-            states,
-            [
-                ("a".to_owned(), GrantState::Approved, 1),
-                ("b".to_owned(), GrantState::Pending, 2),
-                ("c".to_owned(), GrantState::Denied, 4),
-            ]
-        );
+        ];
+        let to = |host: &str| {
+            access_to(&HostId::new(host).unwrap(), &grants).map(|g| (g.state, g.created_at))
+        };
+        assert_eq!(to("a"), Some((GrantState::Approved, 1)));
+        assert_eq!(to("b"), Some((GrantState::Denied, 3)));
+        assert_eq!(to("c"), Some((GrantState::Denied, 4)));
+        assert_eq!(to("d"), None);
+    }
+
+    #[test]
+    fn a_computer_is_asked_once_and_never_after_a_no_nor_while_it_is_away() {
+        let listed = |state: Option<GrantState>, online, device: bool| Listed {
+            host: HostSummary {
+                id: HostId::new("a").unwrap(),
+                name: "A".into(),
+                created_at: 1,
+                last_seen_at: None,
+                current: false,
+                device: device.then(|| DeviceId::new("d").unwrap()),
+                online,
+            },
+            grant: state.map(|state| grant("a", state, 1)),
+        };
+        let never = HashSet::new();
+        let before = HashSet::from([HostId::new("a").unwrap()]);
+        assert!(to_ask(&listed(None, Some(true), true), &never));
+        assert!(!to_ask(&listed(None, Some(false), true), &never));
+        // An earlier server: its hosts are reached with a code.
+        assert!(!to_ask(&listed(None, None, false), &never));
+        let lapsed = || listed(Some(GrantState::Expired), Some(true), true);
+        assert!(to_ask(&lapsed(), &never));
+        assert!(!to_ask(&lapsed(), &before));
+        for state in [
+            GrantState::Approved,
+            GrantState::Pending,
+            GrantState::Denied,
+            GrantState::Revoked,
+        ] {
+            assert!(!to_ask(&listed(Some(state), Some(true), true), &never));
+        }
     }
 }

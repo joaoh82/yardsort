@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use common::served::*;
 use pty_host::{LaunchPlan, PtyHost};
 use remote_client::Client;
-use remote_host::account::Failure;
+use remote_host::account::{Failure, Home, Remote, Request};
 use remote_host::computer::start;
 use remote_host::computer::terminal::{self, Seen};
 use remote_host::computer::{self, Computer, ComputerHome, Link, ASKED};
@@ -33,6 +33,7 @@ use yardsort_core::remote::host::{keep_approved, CredentialStore};
 use yardsort_core::remote::serve::Context;
 use yardsort_core::remote::start::Starting;
 use yardsort_core::remote::HostIdentity;
+use yardsort_core::settings::SettingsFile;
 use yardsort_core::store::Store;
 use yardsort_server::records::MemoryRecords;
 
@@ -150,6 +151,9 @@ impl CredentialStore for Kept {
 /// The other computer: its own records, credentials and session.
 struct Desk {
     computer: Computer,
+    /// It lets nobody use it here: it only reaches.
+    remote: Remote,
+    settings: SettingsFile,
     store: Store,
     kept: Arc<Kept>,
     changes: AtomicUsize,
@@ -171,15 +175,26 @@ impl CredentialStore for Shared {
     }
 }
 
-impl ComputerHome for Desk {
-    fn computer(&self) -> &Computer {
-        &self.computer
+impl Home for Desk {
+    fn remote(&self) -> &Remote {
+        &self.remote
     }
     fn store(&self) -> &Store {
         &self.store
     }
+    fn settings(&self) -> &SettingsFile {
+        &self.settings
+    }
     fn credentials(&self) -> Result<Box<dyn CredentialStore>, Failure> {
         Ok(Box::new(Shared(Arc::clone(&self.kept))))
+    }
+    fn serve(&self, _f: &mut dyn FnMut(&Context<'_>)) {}
+    fn asked(&self, _request: Request) {}
+}
+
+impl ComputerHome for Desk {
+    fn computer(&self) -> &Computer {
+        &self.computer
     }
     fn client_name(&self) -> String {
         "computer-test/1".into()
@@ -240,6 +255,8 @@ async fn a_computer_pairs_by_code_sees_what_the_host_shows_once_let_in_and_loses
     let desk_dir = tempfile::tempdir().unwrap();
     let desk = Arc::new(Desk {
         computer: Computer::default(),
+        remote: Remote::default(),
+        settings: SettingsFile::load(desk_dir.path().join("settings.toml")),
         store: Store::open(&desk_dir.path().join("yardsort.db")).unwrap(),
         kept: Arc::default(),
         changes: AtomicUsize::new(0),
@@ -275,7 +292,7 @@ async fn a_computer_pairs_by_code_sees_what_the_host_shows_once_let_in_and_loses
     let (paired, problem) = computer::paired(&desk);
     assert!(problem.is_none(), "{problem:?}");
     assert_eq!(paired.len(), 1);
-    assert_eq!(paired[0].grant.host_name, "Workstation");
+    assert_eq!(paired[0].host.name, "Workstation");
     assert!(
         paired[0].view.is_none(),
         "nothing is reached before it is let in"
@@ -342,7 +359,7 @@ async fn a_computer_pairs_by_code_sees_what_the_host_shows_once_let_in_and_loses
     .await;
     computer::refresh(&desk).await.unwrap();
     let (paired, _) = computer::paired(&desk);
-    assert_eq!(paired[0].grant.state, GrantState::Revoked);
+    assert_eq!(paired[0].grant.as_ref().unwrap().state, GrantState::Revoked);
     assert!(computer::view(desk.as_ref(), host_id.as_str()).is_none());
     // The program on the host never noticed.
     assert!(here
@@ -351,11 +368,11 @@ async fn a_computer_pairs_by_code_sees_what_the_host_shows_once_let_in_and_loses
         .iter()
         .any(|t| t.id == program.id && t.state == pty_host::SessionState::Running));
 
-    // Forgotten here: the server still lists what it took back, but it shows no more.
-    computer::forget(&desk, asked.id.as_str()).await.unwrap();
-    assert!(computer::paired(&desk).0.is_empty());
-    computer::refresh(&desk).await.unwrap();
-    assert!(computer::paired(&desk).0.is_empty(), "listed again");
+    // It is still a computer on the account, and is not asked again by itself: a code from it is
+    // the way back.
+    computer::ask_again(&desk, host_id.as_str()).await.unwrap();
+    let (paired, _) = computer::paired(&desk);
+    assert_eq!(paired[0].grant.as_ref().unwrap().id, asked.id);
 
     // Signing out forgets it here and at the server.
     computer::sign_out(desk.as_ref()).await.unwrap();
@@ -458,6 +475,8 @@ async fn a_computer_watches_a_terminal_types_once_it_takes_control_and_loses_it_
     let desk_dir = tempfile::tempdir().unwrap();
     let desk = Arc::new(Desk {
         computer: Computer::default(),
+        remote: Remote::default(),
+        settings: SettingsFile::load(desk_dir.path().join("settings.toml")),
         store: Store::open(&desk_dir.path().join("yardsort.db")).unwrap(),
         kept: Arc::default(),
         changes: AtomicUsize::new(0),
@@ -886,6 +905,8 @@ async fn a_computer_starts_agents_there_and_resumes_an_ended_one_by_that_hosts_i
     let desk_dir = tempfile::tempdir().unwrap();
     let desk = Arc::new(Desk {
         computer: Computer::default(),
+        remote: Remote::default(),
+        settings: SettingsFile::load(desk_dir.path().join("settings.toml")),
         store: Store::open(&desk_dir.path().join("yardsort.db")).unwrap(),
         kept: Arc::default(),
         changes: AtomicUsize::new(0),
@@ -1232,6 +1253,8 @@ async fn a_computer_reads_a_hosts_notifications_hears_of_a_change_and_marks_a_ro
     let desk_dir = tempfile::tempdir().unwrap();
     let desk = Arc::new(Desk {
         computer: Computer::default(),
+        remote: Remote::default(),
+        settings: SettingsFile::load(desk_dir.path().join("settings.toml")),
         store: Store::open(&desk_dir.path().join("yardsort.db")).unwrap(),
         kept: Arc::default(),
         changes: AtomicUsize::new(0),

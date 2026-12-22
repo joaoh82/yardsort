@@ -178,9 +178,14 @@ fn ipc_builder() -> Builder<tauri::Wry> {
             remote::sync::project_sync_remove,
             remote::sync::project_sync_workspaces,
             remote::sync::project_sync_check_out,
-            remote::remote_enable,
+            remote::remote_sign_in,
             remote::remote_cancel,
-            remote::remote_disable,
+            remote::remote_sign_out,
+            remote::remote_share,
+            remote::remote_keep,
+            remote::remote_told_opened,
+            remote::remote_devices,
+            remote::remote_remove_device,
             remote::remote_set_ask_first,
             remote::remote_pair,
             remote::remote_export,
@@ -190,11 +195,8 @@ fn ipc_builder() -> Builder<tauri::Wry> {
             remote::remote_revoke,
             remote::remote_replace_daemon,
             computers::other_computers,
-            computers::other_computers_sign_in,
-            computers::other_computers_cancel,
-            computers::other_computers_sign_out,
             computers::other_computers_pair,
-            computers::other_computers_forget,
+            computers::other_computers_ask,
             computers::other_host,
             computers::other_host_harnesses,
             computers::other_host_start_workspace,
@@ -633,7 +635,7 @@ fn start(app: &mut tauri::App, drives: bool) -> Result<(), Box<dyn std::error::E
     // Remote, when it is on: the link to the server's relay.
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move { remote::connect(&handle) });
-    // And the other computers this one reaches as a client, when it is signed in as one.
+    // And the account's other computers, which this one reaches.
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move { computers::start(&handle) });
     // The host dashboard, when it was turned on.

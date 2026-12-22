@@ -59,6 +59,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0047_remote_email.sql"),
     include_str!("../migrations/0048_triggers_go_with_their_workspace.sql"),
     include_str!("../migrations/0049_session_instructions.sql"),
+    include_str!("../migrations/0050_one_sign_in.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -95,6 +96,18 @@ pub struct RemoteHostRow {
     /// Who it signed in as, as the identity provider said at that sign-in; `None` when it would
     /// not say, or for a sign-in from before this was kept.
     pub email: Option<String>,
+}
+
+/// Where a host is in the move to letting its account's devices in without asking
+/// (docs/design/51-one-sign-in.md §9).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoteOpened {
+    /// Signed in before there was such a thing, and still to be moved.
+    SignedInBefore,
+    /// Moved, and its person has not been told.
+    ToTell,
+    /// Nothing to do or to say.
+    Settled,
 }
 
 /// This machine as a client of other hosts. See `migrations/0026_remote_computer.sql`.
@@ -822,6 +835,65 @@ fn upgrade(conn: &mut Connection, migrations: &[&str], path: Option<&Path>) -> S
         u32::try_from(migrations.len()).unwrap_or(u32::MAX),
     )?;
     tx.commit()?;
+    Ok(())
+}
+
+fn write_remote_host(tx: &rusqlite::Transaction<'_>, host: &RemoteHostRow) -> StoreResult<()> {
+    let same_server = tx
+        .query_row(
+            "SELECT server_id = ? AND host_id = ? FROM remote_host",
+            params![host.server_id, host.host_id],
+            |r| r.get::<_, bool>(0),
+        )
+        .optional()?
+        .unwrap_or(false);
+    if !same_server {
+        tx.execute("DELETE FROM remote_grants", [])?;
+        // The new host is linked to nothing; what synced as the old one stops here.
+        sync::forget_sync(tx)?;
+    }
+    // `opened` is 1 for a host that is new, and stays what it was for one signing in again.
+    tx.execute(
+        "INSERT INTO remote_host
+             (singleton, server_url, server_id, host_id, device_id, name, enabled_at, email,
+              opened)
+         VALUES (1, ?, ?, ?, ?, ?, ?, ?, 1)
+         ON CONFLICT(singleton) DO UPDATE SET
+             server_url = excluded.server_url, server_id = excluded.server_id,
+             host_id = excluded.host_id, device_id = excluded.device_id,
+             name = excluded.name, enabled_at = excluded.enabled_at,
+             email = excluded.email",
+        params![
+            host.server_url,
+            host.server_id,
+            host.host_id,
+            host.device_id,
+            host.name,
+            host.enabled_at,
+            host.email
+        ],
+    )?;
+    Ok(())
+}
+
+fn write_remote_computer(conn: &Connection, computer: &RemoteComputerRow) -> StoreResult<()> {
+    conn.execute(
+        "INSERT INTO remote_computer
+             (singleton, server_url, server_id, device_id, name, signed_in_at, email)
+         VALUES (1, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(singleton) DO UPDATE SET
+             server_url = excluded.server_url, server_id = excluded.server_id,
+             device_id = excluded.device_id, name = excluded.name,
+             signed_in_at = excluded.signed_in_at, email = excluded.email",
+        params![
+            computer.server_url,
+            computer.server_id,
+            computer.device_id,
+            computer.name,
+            computer.signed_in_at,
+            computer.email
+        ],
+    )?;
     Ok(())
 }
 
@@ -5595,39 +5667,58 @@ impl Store {
     pub fn set_remote_host(&self, host: &RemoteHostRow) -> StoreResult<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
-        let same_server = tx
-            .query_row(
-                "SELECT server_id = ? AND host_id = ? FROM remote_host",
-                params![host.server_id, host.host_id],
-                |r| r.get::<_, bool>(0),
-            )
-            .optional()?
-            .unwrap_or(false);
-        if !same_server {
-            tx.execute("DELETE FROM remote_grants", [])?;
-            // The new host is linked to nothing; what synced as the old one stops here.
-            sync::forget_sync(&tx)?;
-        }
-        tx.execute(
-            "INSERT INTO remote_host
-                 (singleton, server_url, server_id, host_id, device_id, name, enabled_at, email)
-             VALUES (1, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT(singleton) DO UPDATE SET
-                 server_url = excluded.server_url, server_id = excluded.server_id,
-                 host_id = excluded.host_id, device_id = excluded.device_id,
-                 name = excluded.name, enabled_at = excluded.enabled_at,
-                 email = excluded.email",
-            params![
-                host.server_url,
-                host.server_id,
-                host.host_id,
-                host.device_id,
-                host.name,
-                host.enabled_at,
-                host.email
-            ],
-        )?;
+        write_remote_host(&tx, host)?;
         tx.commit()?;
+        Ok(())
+    }
+
+    /// The sign-in that only reached others lets them reach this machine too, as `host`: one
+    /// step, so there is never both or neither.
+    pub fn remote_computer_becomes_host(&self, host: &RemoteHostRow) -> StoreResult<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM remote_computer_forgotten", [])?;
+        tx.execute("DELETE FROM remote_computer", [])?;
+        write_remote_host(&tx, host)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The host stops being one, and stays signed in as `computer` to reach others: every grant
+    /// and everything kept for sync go, as when Remote is turned off.
+    pub fn remote_host_becomes_computer(&self, computer: &RemoteComputerRow) -> StoreResult<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM remote_grants", [])?;
+        tx.execute("DELETE FROM remote_host", [])?;
+        sync::forget_sync(&tx)?;
+        write_remote_computer(&tx, computer)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Whether this host still has to be moved to letting its account's devices in, or its
+    /// person told that it was.
+    pub fn remote_opened(&self) -> StoreResult<RemoteOpened> {
+        let state: Option<i64> = self
+            .conn()
+            .query_row("SELECT opened FROM remote_host", [], |r| r.get(0))
+            .optional()?;
+        Ok(match state {
+            Some(0) => RemoteOpened::SignedInBefore,
+            Some(2) => RemoteOpened::ToTell,
+            _ => RemoteOpened::Settled,
+        })
+    }
+
+    pub fn set_remote_opened(&self, opened: RemoteOpened) -> StoreResult<()> {
+        let state: i64 = match opened {
+            RemoteOpened::SignedInBefore => 0,
+            RemoteOpened::Settled => 1,
+            RemoteOpened::ToTell => 2,
+        };
+        self.conn()
+            .execute("UPDATE remote_host SET opened = ?", [state])?;
         Ok(())
     }
 
@@ -5665,52 +5756,16 @@ impl Store {
     }
 
     pub fn set_remote_computer(&self, computer: &RemoteComputerRow) -> StoreResult<()> {
-        self.conn().execute(
-            "INSERT INTO remote_computer
-                 (singleton, server_url, server_id, device_id, name, signed_in_at, email)
-             VALUES (1, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT(singleton) DO UPDATE SET
-                 server_url = excluded.server_url, server_id = excluded.server_id,
-                 device_id = excluded.device_id, name = excluded.name,
-                 signed_in_at = excluded.signed_in_at, email = excluded.email",
-            params![
-                computer.server_url,
-                computer.server_id,
-                computer.device_id,
-                computer.name,
-                computer.signed_in_at,
-                computer.email
-            ],
-        )?;
-        Ok(())
+        write_remote_computer(&self.conn(), computer)
     }
 
-    /// Sign out as a client: the pairings forgotten go too, in one step.
+    /// Sign out as a client. The pairings an earlier version was told to forget go too.
     pub fn forget_remote_computer(&self) -> StoreResult<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM remote_computer_forgotten", [])?;
         tx.execute("DELETE FROM remote_computer", [])?;
         tx.commit()?;
-        Ok(())
-    }
-
-    /// The grants this machine, as a client, was told to forget: not shown, whatever the server
-    /// lists.
-    pub fn forgotten_remote_pairings(&self) -> StoreResult<Vec<String>> {
-        let conn = self.conn();
-        let mut stmt = conn.prepare("SELECT grant_id FROM remote_computer_forgotten")?;
-        let ids = stmt
-            .query_map([], |r| r.get(0))?
-            .collect::<Result<Vec<String>, _>>()?;
-        Ok(ids)
-    }
-
-    pub fn forget_remote_pairing(&self, grant_id: &str) -> StoreResult<()> {
-        self.conn().execute(
-            "INSERT OR IGNORE INTO remote_computer_forgotten (grant_id) VALUES (?)",
-            [grant_id],
-        )?;
         Ok(())
     }
 
@@ -6030,18 +6085,46 @@ mod tests {
         store.forget_remote_host().unwrap();
         assert_eq!(store.remote_computer().unwrap(), Some(computer.clone()));
 
-        store.forget_remote_pairing("grant-1").unwrap();
-        store.forget_remote_pairing("grant-1").unwrap();
-        assert_eq!(store.forgotten_remote_pairings().unwrap(), ["grant-1"]);
-
         store.set_remote_host(&host).unwrap();
         store.forget_remote_computer().unwrap();
         assert_eq!(store.remote_computer().unwrap(), None);
-        assert_eq!(
-            store.forgotten_remote_pairings().unwrap(),
-            Vec::<String>::new()
-        );
+        assert_eq!(store.remote_host().unwrap(), Some(host.clone()));
+
+        // One sign-in, from being reached to only reaching and back: never both, never neither.
+        store.remote_host_becomes_computer(&computer).unwrap();
+        assert_eq!(store.remote_host().unwrap(), None);
+        assert_eq!(store.remote_computer().unwrap(), Some(computer));
+        store.remote_computer_becomes_host(&host).unwrap();
+        assert_eq!(store.remote_computer().unwrap(), None);
         assert_eq!(store.remote_host().unwrap(), Some(host));
+    }
+
+    /// Only a sign-in from before is one to move, and signing in again leaves it one.
+    #[test]
+    fn a_host_from_before_is_moved_once_and_a_new_one_never() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        let before = MIGRATIONS.len() - 1;
+        upgrade(&mut conn, &MIGRATIONS[..before], None).unwrap();
+        conn.execute(
+            "INSERT INTO remote_host
+                 (singleton, server_url, server_id, host_id, device_id, name, enabled_at)
+             VALUES (1, 'https://remote.example.com', 'server-1', 'host-1', 'd', 'Desk', 1)",
+            [],
+        )
+        .unwrap();
+        upgrade(&mut conn, MIGRATIONS, None).unwrap();
+        let store = Store {
+            conn: Mutex::new(conn),
+        };
+        let row = store.remote_host().unwrap().unwrap();
+        assert_eq!(store.remote_opened().unwrap(), RemoteOpened::SignedInBefore);
+        store.set_remote_host(&row).unwrap();
+        assert_eq!(store.remote_opened().unwrap(), RemoteOpened::SignedInBefore);
+        store.set_remote_opened(RemoteOpened::ToTell).unwrap();
+        assert_eq!(store.remote_opened().unwrap(), RemoteOpened::ToTell);
+        store.forget_remote_host().unwrap();
+        store.set_remote_host(&row).unwrap();
+        assert_eq!(store.remote_opened().unwrap(), RemoteOpened::Settled);
     }
 
     #[test]
@@ -6763,7 +6846,7 @@ steps:
             // notifications, 0047 a nullable email to the Remote sign-ins, 0048 a SQL
             // trigger that removes a deleted workspace's triggers, and 0049 a column with a
             // default to sessions.
-            assert_eq!(MIGRATIONS.len(), 49);
+            assert_eq!(MIGRATIONS.len(), 50);
             upgrade(&mut conn, &MIGRATIONS[..30], None).unwrap();
             conn.execute(
                 "INSERT INTO workflow_runs
@@ -6872,7 +6955,7 @@ steps:
             // notifications, 0047 a nullable email to the Remote sign-ins, 0048 a SQL
             // trigger that removes a deleted workspace's triggers, and 0049 a column with a
             // default to sessions.
-            assert_eq!(MIGRATIONS.len(), 49);
+            assert_eq!(MIGRATIONS.len(), 50);
             upgrade(&mut conn, &MIGRATIONS[..31], None).unwrap();
             conn.execute(
                 "INSERT INTO workflow_runs

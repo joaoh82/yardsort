@@ -386,18 +386,38 @@ export const commands = {
 	 */
 	projectSyncCheckOut: (projectId: string, synced: string) => typedError<string, IpcError>(__TAURI_INVOKE("project_sync_check_out", { projectId, synced })),
 	/**
-	 *  Turn Remote on with the server at `server_url`, as `name`: sign in through the browser, then
-	 *  register this computer as a host. Waits for the browser, for up to ten minutes, unless
+	 *  Sign in at `server_url`, as `name`, through the browser: this computer then reaches the
+	 *  account's others and is reached by its devices, unless it was one that only reaches, and signs
+	 *  in again as that. Waits for the browser, for up to ten minutes, unless
 	 *  [`remote_cancel`] is called.
 	 */
-	remoteEnable: (serverUrl: string, name: string) => typedError<RemoteStatus, IpcError>(__TAURI_INVOKE("remote_enable", { serverUrl, name })),
+	remoteSignIn: (serverUrl: string, name: string) => typedError<RemoteStatus, IpcError>(__TAURI_INVOKE("remote_sign_in", { serverUrl, name })),
 	/**  Stop waiting for the browser. */
 	remoteCancel: () => typedError<RemoteStatus, IpcError>(__TAURI_INVOKE("remote_cancel")),
 	/**
-	 *  Turn Remote off: remove this host at the server and sign its device out there, then forget
-	 *  both here. Done here even when the server cannot be reached, which the error then says.
+	 *  Sign this computer out, here and at the server: it reaches nothing and nothing reaches it. Done
+	 *  here even when the server cannot be told, which the error then says.
 	 */
-	remoteDisable: () => typedError<RemoteStatus, IpcError>(__TAURI_INVOKE("remote_disable")),
+	remoteSignOut: () => typedError<RemoteStatus, IpcError>(__TAURI_INVOKE("remote_sign_out")),
+	/**
+	 *  Let the account's other devices use this computer, or stop them. It reaches them either way,
+	 *  and stays signed in.
+	 */
+	remoteShare: (share: boolean) => typedError<RemoteStatus, IpcError>(__TAURI_INVOKE("remote_share", { share })),
+	/**  Of two sign-ins in different accounts, the one that stays. The other is signed out. */
+	remoteKeep: (keep: RemoteKeep) => typedError<RemoteStatus, IpcError>(__TAURI_INVOKE("remote_keep", { keep })),
+	/**  The person was told that this computer now lets its account's devices in. */
+	remoteToldOpened: () => typedError<RemoteStatus, IpcError>(__TAURI_INVOKE("remote_told_opened")),
+	/**
+	 *  Every device signed in to this computer's account, by the server's word: this one first, then
+	 *  the computers, then the phones.
+	 */
+	remoteDevices: () => typedError<RemoteAccountDevice[], IpcError>(__TAURI_INVOKE("remote_devices")),
+	/**
+	 *  Sign another device out of the account. What runs on it goes on; it reaches nothing, and
+	 *  nothing reaches it, until it signs in again.
+	 */
+	remoteRemoveDevice: (deviceId: string) => typedError<RemoteAccountDevice[], IpcError>(__TAURI_INVOKE("remote_remove_device", { deviceId })),
 	/**
 	 *  Set whether a new device of this computer's account waits for an answer here. Turned off, those
 	 *  waiting now are let in.
@@ -435,18 +455,15 @@ export const commands = {
 	 *  that does share them is left alone, whatever asked.
 	 */
 	remoteReplaceDaemon: () => typedError<null, IpcError>(__TAURI_INVOKE("remote_replace_daemon")),
-	/**  This computer as a client of other hosts, and the hosts it asked to reach. */
+	/**  The account's other computers, and this one's access to each. */
 	otherComputers: () => typedError<OtherComputers, IpcError>(__TAURI_INVOKE("other_computers")),
-	/**  Sign in as a client: a device apart from this computer's host device, through the browser. */
-	otherComputersSignIn: (serverUrl: string, name: string) => typedError<OtherComputers, IpcError>(__TAURI_INVOKE("other_computers_sign_in", { serverUrl, name })),
-	/**  Stop waiting for the browser. */
-	otherComputersCancel: () => typedError<OtherComputers, IpcError>(__TAURI_INVOKE("other_computers_cancel")),
-	/**  Sign the client out, here and at the server. This computer as a host is left as it is. */
-	otherComputersSignOut: () => typedError<OtherComputers, IpcError>(__TAURI_INVOKE("other_computers_sign_out")),
-	/**  Ask the host showing `code` to let this computer watch it. Its person answers there. */
+	/**
+	 *  Ask the computer showing `code` to let this one in: the way into one that asks its person first,
+	 *  and back into one that said no.
+	 */
 	otherComputersPair: (code: string) => typedError<OtherComputers, IpcError>(__TAURI_INVOKE("other_computers_pair", { code })),
-	/**  Stop reaching a host: the pairing is taken back at the server. */
-	otherComputersForget: (grantId: string) => typedError<OtherComputers, IpcError>(__TAURI_INVOKE("other_computers_forget", { grantId })),
+	/**  Ask a computer for access once more, when nobody there answered in time. */
+	otherComputersAsk: (hostId: string) => typedError<OtherComputers, IpcError>(__TAURI_INVOKE("other_computers_ask", { hostId })),
 	/**  What a host shows, as this computer last read it; `None` for a host it may not reach. */
 	otherHost: (hostId: string) => typedError<{
 	hostId: string,
@@ -2548,17 +2565,6 @@ export type OtherChanges = {
 	more: boolean,
 };
 
-export type OtherClient = {
-	serverUrl: string,
-	name: string,
-	since: number | null,
-	/**
-	 *  Who it signed in as, as the identity provider said; `None` when it would not say, or for
-	 *  a sign-in from before this was kept.
-	 */
-	email: string | null,
-};
-
 /**  A project another computer cloned and added at this one's asking. */
 export type OtherCloned = {
 	projectId: string,
@@ -2566,19 +2572,14 @@ export type OtherCloned = {
 };
 
 export type OtherComputers = {
-	/**  This computer as a client, when it is signed in as one. */
-	client: OtherClient | null,
-	/**  A sign-in is waiting for the browser. */
-	signingIn: boolean,
-	/**  The hosts it asked to reach, by the server's word, by name. */
+	/**  This computer is signed in to an account. */
+	signedIn: boolean,
+	/**  The account's other computers, by the server's word, by name. */
 	hosts: OtherHost[],
 	/**  Why they could not be listed just now, in words for a person. */
 	problem: string | null,
 	/**  Signed out at the server: signing in again is the way back. */
 	signedOut: boolean,
-	/**  What to offer when signing in: the server this computer is a host on, and its name. */
-	suggestedServerUrl: string | null,
-	suggestedName: string | null,
 };
 
 /**  Something about the other computers changed: the list, a link, or what one shows. */
@@ -2601,14 +2602,15 @@ export type OtherHarness = {
 	efforts: string[],
 };
 
-/**  A host this computer asked to reach. */
+/**  Another computer on this one's account. */
 export type OtherHost = {
-	grantId: string,
 	hostId: string,
 	name: string,
 	pairing: OtherPairing,
 	/**  While let in: how its link stands. */
 	link: OtherLink | null,
+	/**  Whether it is connected to the server now, when that says. */
+	online: boolean | null,
 };
 
 /**  What a host shows, as this computer last read it. Read-only: nothing here acts on it. */
@@ -2684,13 +2686,15 @@ export type OtherNewWorkspace = {
 };
 
 export type OtherPairing = 
+/**  Not asked for access yet: it is away, or the server takes no such question. */
+"notAsked" | 
 /**  Waiting for the person at that computer. */
 "waiting" | 
-/**  Let in, to watch. */
+/**  Let in. */
 "paired" | "refused" | 
 /**  Nobody answered in time. */
 "lapsed" | 
-/**  Taken back, there or here. */
+/**  Taken back there. */
 "revoked";
 
 export type OtherProject = {
@@ -3329,6 +3333,33 @@ export type Relevance =
 /**  The model had no clear read. */
 "unsure";
 
+/**  What this computer is signed in to. */
+export type RemoteAccount = {
+	serverUrl: string,
+	/**  What this computer is called there. */
+	name: string,
+	/**
+	 *  Who it signed in as, as the identity provider said; `None` when it would not say, or for a
+	 *  sign-in from before this was kept.
+	 */
+	email: string | null,
+};
+
+/**  A device signed in to this computer's account. */
+export type RemoteAccountDevice = {
+	id: string,
+	name: string,
+	/**  A computer, which can run agents, and not a phone. */
+	computer: boolean,
+	/**  This computer. */
+	current: boolean,
+	lastSeenAt: number | null,
+	/**  The host it is, when the account's devices may use it. */
+	hostId: string | null,
+	/**  Whether it is connected now; `None` when it is no host, or the server does not say. */
+	online: boolean | null,
+};
+
 /**  The host's person's answer. */
 export type RemoteAnswer = { kind: "deny" } | { kind: "allow"; 
 /**  Typing into terminals too, if the device asked for it. */
@@ -3358,6 +3389,7 @@ export type RemoteDeleted = {
 
 export type RemoteDevice = {
 	grantId: string,
+	deviceId: string,
 	name: string,
 	/**  It may type into terminals, not only watch them. */
 	control: boolean,
@@ -3372,6 +3404,8 @@ export type RemoteDevice = {
  */
 export type RemoteDeviceLetIn = {
 	grantId: string,
+	/**  What it is on the account, to be taken off it. */
+	deviceId: string,
 	deviceName: string,
 };
 
@@ -3405,6 +3439,13 @@ export type RemoteHost = {
 	/**  The link to the server's relay. */
 	link: RemoteLink,
 };
+
+/**  Which of two sign-ins stays. */
+export type RemoteKeep = 
+/**  The one this computer is reached by. */
+"host" | 
+/**  The one it reaches others by. */
+"computer";
 
 /**  Where this computer's link to the relay stands. */
 export type RemoteLink = 
@@ -3472,7 +3513,13 @@ export type RemoteRequests = {
 };
 
 export type RemoteStatus = {
-	/**  This computer as a host, when Remote is on. */
+	/**  The account this computer is signed in to, when it is. */
+	account: RemoteAccount | null,
+	/**  Why it still has two sign-ins, one from before a computer had one for everything. */
+	two: RemoteTwo | null,
+	/**  It was moved to letting its account's devices in, and its person has not been told. */
+	opened: boolean,
+	/**  This computer as a host, while the account's other devices may use it. */
 	host: RemoteHost | null,
 	/**  The devices let in here. */
 	devices: RemoteDevice[],
@@ -3503,6 +3550,13 @@ export type RemoteTerminalSeen =
 { kind: "away"; why: string } | 
 /**  It cannot be watched any more. */
 { kind: "gone"; why: string };
+
+/**  Why this computer has two sign-ins: one it is reached by, one it reaches others by. */
+export type RemoteTwo = 
+/**  The server has to be updated before one can do for both. */
+{ kind: "oldServer" } | 
+/**  They are in different accounts: the person says which stays. */
+{ kind: "accounts"; host: RemoteAccount; computer: RemoteAccount };
 
 /**  A repository on a forge, as read out of a remote URL. */
 export type Repo = {

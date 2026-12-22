@@ -7,6 +7,7 @@
 //! sign-in goes, and Remote is off here afterwards.
 
 use remote_client::{Client, SignIn};
+use remote_proto::account::Secret;
 use remote_proto::delete::{AccountDeleted, DELETE_CAPABILITY};
 use remote_proto::ErrorCode;
 
@@ -15,8 +16,11 @@ use crate::account::{self, client, enabled, failed, refused_here, Failure, Home,
 /// Start the sign-in again that confirms the deletion: the address to open in the browser is
 /// [`SignIn::url`]. Refused before anything is asked of the person when the server cannot delete.
 pub async fn begin(home: &impl Home) -> Result<(Client, SignIn)> {
-    let row = enabled(home)?;
-    let client = Client::new(&row.server_url).map_err(failed)?;
+    begin_at(&enabled(home)?.server_url).await
+}
+
+pub(crate) async fn begin_at(server_url: &str) -> Result<(Client, SignIn)> {
+    let client = Client::new(server_url).map_err(failed)?;
     let server = client.describe().await.map_err(failed)?;
     if !server.capabilities.iter().any(|c| c == DELETE_CAPABILITY) {
         return Err(Failure::new(
@@ -32,8 +36,20 @@ pub async fn begin(home: &impl Home) -> Result<(Client, SignIn)> {
 pub async fn finish(home: &impl Home, sign_in: SignIn, code: String) -> Result<AccountDeleted> {
     let row = enabled(home)?;
     let (client, access) = client(home, &row).await?;
-    let deleted = sign_in
-        .delete_account(&client, &access, code)
+    let deleted = confirmed(&client, &access, sign_in, code).await?;
+    account::forget(home, &row).await?;
+    Ok(deleted)
+}
+
+/// Delete the account `access` is of, with the browser's `code`. Nothing here is forgotten yet.
+pub(crate) async fn confirmed(
+    client: &Client,
+    access: &Secret,
+    sign_in: SignIn,
+    code: String,
+) -> Result<AccountDeleted> {
+    sign_in
+        .delete_account(client, access, code)
         .await
         .map_err(|error| match error.code() {
             // Signed in again as someone else: the server's words say so.
@@ -44,7 +60,5 @@ pub async fn finish(home: &impl Home, sign_in: SignIn, code: String) -> Result<A
                 Failure::new("remote_not_confirmed", error.to_string())
             }
             _ => refused_here(error),
-        })?;
-    account::forget(home, &row).await?;
-    Ok(deleted)
+        })
 }

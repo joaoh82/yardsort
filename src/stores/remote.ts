@@ -9,12 +9,12 @@ interface RemoteState {
   told: (request: RemoteRequest) => void;
   /** Settings → Remote read who is waiting now: that list stands. */
   settled: (requests: RemoteRequest[]) => void;
-  /** Devices let in without asking, until Settings → Remote, which lists them, is looked at. */
+  /** Devices let in without asking, until the person says each was them, or removes it. */
   joined: RemoteDeviceLetIn[];
   /** One was let in: show it, and say so on the desktop if nobody is looking. */
   letIn: (device: RemoteDeviceLetIn) => void;
-  /** Settings → Remote was looked at. */
-  seen: () => void;
+  /** The person answered for one, or it was removed. */
+  known: (deviceId: string) => void;
 }
 
 /** When each request lapses, so it goes from the status bar on its own. */
@@ -65,19 +65,20 @@ export const useRemoteStore = create<RemoteState>((set, get) => ({
   joined: [],
 
   letIn(device) {
-    if (get().joined.some((d) => d.grantId === device.grantId)) return;
+    if (get().joined.some((d) => d.deviceId === device.deviceId)) return;
     set((state) => ({ joined: [...state.joined, device] }));
     if (!document.hasFocus()) {
       void native
         .notify(
-          `${device.deviceName} can now use this computer`,
-          "It signed in to your account. Not yours? Remove it in Settings → Remote.",
+          `${device.deviceName} signed in to your account`,
+          "It can now use this computer. If this was not you, remove it in Yardsort.",
         )
         .catch(console.error);
     }
   },
 
-  seen: () => set((state) => (state.joined.length > 0 ? { joined: [] } : state)),
+  known: (deviceId) =>
+    set((state) => ({ joined: state.joined.filter((d) => d.deviceId !== deviceId) })),
 }));
 
 /** Listen for devices asking, and let in. Mounted once, with the rest of the shell. */

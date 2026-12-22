@@ -4,7 +4,7 @@
 //
 //   bun .yardsort/tests/support/host.ts <run dir> sign-in <name>
 //   bun .yardsort/tests/support/host.ts <run dir> pair [watching | window <port> [v|t]]
-//   bun .yardsort/tests/support/host.ts <run dir> sign-in-open <name> | pair-open
+//   bun .yardsort/tests/support/host.ts <run dir> sign-in-open <name> | pair-open | pair-waiting
 //   bun .yardsort/tests/support/host.ts <run dir> review <project> | ask-first-off
 //   bun .yardsort/tests/support/host.ts <run dir> deletes
 //
@@ -143,6 +143,22 @@ switch (doing) {
     });
     if (asking.exitCode !== 0) throw new Error("The device could not ask.");
     await out.until(/was let in\. It reaches this computer now\./);
+    process.exit(await pairing.exited);
+    break;
+  }
+  case "pair-waiting": {
+    // A device asked before anyone was here: `pair` asks about it at once, with no code entered.
+    const pairing = Bun.spawn(["script", "-qefc", `${HOST.join(" ")} pair`, "/dev/null"], {
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "inherit",
+      env: own(),
+    });
+    const out = reading(pairing.stdout);
+    await out.until(/Allow \[v\]iewing, allow viewing and \[t\]yping, or \[d\]eny\?/);
+    pairing.stdin.write("v\n");
+    await pairing.stdin.flush();
+    await out.until(/Let in\./);
     process.exit(await pairing.exited);
     break;
   }

@@ -57,6 +57,21 @@ pub struct HostHome {
 }
 
 impl HostHome {
+    /// Tell whichever `pair` has just begun of the devices that asked before it did. The relay
+    /// tells of a request once, and a computer of the account asks by itself, so it has often asked
+    /// before its person comes here. One told of twice does no harm: a `pair` ends with one answer.
+    pub async fn tell_waiting(&self) {
+        if !remote_host::account::asks_first(self) {
+            return;
+        }
+        for request in remote_host::account::requests(self)
+            .await
+            .unwrap_or_default()
+        {
+            let _ = self.asked.send(Told::Asked(request));
+        }
+    }
+
     pub fn open(profile: Profile, terminals: Option<Connected>) -> Result<Arc<Self>, String> {
         let database = profile.database();
         let store = Store::open(&database)
@@ -164,7 +179,7 @@ impl Home for HostHome {
     }
 
     fn asked(&self, request: Request) {
-        // Nobody waiting is fine: the device's request waits at the server for the next `pair`.
+        // Nobody waiting is fine: the request waits at the server, and `tell_waiting` finds it.
         let _ = self.asked.send(Told::Asked(request));
     }
 

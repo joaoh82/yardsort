@@ -1,70 +1,67 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   errorMessage,
   ipc,
+  type RemoteAccount,
   type RemoteDeleted,
-  type RemoteDevice,
   type RemoteEarlierDaemon,
   type RemoteExported,
+  type RemoteKeep,
   type RemoteLink,
   type RemotePairing,
   type RemoteRequest,
   type RemoteStatus,
+  type RemoteTwo,
 } from "@/lib/ipc";
 import { native } from "@/lib/native";
 import { agentPlaces } from "@/features/shell/agentPlaces";
+import { useOtherComputersStore } from "@/stores/otherComputers";
 import { useProjectsStore } from "@/stores/projects";
 import { useRemoteStore } from "@/stores/remote";
 import { useTerminalStore } from "@/stores/terminals";
-import { buttonClass, Field, inputClass, primaryButtonClass } from "./fields";
+import { AccountDevices } from "./AccountDevices";
+import {
+  buttonClass,
+  Field,
+  headingClass,
+  inputClass,
+  primaryButtonClass,
+  rowClass,
+  Switch,
+} from "./fields";
 import { ProjectsFolderSettings } from "./ProjectsFolderSettings";
-import { OtherComputersSettings } from "./OtherComputersSettings";
 import { HostDashboardSettings } from "./HostDashboardSettings";
-import { AccountLine } from "./AccountLine";
 
 /** How often the open section asks the server who is waiting. */
 const POLL_MS = 3000;
 
 /**
- * Remote, still under development: this computer as a host on a Yardsort server, and the devices
- * let in.
+ * Remote, still under development: this computer on an account at a Yardsort server, with every
+ * other device signed in to it (docs/design/51-one-sign-in.md).
  *
- * Off until it is turned on here. While it is on, the app keeps a link to the server's relay, and
- * the devices let in reach this computer through it. Whether a new device of the account is asked
- * about, and answering one, happen here and nowhere else — not in `ys`, not anywhere an agent
- * could reach.
+ * One sign-in is both ways round: this computer reaches the account's others, and they reach it
+ * unless that is switched off here. Whether a new device is asked about, and answering one, happen
+ * here and nowhere else — not in `ys`, not anywhere an agent could reach.
  */
 export function RemoteSettings() {
   const [status, setStatus] = useState<RemoteStatus | null>(null);
-  const [server, setServer] = useState("");
-  const [name, setName] = useState("");
   const [pairing, setPairing] = useState<RemotePairing | null>(null);
   const [requests, setRequests] = useState<RemoteRequest[]>([]);
   const [busy, setBusy] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleted, setDeleted] = useState<RemoteDeleted | null>(null);
-
-  // Off, the form offers what Remote was last turned on with, unless something is typed already.
-  const show = (next: RemoteStatus) => {
-    setStatus(next);
-    if (next.host) return;
-    setServer((typed) => typed || (next.lastServerUrl ?? ""));
-    setName((typed) => typed || (next.lastName ?? ""));
-  };
+  const others = useOtherComputersStore((s) => s.status);
 
   useEffect(() => {
     void ipc
       .remoteStatus()
-      .then(show)
+      .then(setStatus)
       .catch((reason) => setError(errorMessage(reason)));
+    void useOtherComputersStore.getState().load();
   }, []);
 
   const on = Boolean(status?.host);
-  // The devices let in are listed here: one the status bar told of has been seen.
-  const joined = useRemoteStore((s) => s.joined);
-  useEffect(() => {
-    if (on && joined.length > 0) useRemoteStore.getState().seen();
-  }, [on, joined]);
   useEffect(() => {
     if (!on) return;
     let live = true;
@@ -83,7 +80,7 @@ export function RemoteSettings() {
           // nothing from before is left up as if it were still so.
           const here = await ipc.remoteStatus().catch(() => null);
           if (!live) return;
-          if (here) show(here);
+          if (here) setStatus(here);
           // A link that gave up says why itself.
           setError(here?.host?.link.kind === "stopped" ? null : errorMessage(reason));
         });
@@ -101,40 +98,76 @@ export function RemoteSettings() {
   if (!status) {
     return error ? <p role="alert">{error}</p> : null;
   }
-  // Signed out at the server, or no longer a host there: nothing here can reach it until this
-  // computer signs in again, which it does as the same host, with the same devices.
-  const stopped = status.host?.link.kind === "stopped";
+  const { account, host, two } = status;
+  // Signed out at the server: nothing reaches this computer, and it reaches nothing, until it
+  // signs in again, which it does as the same computer.
+  const signedOut = host ? host.link.kind === "stopped" : Boolean(account && others?.signedOut);
+  const working = Boolean(account) && !signedOut;
 
-  const run = async (action: () => Promise<RemoteStatus>) => {
+  const run = async (action: () => Promise<RemoteStatus>): Promise<boolean> => {
     setBusy(true);
     setError(null);
     try {
-      show(await action());
+      setStatus(await action());
+      return true;
     } catch (reason) {
       setError(errorMessage(reason));
-      show(await ipc.remoteStatus().catch(() => status));
+      setStatus(await ipc.remoteStatus().catch(() => status));
+      return false;
+    } finally {
+      setBusy(false);
+      void useOtherComputersStore.getState().load();
+    }
+  };
+
+  const signIn = async (server: string, name: string) => {
+    setDeleted(null);
+    setSigningIn(true);
+    await run(() => ipc.remoteSignIn(server, name));
+    setSigningIn(false);
+  };
+
+  const share = async (to: boolean) => {
+    if (!to) {
+      const sure = await native.confirm(
+        "Your other devices stop reaching this computer, and its projects stop syncing until you link them again. Agents here carry on.",
+        { title: "Stop sharing this computer?", okLabel: "Stop sharing" },
+      );
+      if (!sure) return;
+      setPairing(null);
+    }
+    await run(() => ipc.remoteShare(to));
+    if (!to) setRequests([]);
+  };
+
+  const showCode = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setPairing(await ipc.remotePair());
+    } catch (reason) {
+      setError(errorMessage(reason));
     } finally {
       setBusy(false);
     }
   };
 
+  const waiting = (status.signingIn || signingIn) && (
+    <>
+      <span className="text-ink-faint">Waiting for the browser…</span>
+      <button type="button" onClick={() => void ipc.remoteCancel()} className={buttonClass}>
+        Cancel
+      </button>
+    </>
+  );
+
   return (
     <div className="grid gap-5 p-5">
       <section className="grid gap-2">
-        <h3 className="text-small font-semibold tracking-wider text-ink-muted uppercase">Remote</h3>
+        <h3 className={headingClass}>Remote</h3>
         <p role="note" className="rounded border border-accent/40 bg-accent/10 px-3 py-2 text-ink">
-          Remote is still under development, and will be until the whole plan for it is finished.
-          Expect it to change. It stays off, and connects to nothing, unless you turn it on below.
-        </p>
-        <p className="text-ink-faint">
-          Use this computer from your phone or another computer, through a Yardsort server you sign
-          in to. Every device signed in to the same account can then watch this computer's terminals
-          and type into them, unless you choose below to be asked first. Agents keep running on this
-          computer whatever happens to the connection.
-        </p>
-        <p className="text-ink-faint">
-          The phone app is not in the app stores yet. Whoever runs the server can see what passes
-          through it; it is not end-to-end encrypted.
+          Remote is still under development. Expect it to change. It connects to nothing until you
+          sign in below.
         </p>
       </section>
 
@@ -148,8 +181,7 @@ export function RemoteSettings() {
         <p role="status" className="rounded border border-line px-3 py-2">
           Your account was deleted at the server, with {counted(deleted.devices, "device")},{" "}
           {counted(deleted.hosts, "computer")} and {counted(deleted.records, "synced record")}.
-          Every device was signed out. Remote is off on this computer, and everything on it is still
-          here.
+          Every device was signed out. Everything on this computer is still here.
         </p>
       )}
 
@@ -160,90 +192,124 @@ export function RemoteSettings() {
         />
       )}
 
-      {status.host ? (
+      {account && two?.kind === "accounts" ? (
+        <TwoAccounts
+          two={two}
+          busy={busy}
+          onKeep={(keep) => void run(() => ipc.remoteKeep(keep))}
+          onSignOut={() => void run(ipc.remoteSignOut)}
+        />
+      ) : account ? (
         <>
-          <section aria-label="This computer" className="grid gap-2">
-            <p>
-              On, as <span className="text-ink">{status.host.name}</span> at{" "}
-              <span className="font-mono text-detail select-text">{status.host.serverUrl}</span>.
-            </p>
-            <AccountLine email={status.host.email} />
-            <p className="text-ink-faint">Its sign-in is kept {status.credentials}.</p>
-            <LinkLine link={status.host.link} />
-            <div className="flex items-center gap-2">
-              {stopped && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    if (!status.host) return;
-                    const { serverUrl, name: named } = status.host;
-                    void run(() => ipc.remoteEnable(serverUrl, named));
-                  }}
-                  className={primaryButtonClass}
-                >
-                  Sign in again
-                </button>
-              )}
-              {!stopped && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    setError(null);
-                    try {
-                      setPairing(await ipc.remotePair());
-                    } catch (reason) {
-                      setError(errorMessage(reason));
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                  className={primaryButtonClass}
-                >
-                  Pair a device
-                </button>
-              )}
+          <section aria-label="Your sign-in" className="grid gap-2">
+            <div className="flex items-start gap-4">
+              <div className="grid min-w-0 flex-1 gap-1">
+                <p>
+                  {signedOut ? "Signed out" : "Signed in"}
+                  {account.email && (
+                    <>
+                      {signedOut ? ", was " : " as "}
+                      <span className="select-text">{account.email}</span>
+                    </>
+                  )}
+                </p>
+                <p className="text-ink-faint">
+                  This computer is {account.name}.{" "}
+                  {signedOut
+                    ? "It reaches none of your devices, and none of them reaches it."
+                    : !host
+                      ? "It uses your other computers, and none of your devices can use it."
+                      : status.askFirst
+                        ? "A new device can use it once you say yes here."
+                        : "Every device signed in to this account can use it."}
+                </p>
+                <p className="text-ink-faint">
+                  Server:{" "}
+                  <span className="font-mono text-detail select-text">{account.serverUrl}</span>.
+                  The sign-in is kept {status.credentials}.
+                </p>
+              </div>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => {
                   setPairing(null);
-                  void run(ipc.remoteDisable);
+                  void run(ipc.remoteSignOut);
                 }}
                 className={buttonClass}
               >
-                Turn off
+                Sign out
               </button>
-              {stopped && (status.signingIn || busy) && (
-                <>
-                  <span className="text-ink-faint">Waiting for the browser…</span>
-                  <button
-                    type="button"
-                    onClick={() => void ipc.remoteCancel()}
-                    className={buttonClass}
-                  >
-                    Cancel
-                  </button>
-                </>
-              )}
             </div>
+            {host && <LinkLine link={host.link} />}
+            {!host && signedOut && (
+              <p role="alert" className="text-red-400 select-text">
+                This computer was signed out at the server.
+              </p>
+            )}
+            {signedOut && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void signIn(account.serverUrl, account.name)}
+                  className={primaryButtonClass}
+                >
+                  Sign in again
+                </button>
+                {waiting}
+              </div>
+            )}
           </section>
 
-          <AskFirst
-            ask={status.askFirst}
-            busy={busy}
-            onChange={(ask) => void run(() => ipc.remoteSetAskFirst(ask))}
-          />
-
-          {pairing && !stopped && (
-            <Pairing pairing={pairing} askFirst={status.askFirst} onDone={() => setPairing(null)} />
+          {two?.kind === "oldServer" && (
+            <p role="note" className="rounded border border-amber-400/40 bg-amber-400/10 px-3 py-2">
+              Your server has to be updated before one sign-in can do everything. Until then this
+              computer keeps the two it had, and you pair devices with a code. Its operator updates
+              it; nothing is needed here.
+            </p>
           )}
 
-          {requests.length > 0 && !stopped && (
+          {status.opened && !status.askFirst && (
+            <section
+              aria-label="Your devices can use this computer"
+              className="grid gap-2 rounded border border-accent/60 bg-accent/10 px-3 py-2"
+            >
+              <p className="font-medium text-ink">
+                Every device signed in to your account can now use this computer.
+              </p>
+              <p className="text-ink-muted">
+                Before this version you let each one in here. Now signing in is enough, to watch and
+                to type. If you share this account, ask first instead.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void run(ipc.remoteToldOpened)}
+                  className={primaryButtonClass}
+                >
+                  That is fine
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(() => ipc.remoteSetAskFirst(true)).then((asks) => {
+                      if (asks) void run(ipc.remoteToldOpened);
+                    })
+                  }
+                  className={buttonClass}
+                >
+                  Ask me first
+                </button>
+              </div>
+            </section>
+          )}
+
+          {requests.length > 0 && working && (
             <section aria-label="Waiting for you" className="grid gap-2">
-              <h4 className="text-ink-muted">Waiting for you</h4>
+              <h4 className={headingClass}>Waiting for you</h4>
               {requests.map((request) => (
                 <Request
                   key={request.grantId}
@@ -262,27 +328,50 @@ export function RemoteSettings() {
             </section>
           )}
 
-          <section aria-label="Devices let in" className="grid gap-2">
-            <h4 className="text-ink-muted">Devices let in</h4>
-            {stopped ? (
-              <p className="text-ink-faint">None can reach this computer now.</p>
-            ) : status.devices.length === 0 ? (
-              <p className="text-ink-faint">None yet.</p>
-            ) : (
-              <ul className="grid gap-1">
-                {status.devices.map((device) => (
-                  <Device
-                    key={device.grantId}
-                    device={device}
-                    busy={busy}
-                    onRevoke={() => void run(() => ipc.remoteRevoke(device.grantId))}
+          {working && (
+            <AccountDevices
+              status={status}
+              busy={busy}
+              onRevoke={(grantId) => void run(() => ipc.remoteRevoke(grantId))}
+            />
+          )}
+
+          {working && (
+            <PairByCode
+              pairing={
+                pairing && (
+                  <Pairing
+                    pairing={pairing}
+                    askFirst={status.askFirst}
+                    onDone={() => setPairing(null)}
                   />
-                ))}
-              </ul>
+                )
+              }
+              shares={Boolean(host)}
+              busy={busy}
+              onShow={() => void showCode()}
+            />
+          )}
+
+          <section aria-label="This computer" className="grid gap-3">
+            <h4 className={headingClass}>This computer</h4>
+            {working && (
+              <Switch
+                label="Let my other devices use this computer"
+                hint="Off, it still reaches your others, and none of them reaches it."
+                on={Boolean(host)}
+                disabled={busy || two !== null}
+                onChange={(to) => void share(to)}
+              />
             )}
+            <AskFirst
+              ask={status.askFirst}
+              busy={busy}
+              onChange={(ask) => void run(() => ipc.remoteSetAskFirst(ask))}
+            />
           </section>
 
-          {!stopped && (
+          {working && (
             <AccountExport
               onDeleted={(gone) => {
                 setPairing(null);
@@ -290,73 +379,251 @@ export function RemoteSettings() {
                 setDeleted(gone);
                 void ipc
                   .remoteStatus()
-                  .then(show)
+                  .then(setStatus)
                   .catch(() => {});
+                void useOtherComputersStore.getState().load();
               }}
             />
           )}
 
-          <ProjectsFolderSettings />
+          {host && <ProjectsFolderSettings />}
         </>
       ) : (
-        <form
-          className="grid max-w-xl gap-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run(() => ipc.remoteEnable(server, name));
-          }}
+        <SignInForm
+          lastServer={status.lastServerUrl}
+          lastName={status.lastName}
+          busy={busy}
+          waiting={waiting}
+          onSignIn={(server, name) => void signIn(server, name)}
         >
-          <Field label="Server" hint="Its address, as its operator gave it.">
-            <input
-              value={server}
-              onChange={(event) => setServer(event.target.value)}
-              placeholder="https://remote.example.com"
-              disabled={busy}
-              spellCheck={false}
-              className={inputClass}
-            />
-          </Field>
-          <Field label="Name this computer" hint="What your devices will call it.">
-            <input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Workstation"
-              disabled={busy}
-              className={inputClass}
-            />
-          </Field>
           <AskFirst
             ask={status.askFirst}
             busy={busy}
             onChange={(ask) => void run(() => ipc.remoteSetAskFirst(ask))}
           />
-          <div className="flex items-center gap-2">
-            <button
-              type="submit"
-              disabled={busy || !server.trim() || !name.trim()}
-              className={primaryButtonClass}
-            >
-              Turn on and sign in
-            </button>
-            {status.signingIn || busy ? (
-              <>
-                <span className="text-ink-faint">Waiting for the browser…</span>
-                <button
-                  type="button"
-                  onClick={() => void ipc.remoteCancel()}
-                  className={buttonClass}
-                >
-                  Cancel
-                </button>
-              </>
-            ) : null}
-          </div>
-        </form>
+        </SignInForm>
       )}
 
-      <OtherComputersSettings />
       <HostDashboardSettings />
     </div>
+  );
+}
+
+/** Signing in: what this computer is called, and at which server once that has been said. */
+function SignInForm(props: {
+  lastServer: string | null;
+  lastName: string | null;
+  busy: boolean;
+  waiting: ReactNode;
+  onSignIn: (server: string, name: string) => void;
+  children: ReactNode;
+}) {
+  const [server, setServer] = useState(props.lastServer ?? "");
+  const [name, setName] = useState(props.lastName ?? "");
+  const [other, setOther] = useState(!props.lastServer);
+  return (
+    <form
+      className="grid max-w-xl gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        props.onSignIn(server, name);
+      }}
+    >
+      <p>
+        Sign in once on each computer and phone. Each can then use every computer on your account.
+      </p>
+      {other ? (
+        <Field label="Server" hint="Its address, as its operator gave it.">
+          <input
+            value={server}
+            onChange={(event) => setServer(event.target.value)}
+            placeholder="https://remote.example.com"
+            disabled={props.busy}
+            spellCheck={false}
+            className={inputClass}
+          />
+        </Field>
+      ) : (
+        <p className="text-ink-faint">
+          At <span className="font-mono text-detail select-text">{server}</span>.{" "}
+          <button
+            type="button"
+            onClick={() => setOther(true)}
+            className="text-ink-muted underline hover:text-ink"
+          >
+            Use another server…
+          </button>
+        </p>
+      )}
+      <Field label="Name this computer" hint="What your other devices will call it.">
+        <input
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Workstation"
+          disabled={props.busy}
+          className={inputClass}
+        />
+      </Field>
+      {props.children}
+      <div className="flex items-center gap-2">
+        <button
+          type="submit"
+          disabled={props.busy || !server.trim() || !name.trim()}
+          className={primaryButtonClass}
+        >
+          Sign in
+        </button>
+        {props.waiting}
+      </div>
+      <p className="text-ink-faint">
+        Whoever runs the server can see what passes through it. Anyone who can sign in to your
+        account can type on your computers, unless a computer asks first. The phone app is not in
+        the app stores yet.
+      </p>
+    </form>
+  );
+}
+
+/** Two sign-ins from an earlier version, in different accounts: one stays, and the person says. */
+function TwoAccounts(props: {
+  two: Extract<RemoteTwo, { kind: "accounts" }>;
+  busy: boolean;
+  onKeep: (keep: RemoteKeep) => void;
+  onSignOut: () => void;
+}) {
+  const { two, busy } = props;
+  const rows: { keep: RemoteKeep; account: RemoteAccount; was: string }[] = [
+    { keep: "host", account: two.host, was: "Your devices reach this computer with it." },
+    { keep: "computer", account: two.computer, was: "This computer reaches others with it." },
+  ];
+  return (
+    <section aria-label="Which account to keep" className="grid gap-3">
+      <p className="font-medium text-ink">This computer is signed in to two accounts.</p>
+      <p className="text-ink-faint">
+        One sign-in now does both, so choose the account to keep. This computer signs out of the
+        other, and nothing changes until you choose. Everything on this computer stays.
+      </p>
+      <ul className="grid gap-2">
+        {rows.map(({ keep, account, was }) => {
+          const called = account.email ?? "An account whose email is not known here";
+          return (
+            <li key={keep} className={rowClass}>
+              <span className="grid min-w-0 flex-1">
+                <span className="text-ink select-text">{called}</span>
+                <span className="text-ink-faint">
+                  {was} At <span className="font-mono text-detail">{account.serverUrl}</span>, as{" "}
+                  {account.name}.
+                </span>
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => props.onKeep(keep)}
+                aria-label={`Keep ${called}`}
+                className={buttonClass}
+              >
+                Keep this one
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div>
+        <button type="button" disabled={busy} onClick={props.onSignOut} className={buttonClass}>
+          Sign out of both
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Pairing by code, out of the way: for a computer that asks its person first or said no, and for a
+ * device that still asks for a code.
+ */
+function PairByCode(props: {
+  pairing: ReactNode;
+  shares: boolean;
+  busy: boolean;
+  onShow: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [pairing, setPairing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!open) {
+    return (
+      <div>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="text-ink-muted underline hover:text-ink"
+        >
+          Pair with a code…
+        </button>
+      </div>
+    );
+  }
+  const pair = async () => {
+    setPairing(true);
+    setError(null);
+    try {
+      useOtherComputersStore.setState({ status: await ipc.otherComputersPair(code) });
+      setCode("");
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setPairing(false);
+    }
+  };
+  return (
+    <section aria-label="Pair with a code" className="grid gap-3 rounded border border-line p-3">
+      <p className="text-ink-faint">
+        Signing in is enough for most devices. A code is for a phone that asks for one, and for a
+        computer that said no to this one before.
+      </p>
+      {props.shares &&
+        (props.pairing || (
+          <div>
+            <button
+              type="button"
+              disabled={props.busy}
+              onClick={props.onShow}
+              className={buttonClass}
+            >
+              Show a code for another device
+            </button>
+          </div>
+        ))}
+      <form
+        className="grid max-w-xl gap-1"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void pair();
+        }}
+      >
+        <Field
+          label="A code another computer shows"
+          hint="It shows one here too, under Settings → Remote. One with no screen: yardsort-host pair."
+          error={error}
+          trailing={
+            <button type="submit" disabled={pairing || !code.trim()} className={buttonClass}>
+              Pair
+            </button>
+          }
+        >
+          <input
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+            placeholder="ABCD-EFGH"
+            disabled={pairing}
+            spellCheck={false}
+            autoCapitalize="characters"
+            className={inputClass}
+          />
+        </Field>
+      </form>
+    </section>
   );
 }
 
@@ -387,7 +654,7 @@ function AccountExport({ onDeleted }: { onDeleted: (deleted: RemoteDeleted) => v
 
   return (
     <section aria-label="Your account" className="grid gap-2">
-      <h4 className="text-ink-muted">Your account</h4>
+      <h4 className={headingClass}>Your account</h4>
       {error && (
         <p role="alert" className="text-red-400 select-text">
           {error}
@@ -523,7 +790,7 @@ function AccountDeletion({ onDeleted }: { onDeleted: (deleted: RemoteDeleted) =>
       </ul>
       <p>
         What stays: everything on this computer and on your other devices. Projects, workspaces and
-        agents carry on. Remote turns off here.
+        agents carry on. This computer is signed out.
       </p>
       <p className="text-ink-faint">
         It cannot be undone. Export your account first to keep a copy. To confirm it is you, you
@@ -574,23 +841,17 @@ function exportName(now: Date): string {
 /** Whether a new device of the account waits for an answer here. */
 function AskFirst(props: { ask: boolean; busy: boolean; onChange: (ask: boolean) => void }) {
   return (
-    <label className="flex items-start gap-2">
-      <input
-        type="checkbox"
-        checked={props.ask}
-        disabled={props.busy}
-        onChange={(event) => props.onChange(event.target.checked)}
-        className="mt-0.5 accent-(--color-accent)"
-      />
-      <span>
-        Ask here before a new device gets in
-        <span className="block text-ink-faint">
-          {props.ask
-            ? "A new device waits for your answer, and you choose what it may do. Turn this off and every device signed in to your account gets in, one waiting now included."
-            : "Every device signed in to your account can use this computer, to watch and to type. You are told when one gets in."}
-        </span>
-      </span>
-    </label>
+    <Switch
+      label="Ask here before a new device gets in"
+      hint={
+        props.ask
+          ? "A new device waits for your answer, and you choose what it may do. Turn this off and every device signed in to your account gets in, one waiting now included."
+          : "For an account you share, such as one for app review."
+      }
+      on={props.ask}
+      disabled={props.busy}
+      onChange={props.onChange}
+    />
   );
 }
 
@@ -757,30 +1018,6 @@ function Request(props: {
         </button>
       </div>
     </div>
-  );
-}
-
-function Device(props: { device: RemoteDevice; busy: boolean; onRevoke: () => void }) {
-  const { device, busy, onRevoke } = props;
-  const count = device.projects?.length;
-  return (
-    <li className="flex items-center gap-3 rounded border border-line px-3 py-2">
-      <span className="text-ink">{device.name}</span>
-      <span className="text-ink-faint">
-        {device.control ? "watches and types" : "watches"},{" "}
-        {count === undefined ? "all projects" : count === 1 ? "1 project" : `${count} projects`}
-      </span>
-      <span className="flex-1" />
-      <button
-        type="button"
-        disabled={busy}
-        onClick={onRevoke}
-        aria-label={`Revoke ${device.name}`}
-        className={buttonClass}
-      >
-        Revoke
-      </button>
-    </li>
   );
 }
 

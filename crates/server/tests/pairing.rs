@@ -53,6 +53,7 @@ for_each_store!(
     workflow_scopes_follow_the_host_protocol,
     a_device_asks_a_computer_of_its_account_for_access_with_no_code,
     a_refusal_is_not_undone_by_asking_again,
+    a_code_answers_the_request_that_waits_already,
     a_request_nobody_answered_can_be_made_again,
     one_sign_in_is_a_host_and_reaches_others,
 );
@@ -890,6 +891,32 @@ async fn a_refusal_is_not_undone_by_asking_again(records: impl Records + Clone +
     act(&s, &host, &paired, "revoke").await;
     refused(
         ask(&s, &phone, &registered).await,
+        StatusCode::FORBIDDEN,
+        ErrorCode::Forbidden,
+    )
+    .await;
+}
+
+async fn a_code_answers_the_request_that_waits_already(records: impl Records + Clone + 'static) {
+    let s = Served::start(records).await;
+    let host = s.sign_in("alice", "Workstation", DeviceKind::Host).await;
+    let laptop = s.sign_in("alice", "Laptop", DeviceKind::Computer).await;
+    let registered: HostSummary =
+        ok(register(&s, &host, json!({ "name": "Workstation" })).await).await;
+
+    // It asked by itself, and then its person typed the code all the same.
+    let asked: GrantSummary = ok(ask(&s, &laptop, &registered).await).await;
+    let shown = offer(&s, &host, &registered).await;
+    let paired: GrantSummary = ok(pair(&s, &laptop, code(&shown), EVERYTHING).await).await;
+    assert_eq!(paired.id, asked.id);
+    assert_eq!(host_grants(&s, &host, &registered).await.len(), 1);
+
+    // So taking it back leaves nothing waiting behind it.
+    approve(&s, &host, &paired).await;
+    act(&s, &host, &paired, "revoke").await;
+    assert!(host_grants(&s, &host, &registered).await.is_empty());
+    refused(
+        ask(&s, &laptop, &registered).await,
         StatusCode::FORBIDDEN,
         ErrorCode::Forbidden,
     )

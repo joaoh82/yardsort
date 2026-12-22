@@ -170,7 +170,7 @@ export function resumeThere(hostId: string, sessionId: string) {
 
 /** Whether this computer reaches other computers at all: without that, a composer has no menu. */
 export function useRunsElsewhere(): boolean {
-  return useOtherComputersStore((s) => !!s.status?.client);
+  return useOtherComputersStore((s) => !!s.status?.signedIn && s.status.hosts.length > 0);
 }
 
 /**

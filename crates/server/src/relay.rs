@@ -643,6 +643,20 @@ impl<R: Records> ControlService<R> {
             .and_then(|p| Instance::new(p.instance).ok()))
     }
 
+    /// Whether `host`'s link is open, on this instance or another that noted it lately.
+    pub(crate) async fn is_linked(&self, host: &HostId) -> Result<bool, RemoteError> {
+        if self.relay.connected(host) {
+            return Ok(true);
+        }
+        if self.relay.hub.routing == Routing::Single {
+            return Ok(false);
+        }
+        let place = self.records.link_place(host).await.map_err(unreadable)?;
+        Ok(place.is_some_and(|p| {
+            p.instance != self.relay.hub.instance.0 && now_ms() - p.seen_at <= PLACE_LAPSES_AFTER_MS
+        }))
+    }
+
     /// Serve one relay socket, from its first message to its close.
     pub async fn serve_socket(self: Arc<Self>, socket: WebSocket) {
         let (mut sink, mut stream) = socket.split();

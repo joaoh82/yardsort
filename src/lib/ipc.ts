@@ -169,9 +169,13 @@ import {
   type OtherTerminal,
   type OtherWorkspace,
   type RemoteAnswer,
+  type RemoteAccount,
+  type RemoteAccountDevice,
   type RemoteDevice,
   type RemoteDeviceLetIn,
   type RemoteEarlierDaemon,
+  type RemoteKeep,
+  type RemoteTwo,
   type RemoteLink,
   type RemoteDeleted,
   type RemoteExported,
@@ -385,9 +389,13 @@ export type {
   OtherTerminal,
   OtherWorkspace,
   RemoteAnswer,
+  RemoteAccount,
+  RemoteAccountDevice,
   RemoteDevice,
   RemoteDeviceLetIn,
   RemoteEarlierDaemon,
+  RemoteKeep,
+  RemoteTwo,
   RemoteLink,
   RemoteDeleted,
   RemoteExported,
@@ -928,16 +936,25 @@ export const ipc = {
     unwrap(commands.workspaceSuggestName(projectId, message, askModel, harnessId)),
 
   /**
-   * Remote, still under development: this computer as a host on a Yardsort server. The webview never sees a
-   * credential, only whether Remote is on, a pairing code while one is shown, and the devices
-   * let in. See `src-tauri/src/remote.rs`.
+   * Remote, still under development: this computer on an account at a Yardsort server, with the
+   * account's other devices. The webview never sees a credential. See `src-tauri/src/remote.rs`.
    */
   remoteStatus: () => unwrap(commands.remoteStatus()),
   remoteReplaceDaemon: () => unwrap(commands.remoteReplaceDaemon()),
-  /** Sign in through the browser and register this computer. Waits for the browser. */
-  remoteEnable: (serverUrl: string, name: string) => unwrap(commands.remoteEnable(serverUrl, name)),
+  /** Sign in through the browser: this computer reaches and is reached. Waits for the browser. */
+  remoteSignIn: (serverUrl: string, name: string) => unwrap(commands.remoteSignIn(serverUrl, name)),
   remoteCancel: () => unwrap(commands.remoteCancel()),
-  remoteDisable: () => unwrap(commands.remoteDisable()),
+  remoteSignOut: () => unwrap(commands.remoteSignOut()),
+  /** Whether the account's other devices may use this computer. It reaches them either way. */
+  remoteShare: (share: boolean) => unwrap(commands.remoteShare(share)),
+  /** Of two sign-ins in different accounts, from an earlier version, the one that stays. */
+  remoteKeep: (keep: RemoteKeep) => unwrap(commands.remoteKeep(keep)),
+  /** The person read that this computer now lets its account's devices in. */
+  remoteToldOpened: () => unwrap(commands.remoteToldOpened()),
+  /** The devices signed in to the account: this one, then computers, then phones. */
+  remoteDevices: () => unwrap(commands.remoteDevices()),
+  /** Sign another device out of the account. What runs on it goes on. */
+  remoteRemoveDevice: (deviceId: string) => unwrap(commands.remoteRemoveDevice(deviceId)),
   /** Whether a new device waits for an answer here. Turned off, those waiting now are let in. */
   remoteSetAskFirst: (ask: boolean) => unwrap(commands.remoteSetAskFirst(ask)),
   /** A code to type and a QR code, good once for five minutes. */
@@ -949,7 +966,7 @@ export const ipc = {
   remoteExport: (path: string) => unwrap(commands.remoteExport(path)),
   /**
    * Delete this computer's account at its server, for every device, once the person signs in
-   * again in the browser. Waits for the browser until {@link ipc.remoteCancel}. Remote is off here
+   * again in the browser. Waits for the browser until {@link ipc.remoteCancel}. It is signed out
    * afterwards; nothing on this computer is touched.
    */
   remoteDeleteAccount: () => unwrap(commands.remoteDeleteAccount()),
@@ -990,17 +1007,13 @@ export const ipc = {
   onSyncChanged: (handler: () => void) => events.syncChanged.listen(() => handler()),
 
   /**
-   * Remote the other way round: this computer as a client of other hosts, a device of its own at
-   * the server, apart from this computer as a host. What a host shows is read-only and carries no
-   * paths. See `src-tauri/src/computers.rs`.
+   * The account's other computers, which this one reaches once it is signed in. What one shows
+   * carries no paths. See `src-tauri/src/computers.rs`.
    */
   otherComputers: () => unwrap(commands.otherComputers()),
-  otherComputersSignIn: (serverUrl: string, name: string) =>
-    unwrap(commands.otherComputersSignIn(serverUrl, name)),
-  otherComputersCancel: () => unwrap(commands.otherComputersCancel()),
-  otherComputersSignOut: () => unwrap(commands.otherComputersSignOut()),
   otherComputersPair: (code: string) => unwrap(commands.otherComputersPair(code)),
-  otherComputersForget: (grantId: string) => unwrap(commands.otherComputersForget(grantId)),
+  /** Ask a computer for access once more, when nobody there answered in time. */
+  otherComputersAsk: (hostId: string) => unwrap(commands.otherComputersAsk(hostId)),
   otherHost: (hostId: string) => unwrap(commands.otherHost(hostId)),
   /**
    * Starting work on another computer, by that computer's ids: it starts its own agents with its

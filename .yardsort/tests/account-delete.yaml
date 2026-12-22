@@ -108,7 +108,7 @@ steps:
     args: [.yardsort/tests/support/window.ts, "{{ run.port }}", deletes, "{{ run.dir }}"]
     timeout: 120s
     expect:
-      stdout_contains: "saw: Turn on and sign in"
+      stdout_contains: "saw: Sign in once on each computer"
   - id: the_computer_with_no_screen_is_told
     action: wait_for
     program: sh

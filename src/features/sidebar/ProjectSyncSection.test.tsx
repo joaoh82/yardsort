@@ -57,7 +57,7 @@ it("says Remote is needed, and its link opens Settings → Remote after the dial
   });
   const onLeave = vi.fn();
   render(<ProjectSyncSection project={project("demo")} onLeave={onLeave} />);
-  expect(await screen.findByText(/Sync needs Remote/)).toBeInTheDocument();
+  expect(await screen.findByText(/Sync needs this computer signed in/)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Settings → Remote" }));
   expect(onLeave).toHaveBeenCalledOnce();
   expect(useLayoutStore.getState().settingsOpen).toBe(true);

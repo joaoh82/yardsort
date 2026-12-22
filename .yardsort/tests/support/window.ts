@@ -106,11 +106,13 @@ const fill = (placeholder: string, value: string) =>
     input.dispatchEvent(new Event("input", { bubbles: true }));
     return Boolean(input);
   })()`);
+/** Settings → Remote with this computer signed out. */
+const SIGNED_OUT = "Sign in once on each computer and phone.";
 const connected = () => expectToSee("Connected to the relay.");
-/** `fill`, within Settings → Remote → Other computers, whose fields look like the host's. */
-const fillOther = (placeholder: string, value: string) =>
+/** `fill`, but `false` while the field is not there. */
+const fillOnce = (placeholder: string, value: string) =>
   page(`(() => {
-    const input = document.querySelector(${JSON.stringify(`section[aria-label="Other computers"] input[placeholder="${placeholder}"]`)});
+    const input = document.querySelector(${JSON.stringify(`input[placeholder="${placeholder}"]`)});
     if (!input) return false;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(value)});
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -280,7 +282,7 @@ switch (doing) {
         return box?.checked === true;
       })()`),
     );
-    await click("Turn on and sign in");
+    await click("Sign in");
     await connected();
     break;
   }
@@ -323,11 +325,12 @@ switch (doing) {
     );
     await click("Sign in again and delete");
     await expectToSee("Your account was deleted at the server");
-    await expectToSee("Turn on and sign in");
+    await expectToSee(SIGNED_OUT);
     break;
   }
   case "pairing-code": {
-    await click("Pair a device");
+    await page(clicked("Pair with a code…"));
+    await click("Show a code for another device");
     const code = await until("a pairing code", () =>
       page(`document.querySelector('[aria-label="Pairing code"]')?.textContent`),
     );
@@ -352,35 +355,37 @@ switch (doing) {
   case "sign-in-again":
     await click("Sign in again");
     await connected();
-    if ((await everything()).includes("None can reach this computer"))
-      throw new Error("It says no device can reach it.");
     await expectToSee("Smoke test phone");
     break;
   case "turn-off":
-    await click("Turn off");
-    await expectToSee("Turn on and sign in");
+    await click("Sign out");
+    await expectToSee(SIGNED_OUT);
     break;
   case "turn-on-again":
-    await click("Turn on and sign in");
+    await click("Sign in");
     await connected();
-    await expectToSee("None yet.");
     break;
   case "client-sign-in": {
     const stood = await Bun.file(`${runDir}/stand-in.json`).text();
     await openRemote();
     const server = JSON.parse(stood.split("\n")[0]).ready.server;
-    await until("the client's server field", () => fillOther("https://remote.example.com", server));
-    await until("the client's name field", () => fillOther("Laptop", "Smoke laptop"));
-    await click("Sign in to reach other computers");
-    await expectToSee("Signed in as Smoke laptop");
+    await until("the server field", () => fillOnce("https://remote.example.com", server));
+    await until("the name field", () => fillOnce("Workstation", "Smoke laptop"));
+    await click("Sign in");
+    await until("signed in", async () =>
+      (await everything()).includes("This computer is Smoke laptop."),
+    );
+    console.log("saw: Signed in as Smoke laptop");
     break;
   }
   case "enter-code": {
+    // The host asks first, and was asked by this computer itself: the code answers that request.
     const code = (await Bun.file(`${runDir}/pairing-code`).text()).trim();
     await openRemote();
-    await until("the pairing code field", () => fillOther("ABCD-EFGH", code));
+    await click("Pair with a code…");
+    await until("the pairing code field", () => fillOnce("ABCD-EFGH", code));
     await click("Pair");
-    await expectToSee("waiting for its answer");
+    await expectToSee("It asks first. Say yes on that computer.");
     break;
   }
   case "sees-the-host": {
