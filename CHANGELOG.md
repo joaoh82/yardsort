@@ -3,6 +3,13 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
+## Unreleased
+
+- **Remote starts with Yardsort's server filled in.** The **Server** field in **Settings → Remote**,
+  and under **Other computers**, starts as `https://remote.yardsort.sh` when there is no server to
+  offer already; type over it to use another. See
+  [Turning it on](docs/guide/remote.md#turning-it-on).
+
 ## 0.40.0
 
 - **Usage prices new models without an update.** Token usage now takes its rates from

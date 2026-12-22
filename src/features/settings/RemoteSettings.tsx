@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DEFAULT_SERVER } from "./defaultServer";
 import {
   errorMessage,
   ipc,
@@ -43,11 +44,12 @@ export function RemoteSettings() {
   const [error, setError] = useState<string | null>(null);
   const [deleted, setDeleted] = useState<RemoteDeleted | null>(null);
 
-  // Off, the form offers what Remote was last turned on with, unless something is typed already.
+  // Off, the form offers what Remote was last turned on with, or Yardsort's own server, unless
+  // something is typed already.
   const show = (next: RemoteStatus) => {
     setStatus(next);
     if (next.host) return;
-    setServer((typed) => typed || (next.lastServerUrl ?? ""));
+    setServer((typed) => typed || (next.lastServerUrl ?? DEFAULT_SERVER));
     setName((typed) => typed || (next.lastName ?? ""));
   };
 
@@ -291,7 +293,10 @@ export function RemoteSettings() {
             void run(() => ipc.remoteEnable(server, name));
           }}
         >
-          <Field label="Server" hint="Its address, as its operator gave it.">
+          <Field
+            label="Server"
+            hint="Yardsort’s own, or another’s address as its operator gave it."
+          >
             <input
               value={server}
               onChange={(event) => setServer(event.target.value)}
