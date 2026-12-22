@@ -58,6 +58,7 @@ for_each_store!(
     a_phone_reaches_its_host_and_nothing_else_does,
     revoking_closes_a_live_socket,
     a_host_hears_of_each_device_asking_to_pair_once,
+    the_accounts_hosts_hear_that_its_devices_changed,
     the_relay_counts_what_it_carries_and_asks_before_a_connection,
 );
 
@@ -191,7 +192,23 @@ enum Heard {
     Binary(u32, Vec<u8>),
 }
 
+/// But for the account's devices having changed, which any sign-in in a test brings, some time
+/// after it: `the_accounts_hosts_hear_that_its_devices_changed` is about that one.
 async fn heard(host: &mut LinkReader) -> Heard {
+    loop {
+        let heard = heard_all(host).await;
+        if heard != devices_changed() {
+            return heard;
+        }
+    }
+}
+
+fn devices_changed() -> Heard {
+    let notice = serde_json::to_string(&HostNotice::DevicesChanged).unwrap();
+    Heard::Text(NOTICE_CHANNEL, notice)
+}
+
+async fn heard_all(host: &mut LinkReader) -> Heard {
     let message = tokio::time::timeout(SOON, host.next())
         .await
         .expect("the host heard nothing")
@@ -540,6 +557,45 @@ fn pairing(grant: &GrantId) -> Heard {
         grant: grant.clone(),
     };
     Heard::Text(NOTICE_CHANNEL, serde_json::to_string(&notice).unwrap())
+}
+
+async fn the_accounts_hosts_hear_that_its_devices_changed(records: impl Records + Clone + 'static) {
+    let s = Served::start(records).await;
+    let as_host = |id: &HostId| TicketRequest::Host {
+        host: id.clone(),
+        protocol: None,
+    };
+    let (desk, desk_id) = host(&s, "alice").await;
+    let (box_, box_id) = host(&s, "alice").await;
+    let (other, other_id) = host(&s, "mallory").await;
+    let mut desk_link = link(&s, &desk, as_host(&desk_id)).await;
+    let mut box_link = link(&s, &box_, as_host(&box_id)).await;
+    let mut other_link = link(&s, &other, as_host(&other_id)).await;
+
+    // One joins: both of the account's hosts are told.
+    let phone = s.sign_in("alice", "Phone", DeviceKind::Phone).await;
+    assert_eq!(heard_all(&mut desk_link.reader).await, devices_changed());
+    assert_eq!(heard_all(&mut box_link.reader).await, devices_changed());
+
+    // One is removed: both again.
+    let removed = s
+        .post_as(
+            &desk.access,
+            &format!("v1/devices/{}/revoke", phone.device),
+            None,
+        )
+        .await;
+    assert!(removed.status().is_success(), "{}", removed.status());
+    assert_eq!(heard_all(&mut desk_link.reader).await, devices_changed());
+    assert_eq!(heard_all(&mut box_link.reader).await, devices_changed());
+
+    // Another account's host heard nothing of either.
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), other_link.reader.next())
+            .await
+            .is_err(),
+        "another account's host was told"
+    );
 }
 
 async fn a_host_hears_of_each_device_asking_to_pair_once(records: impl Records + Clone + 'static) {

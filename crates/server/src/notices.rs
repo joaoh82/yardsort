@@ -89,7 +89,7 @@ impl<R: Records + Clone + 'static> ControlService<R> {
         submission: NoticeSubmission,
         now: i64,
     ) -> Result<NoticeReceipt, RemoteError> {
-        if caller.kind != DeviceKind::Host {
+        if !caller.kind.is_computer() {
             return Err(RemoteError::new(
                 ErrorCode::Forbidden,
                 "A computer submits activity.",

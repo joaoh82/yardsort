@@ -290,6 +290,21 @@ export function validatePairingRequest(request: PairingRequest): string | null {
   return request.scopes.length === 0 ? "A pairing asks for at least one scope." : null;
 }
 
+/**
+ * `POST /v1/hosts/{host}/access`: ask a computer of this account for access, with no code. It
+ * lets this device in by itself, or its person answers, as for a pairing.
+ */
+export interface AccessRequest {
+  /** What the device asks for. The computer may give less, never more. */
+  scopes: Scope[];
+}
+
+export const accessRequest: Decoder<AccessRequest> = object({ scopes });
+
+export function validateAccessRequest(request: AccessRequest): string | null {
+  return request.scopes.length === 0 ? "A request for access asks for at least one scope." : null;
+}
+
 /** `POST /v1/grants/{grant}/approve`, as the computer's person chose. */
 export interface GrantDecision {
   scopes: Scope[];

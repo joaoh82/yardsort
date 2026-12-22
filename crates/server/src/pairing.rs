@@ -5,12 +5,13 @@
 //! answers come from the device the host is signed in as now, and nobody else; a grant is seen
 //! by its host and by the device it is for.
 
-use remote_proto::account::DeviceKind;
+use std::collections::BTreeSet;
+
 use remote_proto::pairing::{
-    normalize_code, GrantDecision, GrantPage, GrantState, GrantSummary, HostPage, HostRegistration,
-    HostSummary, Offer, OfferKey, PairingRequest, OFFER_TTL_MS,
+    normalize_code, AccessRequest, GrantDecision, GrantPage, GrantState, GrantSummary, HostPage,
+    HostRegistration, HostSummary, Offer, OfferKey, PairingRequest, OFFER_TTL_MS,
 };
-use remote_proto::{ErrorCode, GrantId, HostId, RemoteError, WORKFLOW_SCOPES_MINOR};
+use remote_proto::{ErrorCode, GrantId, HostId, RemoteError, Scope, WORKFLOW_SCOPES_MINOR};
 
 use crate::records::{
     Decision, GrantFilter, GrantRecord, GrantStatus, GrantView, Host, HostOffer, Records,
@@ -33,10 +34,10 @@ impl<R: Records> ControlService<R> {
         now: i64,
     ) -> Result<HostSummary, RemoteError> {
         registration.validate()?;
-        if caller.kind != DeviceKind::Host {
+        if !caller.kind.is_computer() {
             return Err(RemoteError::new(
                 ErrorCode::Forbidden,
-                "Only a device signed in as a host can register as one.",
+                "Only a computer can register as a host.",
             ));
         }
         let name = registration.name.trim();
@@ -159,12 +160,81 @@ impl<R: Records> ControlService<R> {
                 "A host cannot pair with itself. Use the code on another device.",
             ));
         }
+        self.ask(caller, host.id, &request.scopes, now).await
+    }
+
+    /// `POST /v1/hosts/{host}/access`: the caller asks a host of its own account for access,
+    /// with no code. This asks, as [`Self::pair`] does; the host answers.
+    ///
+    /// What the device already has there is the answer when it has something: a grant in force,
+    /// or a request that still waits. One the host refused, or access it took back, is not asked
+    /// about again this way, or a host that lets its account's devices in would undo its
+    /// person's no by itself. Its person shows a code to let that device in again.
+    pub async fn ask_access(
+        &self,
+        caller: &Caller,
+        host: &HostId,
+        request: &AccessRequest,
+        now: i64,
+    ) -> Result<GrantSummary, RemoteError> {
+        request.validate()?;
+        let host = self
+            .records
+            .host(&caller.account, host)
+            .await
+            .map_err(unreadable)?
+            .ok_or_else(RemoteError::not_found)?;
+        if host.device == caller.device {
+            return Err(RemoteError::new(
+                ErrorCode::InvalidRequest,
+                "A computer does not ask itself for access.",
+            ));
+        }
+        let had: Vec<GrantSummary> = self
+            .records
+            .grants(
+                &caller.account,
+                GrantFilter::ForDevice(caller.device.clone()),
+            )
+            .await
+            .map_err(unreadable)?
+            .into_iter()
+            .filter(|v| v.grant.host == host.id)
+            .map(|v| grant_summary(v, now))
+            .collect();
+        for state in [GrantState::Approved, GrantState::Pending] {
+            if let Some(grant) = had.iter().find(|g| g.state == state) {
+                return Ok(grant.clone());
+            }
+        }
+        // Newest first: what was decided last.
+        if had
+            .first()
+            .is_some_and(|g| matches!(g.state, GrantState::Denied | GrantState::Revoked))
+        {
+            return Err(RemoteError::new(
+                ErrorCode::Forbidden,
+                "This device's access to that computer was refused or taken back. To let it in \
+                 again, pair it with a code from that computer.",
+            ));
+        }
+        self.ask(caller, host.id, &request.scopes, now).await
+    }
+
+    /// Keep a request for a grant on `host`, and tell the host of it.
+    async fn ask(
+        &self,
+        caller: &Caller,
+        host: HostId,
+        scopes: &BTreeSet<Scope>,
+        now: i64,
+    ) -> Result<GrantSummary, RemoteError> {
         let grant = GrantRecord {
             id: GrantId::new(uuid::Uuid::new_v4().to_string()).map_err(unreadable)?,
             account: caller.account.clone(),
-            host: host.id,
+            host,
             device: caller.device.clone(),
-            requested: request.scopes.clone(),
+            requested: scopes.clone(),
             scopes: Default::default(),
             projects: None,
             status: GrantStatus::Pending,

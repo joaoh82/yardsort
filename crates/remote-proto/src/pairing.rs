@@ -146,6 +146,27 @@ impl PairingRequest {
     }
 }
 
+/// `POST /v1/hosts/{host}/access`: a device asks a host of its own account for access, by the
+/// host's id and with no code. The host is told as it is of a pairing, and answers the same way:
+/// by itself when it lets its account's devices in, or through its person.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessRequest {
+    /// What the device asks for. The host may give less, never more.
+    /// A scope this build does not know is accepted and dropped.
+    #[serde(with = "crate::grant::scope_set")]
+    pub scopes: BTreeSet<Scope>,
+}
+
+impl AccessRequest {
+    pub fn validate(&self) -> Result<(), RemoteError> {
+        if self.scopes.is_empty() {
+            return Err(invalid("A request for access asks for at least one scope."));
+        }
+        Ok(())
+    }
+}
+
 /// Which half of an offer a device presents.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind", content = "value")]

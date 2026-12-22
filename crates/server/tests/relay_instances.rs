@@ -209,6 +209,12 @@ async fn pair(s: &Served) -> Pair {
     }
 }
 
+/// What a host is told when a device joins its account or leaves it.
+fn devices_changed() -> Incoming {
+    let notice = serde_json::to_vec(&HostNotice::DevicesChanged).unwrap();
+    Incoming::Binary(LinkFrame::Text(NOTICE_CHANNEL, &notice).encode())
+}
+
 /// The channel a host was just told of.
 async fn opened(host: &mut LinkReader) -> u32 {
     let message = tokio::time::timeout(SOON, host.next())
@@ -426,10 +432,17 @@ async fn a_host_hears_of_a_device_asking_through_the_other_instance(
     assert_eq!(pending, [(p.host_id.clone(), asked.id.clone())]);
 
     // a tells its host at its next round.
-    let heard = tokio::time::timeout(next_round(), host.reader.next())
-        .await
-        .expect("the host was not told")
-        .unwrap();
+    let devices = devices_changed();
+    let heard = loop {
+        let heard = tokio::time::timeout(next_round(), host.reader.next())
+            .await
+            .expect("the host was not told")
+            .unwrap();
+        // The tablet signing in brought this one.
+        if heard != devices {
+            break heard;
+        }
+    };
     let Incoming::Binary(bytes) = heard else {
         panic!("{heard:?}");
     };
@@ -464,6 +477,11 @@ async fn what_happens_through_one_instance_reaches_the_other_at_once(
         .await)
     .await;
     let tablet = i.a.sign_in("alice", "Tablet", DeviceKind::Phone).await;
+    let told = tokio::time::timeout(SOON, host.reader.next())
+        .await
+        .expect("the host was not told of the tablet")
+        .unwrap();
+    assert_eq!(told, devices_changed());
     let asked: GrantSummary = ok(i
         .b
         .post_as(
@@ -485,6 +503,21 @@ async fn what_happens_through_one_instance_reaches_the_other_at_once(
         heard,
         Incoming::Binary(LinkFrame::Text(NOTICE_CHANNEL, &notice).encode())
     );
+
+    // The tablet signed out through b: the host on a hears that its account's devices changed.
+    let gone =
+        i.b.post_as(
+            &p.host.access,
+            &format!("v1/devices/{}/revoke", tablet.device),
+            None,
+        )
+        .await;
+    assert!(gone.status().is_success(), "{}", gone.status());
+    let told = tokio::time::timeout(SOON, host.reader.next())
+        .await
+        .expect("the host was not told the tablet left")
+        .unwrap();
+    assert_eq!(told, devices_changed());
 
     // The phone's grant revoked through b: its socket on a closes at once.
     let revoked =

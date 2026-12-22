@@ -380,6 +380,20 @@ impl Relay {
         }
     }
 
+    /// Tell every host of `account` with a link here that the account's devices changed.
+    pub fn tell_devices(&self, account: &AccountId) {
+        let links: Vec<_> = lock(&self.hub.hosts)
+            .values()
+            .filter(|link| link.account == *account)
+            .cloned()
+            .collect();
+        let text = serde_json::to_vec(&HostNotice::DevicesChanged).expect("serialises");
+        for link in links {
+            link.out
+                .push(link_message(&LinkFrame::Text(NOTICE_CHANNEL, &text)));
+        }
+    }
+
     /// Take `link` away, if it is still the host's current one, and close its devices.
     fn detach_host(&self, link: &HostLink) {
         {
@@ -546,7 +560,7 @@ impl<R: Records> ControlService<R> {
             .ok_or_else(RemoteError::not_found)?;
         let role = match request {
             TicketRequest::Host { protocol, .. } => {
-                if caller.kind != DeviceKind::Host || host.device != caller.device {
+                if !caller.kind.is_computer() || host.device != caller.device {
                     return Err(RemoteError::not_found());
                 }
                 self.records
@@ -564,12 +578,6 @@ impl<R: Records> ControlService<R> {
                 }
             }
             TicketRequest::Device { .. } => {
-                if caller.kind == DeviceKind::Host {
-                    return Err(RemoteError::new(
-                        ErrorCode::Forbidden,
-                        "A host token cannot open a device channel.",
-                    ));
-                }
                 let grant = self
                     .records
                     .grants(
@@ -1102,6 +1110,10 @@ pub(crate) fn start_rechecks<R: Records + 'static>(service: Arc<ControlService<R
                     }
                     Some(Ok(Signal::Synced(host))) => {
                         service.relay.tell_synced(&host);
+                        Vec::new()
+                    }
+                    Some(Ok(Signal::Devices(account))) => {
+                        service.relay.tell_devices(&account);
                         Vec::new()
                     }
                     // The journal's own task hears it (`crate::journal`).

@@ -122,6 +122,7 @@ async fn main() -> Result<(), String> {
             tokens_per_minute: generous,
             offers_per_minute: generous,
             pairings_per_minute: generous,
+            access_per_minute: generous,
             tickets_per_minute: generous,
             notices_per_minute: generous,
             sync_per_minute: generous,

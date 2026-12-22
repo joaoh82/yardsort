@@ -1627,6 +1627,7 @@ fn signals_travel_as_a_few_words_and_nothing_else_reads_as_one() {
         Signal::Pairing(host.clone(), grant),
         Signal::Linked(host.clone()),
         Signal::Synced(host),
+        Signal::Devices(AccountId("9b2f6c1e-account".into())),
     ] {
         assert_eq!(Signal::decode(&signal.encode()), Some(signal));
     }
@@ -1641,6 +1642,8 @@ fn signals_travel_as_a_few_words_and_nothing_else_reads_as_one() {
         "linked",
         "linked h x",
         "synced",
+        "devices",
+        "devices ",
         // A listening connection's probe of itself.
         "probe 0b5c3f9e-8f7a-4f1e-9d55-2f3c8f4c1a7e",
     ] {

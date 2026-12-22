@@ -44,6 +44,8 @@ import {
   tokenRequest,
   validateGrantDecision,
   validateHostRegistration,
+  accessRequest,
+  validateAccessRequest,
   validatePairingRequest,
   validateTokenRequest,
   validRoute,
@@ -676,6 +678,10 @@ const FIXTURES: Record<string, (name: string) => void> = {
   "pairing-request.json": (name) => {
     expect(validatePairingRequest(pinned(pairingRequest, name))).toBeNull();
   },
+  "pairing-access.json": (name) => {
+    expect(validateAccessRequest(pinned(accessRequest, name))).toBeNull();
+    expect(validateAccessRequest({ scopes: [] })).not.toBeNull();
+  },
   "pairing-grants.json": (name) => {
     const page = pinned(grantPage, name);
     expect(page.grants.map((g) => g.state)).toEqual(["approved", "pending"]);
@@ -709,6 +715,9 @@ const FIXTURES: Record<string, (name: string) => void> = {
   },
   "relay-notice-sync.json": (name) => {
     expect(pinned(hostNotice, name)).toEqual({ kind: "syncChanged" });
+  },
+  "relay-notice-devices.json": (name) => {
+    expect(pinned(hostNotice, name)).toEqual({ kind: "devicesChanged" });
   },
   "relay-greeting.json": (name) => {
     expect("connected" in pinned(greeting, name)).toBe(true);

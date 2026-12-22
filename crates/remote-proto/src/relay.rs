@@ -259,6 +259,9 @@ pub enum HostNotice {
     /// A project this host syncs changed on another host: pull ([`crate::sync`]). It says
     /// nothing about what changed. Since minor 9.
     SyncChanged,
+    /// A device signed in to the host's account, or was signed out of it: read the account's
+    /// devices again. It says nothing about which. Since minor 17.
+    DevicesChanged,
     /// A notice from a newer server. Ignored.
     #[serde(other)]
     Unknown,

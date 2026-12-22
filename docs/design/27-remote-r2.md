@@ -267,10 +267,11 @@ is sent anywhere, so the server is not an open redirector.
 
 | Route                                      | Who                                | What                                                                |
 | ------------------------------------------ | ---------------------------------- | ------------------------------------------------------------------- |
-| `POST /v1/hosts`                           | a device signed in as a host       | Register, or register again under the id the server gave it before  |
+| `POST /v1/hosts`                           | a computer                         | Register, or register again under the id the server gave it before  |
 | `GET /v1/hosts`                            | any device of the account          | The account's hosts, as the phone will list them                    |
 | `POST /v1/hosts/{host}/offers`             | the host                           | A pairing offer, in place of any it still had open                  |
 | `POST /v1/pairings`                        | another device of the account      | Redeem an offer and ask for scopes: a pending grant                 |
+| `POST /v1/hosts/{host}/access`             | another device of the account      | Ask for scopes with no code: a pending grant (doc 51)               |
 | `GET /v1/hosts/{host}/grants`              | the host                           | Grants waiting for its person, and the ones in force                |
 | `POST /v1/grants/{grant}/approve`          | the host                           | Give some or all of what was asked, on all projects or named ones   |
 | `POST /v1/grants/{grant}/deny`             | the host                           | Refuse                                                              |

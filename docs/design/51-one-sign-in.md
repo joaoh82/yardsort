@@ -3,7 +3,7 @@
 _Planned on 2026-12-22. The owner answered the four questions in section 2 that day. The frames are
 on the page "One sign-in" of the desktop file
 (<https://www.figma.com/design/HXSYFYmKvlzr1IXp0hBEh3?node-id=38-947>): B1 the window, B2 Remote
-settings, B3 the states. The owner approved them the same day. Slice 1 is being built._
+settings, B3 the states. The owner approved them the same day. Slice 1 is built._
 
 ## 1 · Why
 
@@ -92,3 +92,31 @@ Decided by the owner on 2026-12-22, with the frames: typing on another computer 
 terminal, with no **Take control** button, and typing there takes it back. The computer bar says when
 another device is typing. This replaces 35 §3's and 44 §4's rule that typing alone never takes it, for
 the desktop. It is built with slice 4.
+
+## 7 · Slice 1: the server
+
+Built on 2026-12-22, as protocol minor 17. Nothing changes for anyone until the later slices use it.
+
+- **One sign-in for both.** A device of kind host or computer registers as a host, syncs, sends
+  notices, and opens channels to other hosts (`DeviceKind::is_computer`). A phone still registers
+  nothing.
+- **`POST /v1/hosts/{host}/access`**, with the scopes asked for, is a request with no code. It answers
+  with the grant in force or the request still waiting when there is one, so a client may ask each
+  time it starts. Otherwise it records a request and tells the host as a pairing does. A request nobody
+  answered in five minutes can be made again. One device may ask 60 times a minute.
+- **A refusal stays one.** When the last answer was a no, or access was taken back, asking is
+  refused, and only a code from that computer lets the device in. Otherwise a host that approves by
+  itself would undo its person's no. The server cannot tell whether the host or the device took the
+  access back, so forgetting a computer needs a code as well. A device that signs in again is a new
+  device and may ask: keeping one out for good is removing it from the account.
+- **`devicesChanged`** goes to every host of the account with a link open when a device signs in or is
+  signed out, across the server's instances. It names nobody: the host reads `GET /v1/devices`. A host
+  from before ignores it.
+
+**Changed from the plan:** the phone is not told by push yet. A phone app from before this shows an error
+when it opens a notice of a category it does not know, so that notice comes with slice 5, whose app
+knows it.
+
+Checked on the memory store and on Postgres: `crates/server/tests/pairing.rs` (asking, asking again, a
+refusal, a lapsed request, one sign-in both ways), `relay.rs` and `relay_instances.rs` (who is told, and
+through another instance), `isolation.rs` (another account's host is not found).

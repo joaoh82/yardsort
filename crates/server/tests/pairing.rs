@@ -10,12 +10,12 @@ use remote_proto::pairing::{
     GrantPage, GrantState, GrantSummary, HostPage, HostSummary, Offer, MAX_OFFER_MISSES,
     OFFER_TTL_MS,
 };
-use remote_proto::{ErrorCode, ProjectGrant, ProjectId, Scope};
+use remote_proto::{ErrorCode, GrantId, ProjectGrant, ProjectId, Scope};
 use reqwest::StatusCode;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use yardsort_server::http;
-use yardsort_server::records::{MemoryRecords, Records};
+use yardsort_server::records::{GrantRecord, GrantStatus, MemoryRecords, Records};
 
 macro_rules! for_each_store {
     ($($name:ident),* $(,)?) => {
@@ -51,6 +51,10 @@ for_each_store!(
     another_account_reaches_none_of_it,
     a_host_signed_out_for_a_reused_sign_in_comes_back_as_itself,
     workflow_scopes_follow_the_host_protocol,
+    a_device_asks_a_computer_of_its_account_for_access_with_no_code,
+    a_refusal_is_not_undone_by_asking_again,
+    a_request_nobody_answered_can_be_made_again,
+    one_sign_in_is_a_host_and_reaches_others,
 );
 
 async fn ok<T: DeserializeOwned>(response: reqwest::Response) -> T {
@@ -759,6 +763,216 @@ async fn one_address_may_try_only_so_many_pairings_and_offers() {
         pair(&s, &phone, code(&last), &["workspace:read"]).await,
         StatusCode::TOO_MANY_REQUESTS,
         ErrorCode::RateLimited,
+    )
+    .await;
+}
+
+const EVERYTHING: &[&str] = &["workspace:read", "terminal:read", "terminal:control"];
+
+async fn ask(s: &Served, device: &Credentials, host: &HostSummary) -> reqwest::Response {
+    s.post_as(
+        &device.access,
+        &format!("v1/hosts/{}/access", host.id),
+        Some(&json!({ "scopes": EVERYTHING })),
+    )
+    .await
+}
+
+async fn approve(s: &Served, host: &Credentials, grant: &GrantSummary) -> GrantSummary {
+    ok(s.post_as(
+        &host.access,
+        &format!("v1/grants/{}/approve", grant.id),
+        Some(&json!({ "scopes": EVERYTHING, "projects": { "kind": "all" } })),
+    )
+    .await)
+    .await
+}
+
+async fn act(s: &Served, who: &Credentials, grant: &GrantSummary, action: &str) {
+    let done = s
+        .post_as(
+            &who.access,
+            &format!("v1/grants/{}/{action}", grant.id),
+            None,
+        )
+        .await;
+    assert!(done.status().is_success(), "{action}: {}", done.status());
+}
+
+async fn ticket(s: &Served, device: &Credentials, host: &HostSummary) -> reqwest::Response {
+    s.post_as(
+        &device.access,
+        "v1/relay/tickets",
+        Some(&json!({ "role": "device", "host": host.id })),
+    )
+    .await
+}
+
+async fn a_device_asks_a_computer_of_its_account_for_access_with_no_code(
+    records: impl Records + Clone + 'static,
+) {
+    let s = Served::start(records).await;
+    let host = s.sign_in("alice", "Workstation", DeviceKind::Host).await;
+    let phone = s.sign_in("alice", "Phone", DeviceKind::Phone).await;
+    let registered: HostSummary =
+        ok(register(&s, &host, json!({ "name": "Workstation" })).await).await;
+
+    // Asking gives nothing by itself: the host is asked, as by a pairing.
+    let asked: GrantSummary = ok(ask(&s, &phone, &registered).await).await;
+    assert_eq!(asked.state, GrantState::Pending);
+    assert!(asked.scopes.is_empty());
+    refused(
+        ticket(&s, &phone, &registered).await,
+        StatusCode::FORBIDDEN,
+        ErrorCode::Forbidden,
+    )
+    .await;
+    let waiting = host_grants(&s, &host, &registered).await;
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].id, asked.id);
+    assert_eq!(waiting[0].device_kind, Some(DeviceKind::Phone));
+
+    // Asked again while it waits, it is the same request.
+    let again: GrantSummary = ok(ask(&s, &phone, &registered).await).await;
+    assert_eq!(again.id, asked.id);
+    assert_eq!(host_grants(&s, &host, &registered).await.len(), 1);
+
+    // The host answers, and the device gets in. Asking then says what it has.
+    approve(&s, &host, &asked).await;
+    let has: GrantSummary = ok(ask(&s, &phone, &registered).await).await;
+    assert_eq!((has.id, has.state), (asked.id, GrantState::Approved));
+    assert!(ticket(&s, &phone, &registered).await.status().is_success());
+
+    // Nothing to ask for, and nobody to ask.
+    refused(
+        s.post_as(
+            &phone.access,
+            &format!("v1/hosts/{}/access", registered.id),
+            Some(&json!({ "scopes": [] })),
+        )
+        .await,
+        StatusCode::BAD_REQUEST,
+        ErrorCode::InvalidRequest,
+    )
+    .await;
+    refused(
+        ask(&s, &host, &registered).await,
+        StatusCode::BAD_REQUEST,
+        ErrorCode::InvalidRequest,
+    )
+    .await;
+}
+
+async fn a_refusal_is_not_undone_by_asking_again(records: impl Records + Clone + 'static) {
+    let s = Served::start(records).await;
+    let host = s.sign_in("alice", "Workstation", DeviceKind::Host).await;
+    let phone = s.sign_in("alice", "Phone", DeviceKind::Phone).await;
+    let registered: HostSummary =
+        ok(register(&s, &host, json!({ "name": "Workstation" })).await).await;
+
+    let asked: GrantSummary = ok(ask(&s, &phone, &registered).await).await;
+    act(&s, &host, &asked, "deny").await;
+    refused(
+        ask(&s, &phone, &registered).await,
+        StatusCode::FORBIDDEN,
+        ErrorCode::Forbidden,
+    )
+    .await;
+    assert!(host_grants(&s, &host, &registered).await.is_empty());
+
+    // A code from that computer is its person's yes.
+    let shown = offer(&s, &host, &registered).await;
+    let paired: GrantSummary = ok(pair(&s, &phone, code(&shown), EVERYTHING).await).await;
+    approve(&s, &host, &paired).await;
+    assert!(ticket(&s, &phone, &registered).await.status().is_success());
+
+    // Taken back is a no as well.
+    act(&s, &host, &paired, "revoke").await;
+    refused(
+        ask(&s, &phone, &registered).await,
+        StatusCode::FORBIDDEN,
+        ErrorCode::Forbidden,
+    )
+    .await;
+}
+
+async fn a_request_nobody_answered_can_be_made_again(records: impl Records + Clone + 'static) {
+    let s = Served::start(records.clone()).await;
+    let host = s.sign_in("alice", "Workstation", DeviceKind::Host).await;
+    let phone = s.sign_in("alice", "Phone", DeviceKind::Phone).await;
+    let registered: HostSummary =
+        ok(register(&s, &host, json!({ "name": "Workstation" })).await).await;
+    // Asked an hour ago, and lapsed since.
+    let earlier = http::now_ms() - 60 * 60_000;
+    let account = records
+        .find_account(&s.idp.issuer(), "alice")
+        .await
+        .unwrap()
+        .unwrap();
+    let lapsed = GrantRecord {
+        id: GrantId::new(uuid::Uuid::new_v4().to_string()).unwrap(),
+        account,
+        host: registered.id.clone(),
+        device: phone.device.clone(),
+        requested: [Scope::WorkspaceRead].into(),
+        scopes: Default::default(),
+        projects: None,
+        status: GrantStatus::Pending,
+        created_at: earlier,
+        expires_at: earlier + OFFER_TTL_MS,
+        decided_at: None,
+    };
+    records.add_grant(lapsed.clone()).await.unwrap();
+
+    let asked: GrantSummary = ok(ask(&s, &phone, &registered).await).await;
+    assert_eq!(asked.state, GrantState::Pending);
+    assert_ne!(asked.id, lapsed.id);
+}
+
+async fn one_sign_in_is_a_host_and_reaches_others(records: impl Records + Clone + 'static) {
+    let s = Served::start(records).await;
+    // One signed in as a host first, the other to reach others first: both do both.
+    let desk = s.sign_in("alice", "Desk", DeviceKind::Host).await;
+    let laptop = s.sign_in("alice", "Laptop", DeviceKind::Computer).await;
+    let desk_host: HostSummary = ok(register(&s, &desk, json!({ "name": "Desk" })).await).await;
+    let laptop_host: HostSummary =
+        ok(register(&s, &laptop, json!({ "name": "Laptop" })).await).await;
+
+    for (from, to, there) in [(&desk, &laptop, &laptop_host), (&laptop, &desk, &desk_host)] {
+        let asked: GrantSummary = ok(ask(&s, from, there).await).await;
+        approve(&s, to, &asked).await;
+        assert!(ticket(&s, from, there).await.status().is_success());
+        // Each is a host in its own right: its link, syncing, and notices.
+        let link = s
+            .post_as(
+                &to.access,
+                "v1/relay/tickets",
+                Some(&json!({ "role": "host", "host": there.id })),
+            )
+            .await;
+        assert!(link.status().is_success(), "{}", link.status());
+        let pulled = s.get_as(&to.access, "v1/sync/pull?after=0").await;
+        assert!(pulled.status().is_success(), "{}", pulled.status());
+        let notice = s
+            .post_as(
+                &to.access,
+                "v1/notices",
+                Some(&json!({
+                    "eventKey": format!("agent:{}:finished:1", there.id),
+                    "category": "agent",
+                    "kind": "finished",
+                })),
+            )
+            .await;
+        assert!(notice.status().is_success(), "{}", notice.status());
+    }
+
+    // A phone reaches, and is no host.
+    let phone = s.sign_in("alice", "Phone", DeviceKind::Phone).await;
+    refused(
+        register(&s, &phone, json!({ "name": "Phone" })).await,
+        StatusCode::FORBIDDEN,
+        ErrorCode::Forbidden,
     )
     .await;
 }

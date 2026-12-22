@@ -25,8 +25,8 @@ use remote_proto::account::{
     Credentials, DevicePage, NewDevice, Secret, ServerDescription, TokenRequest, CHALLENGE_METHOD,
 };
 use remote_proto::pairing::{
-    GrantDecision, GrantPage, GrantSummary, HostPage, HostRegistration, HostSummary, Offer,
-    PairingRequest,
+    AccessRequest, GrantDecision, GrantPage, GrantSummary, HostPage, HostRegistration, HostSummary,
+    Offer, PairingRequest,
 };
 use remote_proto::{DeviceId, ErrorCode, GrantId, HostId, RemoteError};
 use serde::de::DeserializeOwned;
@@ -289,6 +289,18 @@ impl Client {
     pub async fn pair(&self, access: &Secret, request: &PairingRequest) -> Result<GrantSummary> {
         let request = self.http.post(self.url("v1/pairings")?).json(request);
         self.send(self.authed(request, access)).await
+    }
+
+    /// `POST /v1/hosts/{host}/access`: ask a host of this account for access, with no code.
+    pub async fn ask_access(
+        &self,
+        access: &Secret,
+        host: &HostId,
+        request: &AccessRequest,
+    ) -> Result<GrantSummary> {
+        let url = self.url(&format!("v1/hosts/{host}/access"))?;
+        self.send(self.authed(self.http.post(url).json(request), access))
+            .await
     }
 
     /// `GET /v1/grants/{grant}`.

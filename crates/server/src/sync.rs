@@ -14,7 +14,6 @@ use std::collections::BTreeSet;
 use std::sync::Weak;
 use std::time::Duration;
 
-use remote_proto::account::DeviceKind;
 use remote_proto::sync::{
     Action, Cursor, OpResult, PushReply, PushRequest, RecordKind, Revision, SnapshotPage, SyncId,
     SyncOp, SyncPage, SyncProjects, SyncRecord, CHANGE_RETENTION_MS, MAX_PAGE, OP_RETENTION_MS,
@@ -220,7 +219,7 @@ pub fn kind_of(text: &str) -> RecordKind {
 impl<R: Records> ControlService<R> {
     /// The host the caller syncs as: a host device, with a host registered.
     async fn sync_host(&self, caller: &Caller) -> Result<HostId, RemoteError> {
-        if caller.kind != DeviceKind::Host {
+        if !caller.kind.is_computer() {
             return Err(RemoteError::new(
                 ErrorCode::Forbidden,
                 "Only a computer that runs agents syncs.",

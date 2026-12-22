@@ -166,6 +166,15 @@ impl<R: Records> ControlService<R> {
         }
     }
 
+    /// `account` has a device more or a device fewer: its hosts are told, wherever their links
+    /// are. A hint, as every notice to a host is: one that misses it reads the devices when it
+    /// connects.
+    async fn devices_changed(&self, account: &AccountId) {
+        if let Err(error) = self.records.signal(Signal::Devices(account.clone())).await {
+            tracing::error!("relay: records: {error}");
+        }
+    }
+
     /// With `relay` in place of one instance named at random: for a server that runs as several.
     pub fn with_relay(mut self, relay: Relay) -> Self {
         self.relay = relay;
@@ -449,7 +458,7 @@ impl<R: Records> ControlService<R> {
                     .add_device(
                         Device {
                             id,
-                            account: handoff.account,
+                            account: handoff.account.clone(),
                             name: device.name.trim().to_owned(),
                             kind: device.kind,
                             platform: device.platform,
@@ -461,6 +470,7 @@ impl<R: Records> ControlService<R> {
                     )
                     .await
                     .map_err(unreadable)?;
+                self.devices_changed(&handoff.account).await;
                 Ok(credentials)
             }
             TokenRequest::Refresh { refresh } => {
@@ -483,6 +493,7 @@ impl<R: Records> ControlService<R> {
                     Rotation::Reused(account) => {
                         // A copy's holder may have a socket open as that device: it closes now.
                         self.revoked(&account).await;
+                        self.devices_changed(&account).await;
                         Err(unauthenticated(
                         "This device's sign-in was used from somewhere else, so the device was \
                          signed out. Sign in again.",
@@ -569,6 +580,7 @@ impl<R: Records> ControlService<R> {
             .map_err(unreadable)?;
         if revoked {
             self.revoked(&caller.account).await;
+            self.devices_changed(&caller.account).await;
             Ok(())
         } else {
             Err(RemoteError::not_found())

@@ -316,6 +316,8 @@ pub enum Signal {
     Linked(HostId),
     /// A project this host syncs changed: tell it on its link, to pull.
     Synced(HostId),
+    /// A device signed in to this account, or was signed out of it: tell its hosts.
+    Devices(AccountId),
     /// The records were reconciled with the journal (`crate::journal`): ask it again now
     /// whether they are behind.
     Journal,
@@ -330,6 +332,7 @@ impl Signal {
             Self::Pairing(host, grant) => format!("pairing {host} {grant}"),
             Self::Linked(host) => format!("linked {host}"),
             Self::Synced(host) => format!("synced {host}"),
+            Self::Devices(account) => format!("devices {}", account.0),
             Self::Journal => "journal".into(),
         }
     }
@@ -349,6 +352,9 @@ impl Signal {
             )),
             ["linked", host] => Some(Self::Linked(HostId::new(*host).ok()?)),
             ["synced", host] => Some(Self::Synced(HostId::new(*host).ok()?)),
+            ["devices", account] if !account.is_empty() => {
+                Some(Self::Devices(AccountId((*account).to_owned())))
+            }
             _ => None,
         }
     }
