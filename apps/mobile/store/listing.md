@@ -69,7 +69,7 @@ The app needs a computer to reach. For review:
    without anyone answering, every device signed in to the review account, to watch the demo
    project.
 3. **Pairing**: sign in to the app at `https://remote.yardsort.sh` (the address the app starts with
-   from 0.1.17) with the review account. The demo computer lets the phone in within a few seconds,
+   from 0.1.19) with the review account. The demo computer lets the phone in within a few seconds,
    with no code. If it does not, tap **Pair with a code** (**Pair a computer** in a build from
    before the single sign-in), and scan or type the code shown at **https://review.yardsort.sh**.
    That page only shows the pairing code; it is not a server, and the app gets a 404 if pointed at

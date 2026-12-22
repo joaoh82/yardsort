@@ -3,21 +3,8 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
-## 0.42.0
+## 0.43.0
 
-- **A computer that is on no longer shows as offline on the phone.** After this computer slept, or
-  its network changed, its link to the server could die without a word. Yardsort then believed it
-  was still connected until it was restarted, and the phone showed the computer offline all that
-  time. It now checks a quiet link, and every link after a sleep, and opens a new one within about
-  half a minute. It also tries more often after a failure, and a long request from one device no
-  longer keeps the others out. See
-  [When a computer cannot be reached](docs/guide/remote.md#when-a-computer-cannot-be-reached).
-- **Yardsort no longer closes by itself on Linux.** A memory bug in Tauri, the toolkit the window is
-  built on, ended the app at random, up to once a day in heavy use. Agents ran on, but the phone
-  showed the computer offline until Yardsort was opened again. Tauri is updated to 2.13, which
-  fixes it.
-- **A sign-in is not lost to a slow network.** When the server's answer to renewing a sign-in went
-  missing, the app and the phone tried again too late, and the server signed the device out.
 - **Sign in to Remote once on each computer.** One sign-in now lets a computer use the others on your
   account and lets them use it, with no pairing between computers. **Settings → Remote** lists every
   computer and phone on the account, and **Remove** signs one out. The two sign-ins of earlier versions
@@ -46,6 +33,22 @@ has the downloads and the full commit lists.
   other. **Take control** and **Release** are gone from the desktop; the phone keeps its own.
 - **A computer can use your others without being used itself.** Turn off **Let my other devices use this
   computer** in Settings → Remote.
+
+## 0.42.0
+
+- **A computer that is on no longer shows as offline on the phone.** After this computer slept, or
+  its network changed, its link to the server could die without a word. Yardsort then believed it
+  was still connected until it was restarted, and the phone showed the computer offline all that
+  time. It now checks a quiet link, and every link after a sleep, and opens a new one within about
+  half a minute. It also tries more often after a failure, and a long request from one device no
+  longer keeps the others out. See
+  [When a computer cannot be reached](docs/guide/remote.md#when-a-computer-cannot-be-reached).
+- **Yardsort no longer closes by itself on Linux.** A memory bug in Tauri, the toolkit the window is
+  built on, ended the app at random, up to once a day in heavy use. Agents ran on, but the phone
+  showed the computer offline until Yardsort was opened again. Tauri is updated to 2.13, which
+  fixes it.
+- **A sign-in is not lost to a slow network.** When the server's answer to renewing a sign-in went
+  missing, the app and the phone tried again too late, and the server signed the device out.
 
 ## 0.41.0
 
