@@ -580,7 +580,7 @@ async function readRemote() {
   if (on) {
     $("ask-first").checked = on.asksFirst;
     $("ask-first-says").textContent = on.asksFirst
-      ? "A new device asks with a code, and you say here what it may do. Nothing is let in without your answer."
+      ? "A new device waits for your answer. Show a pairing code to see one that is waiting, and say what it may do."
       : "Every device signed in to this computer's account can use it, to watch and to type. A code is for one that was removed here, or whose app is older.";
     drawPairing(remote.pairing);
   }

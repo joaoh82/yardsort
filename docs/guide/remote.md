@@ -82,6 +82,8 @@ you had chosen, is left as it is. So is a [computer with no screen](headless-hos
 
 ## Your devices
 
+![Settings → Remote: one sign-in, this computer and another one online, a phone, each of the others with Remove, and the two switches for this computer](../images/remote-settings.png)
+
 **Settings → Remote** lists every device signed in to your account. Under **Computers**, this one comes
 first, then the others, each _online_, or _offline_ and since when it was last used. Under **Phones**,
 each says when it was last used. When the server cannot be asked, the devices this computer let in are
@@ -414,6 +416,8 @@ for access by itself, and gets it. If the other computer is set to [ask first](#
 person is asked there, and lets this one watch, watch and type, or refuses. When this computer asked to
 approve or answer workflows, they can allow that separately. A computer that is away is asked when it
 is back. [Your devices](#your-devices) says how each stands.
+
+![The sidebar's Computers: this laptop with its projects, and a workstation, online, with its own, one of its workspaces open with the agent's terminal](../images/computers.png)
 
 **In the sidebar.** Once your account has a second computer, the sidebar's **Projects** becomes
 **Computers**: this one first, marked _this computer_, then the others by name, each with how it stands:
