@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use pty_host::{LaunchPlan, PtyHost, SessionId, SessionInfo, TermSize};
+use pty_host::{LaunchPlan, PtyHost, SessionId, SessionInfo, TakeOver, TermSize};
 
 use super::*;
 use crate::git::testing::git;
@@ -644,7 +644,7 @@ fn a_message_due_while_someone_elsewhere_has_control_waits_for_them() {
         fx.step(&run, "start").status == "succeeded"
     });
     let session = fx.session_of(&run);
-    let lease = fx.host.acquire(&session, "phone", false).unwrap();
+    let lease = fx.host.acquire(&session, "phone", TakeOver::No).unwrap();
 
     fx.until("the agent settles", |fx| {
         fx.step(&run, "settle").status == "succeeded"

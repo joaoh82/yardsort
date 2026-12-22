@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use interprocess::local_socket::traits::ListenerExt as _;
 use interprocess::local_socket::{ListenerOptions, Stream};
-use pty_host::{AttachmentId, HostEvent, Numbered, PtyHost, SessionState};
+use pty_host::{AttachmentId, HostEvent, Numbered, PtyHost, SessionState, TakeOver};
 
 use crate::endpoint::Endpoint;
 use crate::proto::{
@@ -318,7 +318,15 @@ impl Daemon {
                 session,
                 holder,
                 take_over,
-            } => leased(self.host.acquire(&session, &holder, take_over)),
+                from_person,
+            } => {
+                let take_over = match (take_over, from_person) {
+                    (false, _) => TakeOver::No,
+                    (true, false) => TakeOver::Holder,
+                    (true, true) => TakeOver::Anyone,
+                };
+                leased(self.host.acquire(&session, &holder, take_over))
+            }
             Op::Renew { session, lease } => leased(self.host.renew(&session, &lease)),
             Op::Release { session, lease } => done(self.host.release(&session, &lease)),
             Op::Input {

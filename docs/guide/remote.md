@@ -406,8 +406,7 @@ drag. A program on its alternate screen, as a full-screen program uses, has no h
 The desktop app can reach another computer running Yardsort too, as your phone does: one with the app,
 or one with no screen running [`yardsort-host`](headless-host.md). Its projects and
 workspaces are listed in the sidebar under that computer, and a workspace there opens like one of your
-own: its terminals as tabs, to watch and, once this computer has control, to type into, and that
-computer's agents to start.
+own: its terminals as tabs, to watch and to type into, and that computer's agents to start.
 
 **Sign in to the same account on both**, in **Settings → Remote**, and that is all: each asks the other
 for access by itself, and gets it. If the other computer is set to [ask first](#asking-first), its
@@ -415,15 +414,23 @@ person is asked there, and lets this one watch, watch and type, or refuses. When
 approve or answer workflows, they can allow that separately. A computer that is away is asked when it
 is back. [Your devices](#your-devices) says how each stands.
 
-**In the sidebar.** Once let in, the other computer is listed under **Other computers**, below your
-projects, by its name and how it stands: _online_, _connecting_, _offline_ and for how long, _waiting_
-while its person has not answered, or _watch only_. Under it are its projects, and under each project
-its workspaces, drawn as your own are: the dot for what its terminals are doing, `local` with its
-branch, how many agents are open, and the task it was started from, which opens the task's page.
+**In the sidebar.** Once your account has a second computer, the sidebar's **Projects** becomes
+**Computers**: this one first, marked _this computer_, then the others by name, each with how it stands:
+_online_, _connecting_, _offline_ and for how long, _waiting_ while its person has not answered,
+_refused_, or _watch only_. Under each are its projects, and under each project its workspaces, drawn
+the same way on every computer: the dot for what its terminals are doing, `local` with its branch, how
+many agents are open, and the task it was started from, which opens the task's page. With one
+computer, the sidebar stays as it was.
+
 Click a computer or a project to fold it; what you folded is remembered. A computer that is offline
-folds by itself, and opened, it shows what it last showed, dimmed. The search above your projects
-filters this list too, by a computer's name or a project's. The **+** beside the heading opens
-**Settings → Remote**, where your computers are listed. Nothing of another computer is mixed into your own projects.
+folds by itself, and opened, it shows what it last showed, dimmed. One that has not let this computer
+in has nothing under it: click it to open **Settings → Remote**, which says what can be done. The search
+goes through every computer, by a computer's name or a project's. The **+** beside the heading adds a
+project to this computer.
+
+What is under another computer is only on that computer. A few things on a row are for this computer's
+own workspaces only, such as the pull request's number, and **Workflows**, **Tests**, **Schedules** and
+**Triggers** show this computer's alone: open those of another computer there.
 
 **A workspace there.** Click one to open it in the middle of the window, as a workspace of your own
 opens. The bar across the top names the computer and says how it stands; the tabs are that
@@ -473,17 +480,24 @@ reading. So a merge refused because the pull request was pushed to meanwhile sho
 request as it is now, and **Merge…** then asks about that commit. If the forge does not answer,
 the bar says so and keeps what it last said.
 
-**Who has control.** A terminal there shows what it shows on that computer, at its size there, and
-the bar says who has control: nobody, the person at that computer, or a device by its name. Watching
-takes nothing, and what you type goes nowhere. Press **Take control** to type into it: the terminal
-then fits this window, and the person at that computer sees who has it. **Release** hands it back.
-For a terminal that was already running, control is taken only by pressing. If the person at that
-computer types, or a phone takes control, the bar says who took it and offers **Take control** again.
-A computer that lets this one only watch offers no **Take control**, and says so; to change that, take
-this computer's access back there, pair again [with a code](#pairing-with-a-code), and let it type. If the connection drops, the
-terminal is watched again by itself once the other computer is back, from where it was, and control
-has to be taken again. Something typed as it dropped may not have arrived, and the window says so:
-nothing is sent twice.
+**Typing there.** A terminal there shows what it shows on that computer, at its size there. Watching
+takes nothing. Type, paste or drop a file's path into it, and this computer takes control: the
+terminal then fits this window, and the person at that computer sees who has it. There is nothing to
+press first. Scrolling and clicking take nothing, so in a full-screen program the wheel and the mouse
+do nothing until you type.
+
+Only one device types at a time. When the person at that computer types, or a phone takes control, the
+bar says who is typing, and typing here takes it back. If that happens in the middle of what you were
+typing, the rest of it goes nowhere, so that half a line does not land in theirs: stop for a second,
+then type again. You can interrupt each other this way, so look at the bar first. A computer whose
+Yardsort is older than 0.41.0 does not give control up while its own person is typing: the window says
+so, and you can type once they stop.
+
+A computer that lets this one only watch says so in the bar, and what you type goes nowhere; to change
+that, take this computer's access back there, pair again [with a code](#pairing-with-a-code), and let it
+type. If the connection drops, the terminal is watched again by itself once the other computer is back,
+from where it was, and typing takes control again. Something typed as it dropped may not have arrived,
+and the window says so: nothing is sent twice.
 
 **Starting work there.** When that computer lets this one type, you start work there as you do here,
 each by that computer's own projects, workspaces and agents:
@@ -506,9 +520,8 @@ each by that computer's own projects, workspaces and agents:
 - **Resume:** an agent that ended there offers **Resume** over its terminal, and under **Previous
   sessions** when nothing runs in the workspace. It shows only for one that computer could resume.
 
-What you start from here is yours to type into at once: this computer asks for control of its
-terminal as soon as it opens, without a press. If that is refused, or the person there takes control
-back, it is **Take control** from then on. It runs on that computer, with that computer's settings,
+What you start from here fits this window at once: this computer asks for control of its terminal as
+soon as it opens. It runs on that computer, with that computer's settings,
 and is listed under it, never among your own projects. If the connection drops before that computer
 answers, the window says it may have started anyway, and nothing is tried again by itself. A computer
 that lets this one only watch offers none of these. One whose Yardsort is older than 0.35.0 starts
@@ -572,8 +585,8 @@ The menu is offered for a plain new workspace only. A fork, a task from the Task
 request's branch and a run in an existing workspace all start from something on this computer, so
 they stay here.
 
-**The keyboard.** The next and previous workspace shortcuts go on from your own workspaces to the
-other computers', in the sidebar's order, and the next and previous tab shortcuts switch a workspace's
+**The keyboard.** The next and previous workspace shortcuts go through every computer's workspaces,
+in the sidebar's order, and the next and previous tab shortcuts switch a workspace's
 tabs there. With a workspace there in view, the new workspace shortcut composes one on that computer,
 in the same project, and the new shell shortcut opens that computer's shell in it. Closing a tab
 there is not offered: its terminals are ended at that computer, or by the program in them.

@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use pty_host::{HostEvent, LaunchPlan, TermSize, TerminalHost};
+use pty_host::{HostEvent, LaunchPlan, TakeOver, TermSize, TerminalHost};
 use pty_ipc::{DaemonClient, Endpoint};
 
 /// Only a test that is failing waits this long.
@@ -607,7 +607,7 @@ fn a_lease_taken_over_the_socket_holds_until_someone_here_types() {
     // Before the lease: it lasts 30 seconds, and a program slow to start would use them up.
     capture.wait_for("ready");
 
-    let lease = remote.acquire(id, "phone", false).unwrap();
+    let lease = remote.acquire(id, "phone", TakeOver::No).unwrap();
     assert_eq!((lease.ttl_ms, lease.renew_every_ms), (30_000, 10_000));
     let lease = lease.reference();
     remote
@@ -653,12 +653,21 @@ fn a_lease_taken_over_the_socket_holds_until_someone_here_types() {
         Err(pty_host::HostError::LeaseLost(_))
     ));
     assert!(matches!(
-        remote.acquire(id, "phone", true),
+        remote.acquire(id, "phone", TakeOver::Holder),
         Err(pty_host::HostError::ControlHeld {
             by: pty_host::Controller::Local,
             ..
         })
     ));
+    // Asked for from the person here too, as another computer of theirs asks when they type on it.
+    let taken = remote
+        .acquire(id, "laptop", TakeOver::Anyone)
+        .unwrap()
+        .reference();
+    remote
+        .input(id, &taken, 1, "from-the-laptop\r", false)
+        .unwrap();
+    capture.wait_for("got:from-the-laptop");
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(capture.text().matches("got:from-the-lease").count(), 1);
     assert!(!capture.text().contains("got:late"));

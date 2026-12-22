@@ -428,7 +428,7 @@ async fn seen_until(
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_computer_watches_a_terminal_types_once_it_takes_control_and_loses_it_to_the_host() {
+async fn a_computer_takes_control_by_typing_loses_it_to_the_host_and_types_it_back() {
     let s = Served::start(MemoryRecords::default()).await;
     let host = s.sign_in("alice", "Workstation", DeviceKind::Host).await;
     let summary: HostSummary = ok(s
@@ -530,18 +530,14 @@ async fn a_computer_watches_a_terminal_types_once_it_takes_control_and_loses_it_
         seen(&mut watching).await,
         Seen::Controller(Controller::Nobody)
     );
-    // Typed while watching only: it goes nowhere.
-    watching.asker().input("unsent\r".into());
-
-    // Taking control is a press; then typing reaches the program, and the view's size stands.
-    watching.asker().take_control();
+    // Typing takes control, and what was typed to take it arrives.
+    watching.asker().input("hello ".into());
+    watching.asker().input("there\r".into());
     seen_until(&mut watching, "control", |item, _| item == &Seen::Held).await;
-    watching.asker().input("hello there\r".into());
-    let output = seen_until(&mut watching, "the echo", |_, output| {
+    seen_until(&mut watching, "the echo", |_, output| {
         output.contains("hello there")
     })
     .await;
-    assert!(!output.contains("unsent"), "{output:?}");
     watching.asker().resize(TermSize {
         cols: 100,
         rows: 30,
@@ -557,7 +553,23 @@ async fn a_computer_watches_a_terminal_types_once_it_takes_control_and_loses_it_
     // The person at the host types: control is theirs, and this computer is told so.
     here.terminals.write(&program.id, b"\r").unwrap();
     seen_until(&mut watching, "control lost", |item, _| {
-        matches!(item, Seen::NotHeld(Some(why)) if why == "The person at that computer took control.")
+        matches!(item, Seen::NotHeld(Some(why)) if why.starts_with("The person at that computer took over."))
+    })
+    .await;
+
+    // Typing here again takes it back at once, though that person typed a moment ago.
+    tokio::time::sleep(terminal::PAUSE).await;
+    watching.asker().input("mine again\r".into());
+    seen_until(&mut watching, "control again", |item, _| {
+        item == &Seen::Held
+    })
+    .await;
+    seen_until(&mut watching, "the second echo", |item, output| {
+        assert!(
+            !matches!(item, Seen::NotHeld(_)),
+            "lost by what the host said before the lease"
+        );
+        output.contains("mine again")
     })
     .await;
 

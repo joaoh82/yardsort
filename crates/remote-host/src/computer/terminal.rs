@@ -1,21 +1,25 @@
-//! One terminal on another computer, watched through that host's link, and typed into once its
-//! person here takes control. See docs/design/35-remote-r4-r5.md §3, "The desktop as a client".
+//! One terminal on another computer, watched through that host's link, and typed into. See
+//! docs/design/51-one-sign-in.md §6.
 //!
-//! **Watching takes nothing.** Attached, the terminal shows at the host's size, whoever controls
-//! it. Typing goes nowhere until **Take control** acquires a lease, as on the phone: the person at
-//! the host sees who has it, so nothing here takes it by itself, and nothing takes it again once
-//! lost.
+//! **Watching takes nothing; typing takes control.** Attached, the terminal shows at the host's
+//! size, whoever controls it. The first thing typed acquires a lease, from whoever has it, and is
+//! then sent under it, with what was typed while the host answered. Typing there takes it back.
+//!
+//! **Half of what was typed never arrives.** When control is lost or refused while somebody types,
+//! the rest of that stretch of typing is dropped: only typing after a pause ([`PAUSE`]) takes
+//! control again. Two people who type at once then take turns, and neither gets the other's
+//! terminal in the middle of a word.
 //!
 //! **Nothing is sent twice.** Input is numbered within the lease. When the link drops while input
 //! is on its way, whether it arrived is not known, and the person is told so; what was waiting is
-//! dropped. Control ends with the link, and is taken again only by pressing again.
+//! dropped. Control ends with the link, and is taken again by typing once it is back.
 //!
 //! **After a drop it resumes** from the last item drawn, on the next channel to the host; a host
 //! that no longer has what came after, a gap, or a new epoch starts over from a snapshot, which
 //! [`Seen::Reset`] announces so the view clears first.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use remote_client::channel::{AttachmentEnd, ChannelError, Control, ControlLoss, Watched};
 use remote_client::Channel;
@@ -30,6 +34,9 @@ use crate::account::Failure;
 
 /// How long to wait before attaching again after the host refused for a reason that may pass.
 const RETRY: Duration = Duration::from_secs(2);
+/// How long nobody types here before what is typed next counts as new typing, which takes control
+/// again after it was lost or refused.
+pub const PAUSE: Duration = Duration::from_secs(1);
 
 /// What watching a terminal shows, in order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,8 +63,8 @@ pub enum Seen {
 
 enum Ask {
     Take,
-    Release,
-    Input(String),
+    /// What was typed, and when: the host may take long enough to answer that the two differ.
+    Input(String, Instant),
     Resize(TermSize),
 }
 
@@ -92,14 +99,10 @@ impl Asker {
         let _ = self.asks.send(Ask::Take);
     }
 
-    /// Hand control back to the host.
-    pub fn release(&self) {
-        let _ = self.asks.send(Ask::Release);
-    }
-
-    /// Type, while control is held; dropped otherwise. In the order given, each once.
+    /// Type: takes control when this computer has not got it. In the order given, each once. Only
+    /// what a person typed belongs here, never what a terminal answers by itself.
     pub fn input(&self, data: String) {
-        let _ = self.asks.send(Ask::Input(data));
+        let _ = self.asks.send(Ask::Input(data, Instant::now()));
     }
 
     /// Fit the terminal to this view, while control is held; dropped otherwise.
@@ -146,6 +149,36 @@ struct Follower {
     shown: mpsc::UnboundedSender<Seen>,
     controller: Controller,
     control: Option<Control>,
+    /// The host has said in the stream that control is this computer's. Until it has, who else it
+    /// names had control before the lease, and is no loss of it.
+    named: bool,
+    typing: Typing,
+}
+
+/// The stretch of typing under way here, to tell the rest of one from new typing.
+#[derive(Default)]
+struct Typing {
+    last: Option<Instant>,
+    /// Control was lost or refused since typing began: the rest of it goes nowhere.
+    cut: bool,
+}
+
+impl Typing {
+    /// Something was typed at `at`. Whether it may take control: not as the rest of what was cut.
+    fn typed(&mut self, at: Instant) -> bool {
+        let new = self
+            .last
+            .is_none_or(|last| at.saturating_duration_since(last) >= PAUSE);
+        self.last = Some(at);
+        if new {
+            self.cut = false;
+        }
+        !self.cut
+    }
+
+    fn cut(&mut self) {
+        self.cut = true;
+    }
 }
 
 impl Follower {
@@ -156,22 +189,67 @@ impl Follower {
     /// Control is no longer this computer's: nothing waiting goes anywhere.
     fn lose(&mut self, why: Option<String>) {
         if self.control.take().is_some() {
+            self.typing.cut();
             self.show(Seen::NotHeld(why));
         }
+    }
+
+    /// Ask the host for control, and say how it went. Whether this computer has it.
+    async fn acquire(&mut self, channel: &Channel, take_over: bool) -> bool {
+        match channel.acquire(self.terminal.clone(), take_over).await {
+            Ok(control) => {
+                self.control = Some(control);
+                self.named = self.me.is_none() || self.names_me();
+                self.show(Seen::Held);
+                true
+            }
+            Err(error) => {
+                self.typing.cut();
+                let why = self.refusal(&error);
+                self.show(Seen::NotHeld(Some(why)));
+                false
+            }
+        }
+    }
+
+    /// Asked for while that computer is not reached: nothing can be done with it.
+    fn unreached(&mut self, ask: &Ask) {
+        match ask {
+            Ask::Take => {
+                self.show(Seen::NotHeld(Some(
+                    "That computer is not reached just now.".to_owned(),
+                )));
+            }
+            // The view says it is away. What follows in one go stays unsent once it is back.
+            Ask::Input(_, at) => {
+                self.typing.typed(*at);
+                self.typing.cut();
+            }
+            Ask::Resize(_) => {}
+        }
+    }
+
+    fn names_me(&self) -> bool {
+        matches!(&self.controller, Controller::Device { device, .. } if Some(device) == self.me.as_ref())
     }
 
     fn held_by_another(&self) -> bool {
         matches!(&self.controller, Controller::Device { device, .. } if Some(device) != self.me.as_ref())
     }
 
-    /// Why control went, by who has it now.
+    /// Why control went, by who has it now. Said of the past: it stays in view after they leave.
     fn took_it(&self) -> String {
         match &self.controller {
-            Controller::Local => "The person at that computer took control.".to_owned(),
-            Controller::Device { device, name } if Some(device) != self.me.as_ref() => {
-                format!("{} took control.", device_name(name))
+            Controller::Local => {
+                "The person at that computer took over. Type to take it back.".to_owned()
             }
-            _ => "This computer no longer has control.".to_owned(),
+            Controller::Device { device, name } if Some(device) != self.me.as_ref() => {
+                format!(
+                    "{} took over here. Type to take it back.",
+                    device_name(name)
+                )
+            }
+            _ => "This computer no longer has control. Type to take it back.".to_owned(),
         }
     }
 
@@ -179,14 +257,13 @@ impl Follower {
         match error.code() {
             Some(ErrorCode::ControlConflict) => match self.controller {
                 Controller::Local => {
-                    "The person at that computer is typing here. Try again once they stop."
-                        .to_owned()
+                    "Somebody is typing at that computer. Type again once they stop.".to_owned()
                 }
                 _ => "Another device has control of this terminal.".to_owned(),
             },
-            Some(ErrorCode::Forbidden) => "That computer lets this one watch, but not type. To \
-                change that, forget it here, pair again, and allow typing there."
-                .to_owned(),
+            Some(ErrorCode::Forbidden) => {
+                "That computer lets this one watch, but not type.".to_owned()
+            }
             _ if matches!(error, ChannelError::Closed(_)) => {
                 "The connection dropped before that computer answered.".to_owned()
             }
@@ -224,6 +301,8 @@ async fn follow(
         shown,
         controller: Controller::Nobody,
         control: None,
+        named: false,
+        typing: Typing::default(),
     };
     let mut drawn: Option<StreamPosition> = None;
     loop {
@@ -236,11 +315,7 @@ async fn follow(
             }
             // Asked for meanwhile: nothing can be done with it yet.
             while let Ok(ask) = asked.try_recv() {
-                if matches!(ask, Ask::Take) {
-                    f.show(Seen::NotHeld(Some(
-                        "That computer is not reached just now.".to_owned(),
-                    )));
-                }
+                f.unreached(&ask);
             }
             tokio::select! {
                 changed = open.changed() => if changed.is_err() {
@@ -249,10 +324,7 @@ async fn follow(
                 },
                 ask = asked.recv() => match ask {
                     None => return,
-                    Some(Ask::Take) => {
-                        f.show(Seen::NotHeld(Some("That computer is not reached just now.".to_owned())));
-                    }
-                    Some(_) => {}
+                    Some(ask) => f.unreached(&ask),
                 },
             }
         };
@@ -312,8 +384,9 @@ async fn follow(
                         let told = controller != f.controller;
                         f.controller = controller.clone();
                         f.show(Seen::Controller(controller));
+                        f.named |= f.names_me();
                         // Nobody is not a loss by itself: a lapse is found at the next renewal.
-                        if told && f.control.is_some()
+                        if told && f.named && f.control.is_some()
                             && (f.controller == Controller::Local || f.held_by_another())
                         {
                             let why = f.took_it();
@@ -330,7 +403,7 @@ async fn follow(
                             AttachmentEnd::Detached(_) | AttachmentEnd::Gap { .. } => Next::Again(None),
                             AttachmentEnd::DetachedHere => Next::Stop,
                             AttachmentEnd::Closed(_) => {
-                                f.lose(Some("Control ended when the connection dropped. Take it again when you are ready.".to_owned()));
+                                f.lose(Some("The connection dropped while you were typing here. Type again once it is back.".to_owned()));
                                 f.show(Seen::Away("The connection dropped.".to_owned()));
                                 Next::Again(attachment.drawn())
                             }
@@ -342,7 +415,7 @@ async fn follow(
                     let why = match why {
                         ControlLoss::Released => None,
                         ControlLoss::Lost(_) => Some(f.took_it()),
-                        ControlLoss::Closed(_) => Some("Control ended when the connection dropped. Take it again when you are ready.".to_owned()),
+                        ControlLoss::Closed(_) => Some("The connection dropped while you were typing here. Type again once it is back.".to_owned()),
                     };
                     f.lose(why);
                 }
@@ -354,24 +427,13 @@ async fn follow(
                             continue;
                         }
                         let take_over = f.held_by_another();
-                        match channel.acquire(f.terminal.clone(), take_over).await {
-                            Ok(control) => {
-                                f.control = Some(control);
-                                f.show(Seen::Held);
-                            }
-                            Err(error) => {
-                                let why = f.refusal(&error);
-                                f.show(Seen::NotHeld(Some(why)));
-                            }
-                        }
+                        f.acquire(&channel, take_over).await;
                     }
-                    Some(Ask::Release) => {
-                        if let Some(control) = f.control.take() {
-                            let _ = control.release().await;
-                            f.show(Seen::NotHeld(None));
+                    Some(Ask::Input(data, at)) => {
+                        let may_take = f.typing.typed(at);
+                        if f.control.is_none() && !(may_take && f.acquire(&channel, true).await) {
+                            continue;
                         }
-                    }
-                    Some(Ask::Input(data)) => {
                         let Some(control) = f.control.as_ref() else { continue };
                         let mut failed = None;
                         for piece in pieces(&data) {
@@ -431,6 +493,24 @@ fn pieces(data: &str) -> impl Iterator<Item = &str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_rest_of_what_was_cut_takes_nothing_until_a_pause() {
+        let t0 = Instant::now();
+        let at = |ms| t0 + Duration::from_millis(ms);
+        let mut typing = Typing::default();
+        assert!(typing.typed(at(0)));
+        assert!(typing.typed(at(200)));
+        // Somebody there took it in the middle of a word.
+        typing.cut();
+        assert!(!typing.typed(at(400)));
+        assert!(!typing.typed(at(1_300)), "still the same go");
+        assert!(typing.typed(at(2_300)), "a pause begins a new one");
+        assert!(typing.typed(at(2_400)));
+        // Lost while nobody typed here: the next thing typed is new already.
+        typing.cut();
+        assert!(typing.typed(at(9_000)));
+    }
 
     #[test]
     fn a_long_paste_goes_in_pieces_of_whole_characters() {

@@ -44,7 +44,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-pub use control::{Controller, Holds, Lease, LeaseRef};
+pub use control::{Controller, Holds, Lease, LeaseRef, TakeOver};
 use session::Session;
 pub use types::{
     AttachmentId, ExitInfo, HostError, HostEvent, LaunchPlan, Numbered, OutputSeq, PendingPrompt,
@@ -182,9 +182,9 @@ impl PtyHost {
         Ok(self.get(id)?.controller())
     }
 
-    /// Ask for control of a session as `holder`. Refused while the person here has it, and
-    /// while another holder does unless `take_over`.
-    pub fn acquire(&self, id: &SessionId, holder: &str, take_over: bool) -> Result<Lease> {
+    /// Ask for control of a session as `holder`. Refused while the person here or another holder
+    /// has it, unless `take_over` says it may be taken from them.
+    pub fn acquire(&self, id: &SessionId, holder: &str, take_over: TakeOver) -> Result<Lease> {
         self.get(id)?.acquire(holder, take_over)
     }
 
@@ -310,7 +310,7 @@ pub trait TerminalHost: Send + Sync {
     fn controller(&self, _id: &SessionId) -> Result<Controller> {
         Err(HostError::ControlUnavailable)
     }
-    fn acquire(&self, _id: &SessionId, _holder: &str, _take_over: bool) -> Result<Lease> {
+    fn acquire(&self, _id: &SessionId, _holder: &str, _take_over: TakeOver) -> Result<Lease> {
         Err(HostError::ControlUnavailable)
     }
     fn renew(&self, _id: &SessionId, _lease: &LeaseRef) -> Result<Lease> {
@@ -399,7 +399,7 @@ impl TerminalHost for PtyHost {
         PtyHost::controller(self, id)
     }
 
-    fn acquire(&self, id: &SessionId, holder: &str, take_over: bool) -> Result<Lease> {
+    fn acquire(&self, id: &SessionId, holder: &str, take_over: TakeOver) -> Result<Lease> {
         PtyHost::acquire(self, id, holder, take_over)
     }
 

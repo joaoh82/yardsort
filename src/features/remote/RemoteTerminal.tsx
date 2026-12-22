@@ -6,12 +6,13 @@ import {
   type OtherTerminal,
   type RemoteTerminalSeen,
 } from "@/lib/ipc";
-import { ComputerIcon } from "@/features/sidebar/OtherComputersTree";
+import { ComputerIcon } from "@/features/sidebar/ComputersTree";
 import { linkText } from "@/features/sidebar/otherComputersText";
 import { thereKey, useOtherComputersStore } from "@/stores/otherComputers";
 import { TerminalSurface } from "@/features/terminal/TerminalView";
 import type { TerminalSource } from "@/features/terminal/source";
-import { controllerText, type RemoteState, seenBy, WATCHING } from "./remoteTerminalState";
+import { typedPart } from "@/features/terminal/typed";
+import { type RemoteState, seenBy, typingText, WATCHING } from "./remoteTerminalState";
 
 /** Another computer's terminal through the relay, as it draws there. */
 class RemoteSource implements TerminalSource {
@@ -19,6 +20,8 @@ class RemoteSource implements TerminalSource {
   #id: number | null = null;
   /** The number it was opened as, once it is: what is asked before then waits for it. */
   #opened = opening();
+  /** This computer has control: the terminal hears all this view says, not only what is typed. */
+  #held = false;
 
   constructor(
     readonly hostId: string,
@@ -35,6 +38,8 @@ class RemoteSource implements TerminalSource {
       id = await ipc.remoteTerminalOpen(this.hostId, this.terminal.id, sink.output, (seen) => {
         if (seen.kind === "reset") sink.reset(seen.size);
         else if (seen.kind === "resized") sink.size(seen.size);
+        else if (seen.kind === "held") this.#held = true;
+        else if (seen.kind === "notHeld") this.#held = false;
         this.onSeen(seen);
       });
     } catch (error) {
@@ -45,6 +50,7 @@ class RemoteSource implements TerminalSource {
     opened.open(id);
     return () => {
       this.#id = null;
+      this.#held = false;
       // Opened again, as when the renderer changes: what is asked meanwhile waits for that.
       this.#opened = opening();
       void ipc.remoteTerminalClose(id).catch(() => {});
@@ -56,8 +62,12 @@ class RemoteSource implements TerminalSource {
     return this.#opened.promise;
   }
 
+  /** Typing takes control there; what the view says by itself, such as the mouse, does not. */
   write(data: string) {
-    return this.#id === null ? Promise.resolve() : ipc.remoteTerminalWrite(this.#id, data);
+    const said = this.#held ? data : typedPart(data);
+    return this.#id === null || said === ""
+      ? Promise.resolve()
+      : ipc.remoteTerminalWrite(this.#id, said);
   }
 
   resize(size: { cols: number; rows: number }) {
@@ -71,10 +81,6 @@ class RemoteSource implements TerminalSource {
   /** Ask for control. The answer comes as what the terminal shows; a rejection if not asked. */
   async takeControl() {
     await ipc.remoteTerminalTakeControl(await this.#open());
-  }
-
-  async release() {
-    await ipc.remoteTerminalRelease(await this.#open());
   }
 }
 
@@ -91,13 +97,13 @@ function opening() {
 }
 
 /**
- * One terminal of another computer: watched as it draws there, at its size there, and typed into
- * only once this computer has control. The person at that computer sees who has it. Taking it is
- * a press here, never a keystroke, except for a terminal this computer started: starting it was
- * already this person's act, so its control is asked for once, as soon as it can be.
+ * One terminal of another computer: watched as it draws there, at its size there, until somebody
+ * types into it here. Typing takes control, as it does there, and the view then fits it. A
+ * terminal this computer started is this person's already: its control is asked for once, as soon
+ * as it can be, so it is this window's size from the start.
  *
- * The bar above it names the computer and says who has control; `between` is what the workspace
- * puts under that bar: its tabs.
+ * The bar above it names the computer and says when somebody else is typing; `between` is what the
+ * workspace puts under that bar: its tabs.
  */
 export function RemoteTerminal(props: {
   hostId: string;
@@ -109,15 +115,12 @@ export function RemoteTerminal(props: {
 }) {
   const { hostId, hostName, link, terminal, mayType, between } = props;
   const [state, setState] = useState<RemoteState>(WATCHING);
-  // Not asked, after all: the button is usable again, and the person is told why.
-  const refused = (error: unknown) =>
-    setState((s) => ({ ...s, asking: false, notice: errorMessage(error) }));
   const source = useMemo(
     () => {
       const made: RemoteSource = new RemoteSource(hostId, terminal, (seen) => {
         setState((s) => seenBy(s, seen));
         // A terminal started from this computer: its control is asked for as soon as it says who
-        // has it, which is when it is reached. Once: refused or taken back, it is a press again.
+        // has it, which is when it is reached. Once: after that, typing takes it.
         const others = useOtherComputersStore.getState();
         if (
           seen.kind === "controller" &&
@@ -125,8 +128,9 @@ export function RemoteTerminal(props: {
           others.views[hostId]?.mayType
         ) {
           others.asked(hostId, terminal.id);
-          setState((s) => ({ ...s, asking: true, notice: null }));
-          made.takeControl().catch(refused);
+          made
+            .takeControl()
+            .catch((error) => setState((s) => ({ ...s, notice: errorMessage(error) })));
         }
       });
       return made;
@@ -135,47 +139,25 @@ export function RemoteTerminal(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [hostId, terminal.id],
   );
-  const { controller, held, asking, notice, away, gone, exit } = state;
+  const { controller, held, notice, away, gone, exit } = state;
   const line = gone ?? away ?? notice;
-  const take = () => {
-    setState((s) => ({ ...s, asking: true, notice: null }));
-    source.takeControl().catch(refused);
-  };
   // Until it says who has control, it has not been reached yet.
   const reached = controller !== null && away === null && !gone && !exit;
 
   return (
     <section
       aria-label={`${terminal.program} on ${hostName}`}
+      // Who has control, for the smoke tests: the bar says nothing while it is this computer.
+      data-control={held ? "here" : controller?.kind}
       className="flex h-full min-h-0 flex-col"
     >
       <ComputerBar name={hostName} link={link}>
         <span role="status" aria-label="Control" className="text-small text-ink-muted">
-          {mayType ? controllerText(state) : `${hostName} lets this computer watch, not type.`}
+          {mayType
+            ? typingText(state, hostName)
+            : `${hostName} lets this computer watch, not type.`}
           {exit && ` Its program ended (${exit.code}).`}
         </span>
-        {held ? (
-          <button
-            type="button"
-            onClick={() => void source.release().catch(refused)}
-            className="rounded border border-line px-2 py-0.5 text-small text-ink-muted hover:border-accent hover:text-ink"
-          >
-            Release
-          </button>
-        ) : (
-          mayType &&
-          !gone &&
-          !exit && (
-            <button
-              type="button"
-              disabled={asking || !reached}
-              onClick={take}
-              className="rounded border border-accent px-2 py-0.5 text-small text-ink hover:bg-accent/20 disabled:opacity-50"
-            >
-              {asking ? "Taking control…" : "Take control"}
-            </button>
-          )
-        )}
       </ComputerBar>
       {between}
       {line && (
@@ -187,7 +169,7 @@ export function RemoteTerminal(props: {
         </p>
       )}
       <div className="min-h-0 flex-1 overflow-auto">
-        <TerminalSurface source={source} fits={held} typing={held} />
+        <TerminalSurface source={source} fits={held} typing={mayType && (held || reached)} />
       </div>
     </section>
   );
@@ -195,7 +177,7 @@ export function RemoteTerminal(props: {
 
 /**
  * The bar across the top of a workspace on another computer: which computer, and how it stands.
- * It is where a local workspace has Run; what stands at its end is who has control.
+ * It is where a local workspace has Run; what stands at its end is who else is typing.
  */
 export function ComputerBar({
   name,

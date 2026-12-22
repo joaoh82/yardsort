@@ -8,7 +8,7 @@ import {
   type RemoteStatus,
 } from "@/lib/ipc";
 import { removeDevice } from "@/features/remote/removeDevice";
-import { ComputerIcon } from "@/features/sidebar/OtherComputersTree";
+import { ComputerIcon } from "@/features/sidebar/ComputersTree";
 import { useOtherComputersStore } from "@/stores/otherComputers";
 import { useRemoteStore } from "@/stores/remote";
 import { buttonClass, headingClass, rowClass } from "./fields";

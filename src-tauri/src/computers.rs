@@ -47,6 +47,8 @@ pub struct OtherComputersChanged {}
 pub struct OtherComputers {
     /// This computer is signed in to an account.
     pub signed_in: bool,
+    /// What this computer is called on the account, while it is signed in.
+    pub name: Option<String>,
     /// The account's other computers, by the server's word, by name.
     pub hosts: Vec<OtherHost>,
     /// Why they could not be listed just now, in words for a person.
@@ -489,8 +491,12 @@ fn status(app: &AppHandle) -> IpcResult<OtherComputers> {
     let state = app.state::<AppState>();
     let store = &state.store;
     let failed = |e: yardsort_core::store::StoreError| IpcError::new("remote_store", e.to_string());
-    let signed_in = store.remote_host().map_err(failed)?.is_some()
-        || store.remote_computer().map_err(failed)?.is_some();
+    let host_row = store.remote_host().map_err(failed)?;
+    let name = match host_row {
+        Some(row) => Some(row.name),
+        None => store.remote_computer().map_err(failed)?.map(|row| row.name),
+    };
+    let signed_in = name.is_some();
     let (hosts, problem) = if signed_in {
         computer::paired(&home(app))
     } else {
@@ -498,6 +504,7 @@ fn status(app: &AppHandle) -> IpcResult<OtherComputers> {
     };
     Ok(OtherComputers {
         signed_in,
+        name,
         hosts: hosts.into_iter().map(host).collect(),
         signed_out: problem.as_ref().is_some_and(Failure::is_signed_out),
         problem: problem.map(|p| p.message),

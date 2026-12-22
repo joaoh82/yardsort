@@ -67,7 +67,7 @@ there is a group of its own, named with its computer.
   for a row about an agent. What a workflow, a smoke test, a schedule or a trigger there waits
   for is answered or changed on that computer: its row here tells you so, and takes you as far
   as the workspace.
-- **A permission** is answered in the agent's terminal there, once this computer has control.
+- **A permission** is answered in the agent's terminal there: type your answer.
 
 This needs Yardsort 0.36.0 or later on the other computer, and that computer letting this one
 watch its terminals. A computer with no screen, running [`yardsort-host`](headless-host.md),
@@ -226,8 +226,8 @@ agent is listed like any other.
 - An agent that finished while Yardsort was closed is listed when it starts again, and is not
   sent to the phone.
 - On the phone, the list shows a computer's newest hundred rows. One with more says so.
-- A row of another computer does not ring a tab or a workspace in the sidebar's list of that
-  computer. The Notifications row and the list are where it shows.
+- A row of another computer does not ring a tab or a workspace under that computer in the
+  sidebar. The Notifications row and the list are where it shows.
 - **Pull requests and tasks** are not part of this list. They have their own views.
 - Pressing a **system notification** does not open its row. The count on the Notifications row
   is where to look.

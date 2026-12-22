@@ -602,11 +602,9 @@ export const commands = {
 	remoteTerminalOpen: (hostId: string, terminalId: string, output: Channel<RawBytes>) => typedError<number, IpcError>(__TAURI_INVOKE("remote_terminal_open", { hostId, terminalId, output })),
 	/**  Stop watching: control, if held, goes back to that computer. */
 	remoteTerminalClose: (id: number) => typedError<null, IpcError>(__TAURI_INVOKE("remote_terminal_close", { id })),
-	/**  Ask for control. The answer comes on the terminal's channel. */
+	/**  Ask for control without typing, for a terminal just started from here. The answer comes on the terminal's channel. */
 	remoteTerminalTakeControl: (id: number) => typedError<null, IpcError>(__TAURI_INVOKE("remote_terminal_take_control", { id })),
-	/**  Hand control back to that computer. */
-	remoteTerminalRelease: (id: number) => typedError<null, IpcError>(__TAURI_INVOKE("remote_terminal_release", { id })),
-	/**  Type, while control is held. Nothing is sent otherwise. */
+	/**  Type: takes control there when this computer has not got it. */
 	remoteTerminalWrite: (id: number, data: string) => typedError<null, IpcError>(__TAURI_INVOKE("remote_terminal_write", { id, data })),
 	/**  Fit the terminal to the view, while control is held. */
 	remoteTerminalResize: (id: number, size: TermSize) => typedError<null, IpcError>(__TAURI_INVOKE("remote_terminal_resize", { id, size })),
@@ -2574,6 +2572,8 @@ export type OtherCloned = {
 export type OtherComputers = {
 	/**  This computer is signed in to an account. */
 	signedIn: boolean,
+	/**  What this computer is called on the account, while it is signed in. */
+	name: string | null,
 	/**  The account's other computers, by the server's word, by name. */
 	hosts: OtherHost[],
 	/**  Why they could not be listed just now, in words for a person. */

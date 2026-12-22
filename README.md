@@ -227,9 +227,8 @@ It is modeled on tools like Conductor and Superset, with the requirement they do
   in to with a one-time link from a terminal there, reached over an SSH forward or a rustunnel
   tunnel you turn on. The app can serve the same page, and
   does not until you turn it on. The desktop app can
-  reach another computer the same way: its projects and workspaces in the sidebar under that
-  computer, opened like your own, with its terminals to watch and, once you have control, to type
-  into. New work starts there from the same composer, by choosing the computer in its title, and
+  reach another computer the same way: the sidebar lists your computers, this one first, each with
+  its projects and workspaces, opened like your own, with its terminals to watch and to type into. New work starts there from the same composer, by choosing the computer in its title, and
   an ended conversation can be resumed there. A workspace there shows its changes and files,
   read-only, and you can commit, push, and open or merge its pull request, which that computer
   does as itself. Turn on **Sync** for a project and your computers share it: its approved notes

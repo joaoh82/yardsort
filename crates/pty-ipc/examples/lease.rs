@@ -13,7 +13,7 @@
 use std::io::BufRead;
 use std::sync::{Arc, Mutex};
 
-use pty_host::{HostError, Numbered, SessionState, TerminalHost};
+use pty_host::{HostError, Numbered, SessionState, TakeOver, TerminalHost};
 use pty_ipc::{DaemonClient, Endpoint};
 
 fn main() {
@@ -73,7 +73,7 @@ fn main() {
         )
         .unwrap_or_else(|e| fail(&format!("cannot watch it: {e}")));
 
-    let lease = match client.acquire(&session, "lease-example", false) {
+    let lease = match client.acquire(&session, "lease-example", TakeOver::No) {
         Ok(lease) => lease,
         Err(HostError::ControlHeld { by, .. }) => fail(&format!(
             "Held by {by:?}. Nothing typed in the app for 30 seconds frees it."

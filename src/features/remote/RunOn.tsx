@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ComputerIcon } from "@/features/sidebar/OtherComputersTree";
+import { ComputerIcon } from "@/features/sidebar/ComputersTree";
 import { useLayoutStore } from "@/stores/layout";
 import { useOtherComputersStore } from "@/stores/otherComputers";
 import { whyNotThere } from "./there";

@@ -77,6 +77,7 @@ beforeEach(() => {
 /** Another computer this one is let into, with one workspace that has an agent and a shell. */
 const others: OtherComputers = {
   signedIn: true,
+  name: "Desk",
   hosts: [
     {
       hostId: "h-1",

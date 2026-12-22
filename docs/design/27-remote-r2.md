@@ -379,6 +379,9 @@ and in `ys attach` at once now answers a program's questions once.
 | The person at the computer, `Local` | By typing or pasting, in the app or `ys attach` (`write`, `paste`): at once, from a lease holder too                              | 30 s after the last thing typed here                    |
 | A lease holder, by the name it gave | `acquire`, refused while `Local` has it, and from another holder unless `take_over`. A lease lasts 30 s and is renewed every 10 s | `release`, 30 s without renewal, or someone typing here |
 
+Since 2026-12-22 another computer may also take control from `Local` (`TakeOver::Anyone`,
+[51](51-one-sign-in.md) section 10); a phone still may not.
+
 Every change of hands bumps the terminal's generation, and every call under a lease names its id
 and generation, so a holder that lost control types nothing more even on a connection still
 open (`lease_lost`). Input under a lease is numbered from 1: a repeat is dropped, so a client

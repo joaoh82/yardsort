@@ -29,6 +29,13 @@ has the downloads and the full commit lists.
   before, turn on **Ask here before a new device gets in**, or run `yardsort-host ask-first on` on a
   computer with no screen, which goes on asking until you change it. `yardsort-host pair --review` now
   runs only on a computer that asks first. See [Your devices](docs/guide/remote.md#your-devices).
+- **One list of computers.** With a second computer on your account, the sidebar's **Projects** becomes
+  **Computers**: this one first, then the others, each with its projects and workspaces under it, in
+  place of a separate **Other computers** section. With one computer nothing changes. See
+  [Reaching another computer](docs/guide/remote.md#reaching-another-computer).
+- **Type into another computer's terminal without pressing Take control.** Typing takes it, and the
+  bar says when somebody else is typing. Typing there takes it back, so two people can interrupt each
+  other. **Take control** and **Release** are gone from the desktop; the phone keeps its own.
 - **A computer can use your others without being used itself.** Turn off **Let my other devices use this
   computer** in Settings → Remote.
 

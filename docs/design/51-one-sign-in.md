@@ -144,7 +144,7 @@ Built on 2026-12-22, in `remote_host::account`, so the app and `yardsort-host` b
   the host stopped. `pair --review` refuses unless the computer asks first, and stops when it no longer
   does.
 - **Another computer whose one sign-in is a host** counts as a computer on a channel here, so it is not
-  refused as a host's token is. Whether a computer may answer workflows, as a phone may, is slice 4's.
+  refused as a host's token is. Whether a computer may answer workflows, as a phone may, was left open (section 10).
 
 Left for slice 3: a device limited before keeps its limits until it pairs again, since clients read what
 they may do from the server's copy of the grant. Moving a desktop from asking to letting in, and saying
@@ -197,3 +197,34 @@ phone still needs a code until slice 5. No default server is built in.
 
 Checked in `crates/server/tests/one_sign_in_desktop.rs`, with the real server and relay and computers
 signed in as the app is.
+
+## 10 · Slice 4: the sidebar, and typing
+
+Built on 2026-12-22, in the window (`ComputersTree`, `ProjectRows`), `remote_host::computer::terminal` and
+`pty_host::control`.
+
+- **One list.** This computer's rows are the ones it had, under its name, and it always folds. Every
+  computer on the account is listed, also one that refused or has not answered: it has no rows, and
+  pressing it opens Settings → Remote. A search shows a computer it names whole, and otherwise only the
+  projects it matches. The **+** stays in the heading, adding a project here; the frame left it out.
+- **Only typing takes control**: keys, pastes and dropped paths. What xterm says by itself does not:
+  focus, the mouse, and its answers to a program's questions (`typedPart`). In a full-screen program
+  xterm turns the wheel and Alt+click into arrow keys, so both are off until this computer has control.
+- **From the person there, too.** `TakeOver::Anyone` takes control from `Local`, and `serve` gives it
+  only to a computer. A phone is refused for the 30 seconds it was (27), since its owner is away from
+  both. A daemon from before this ignores the new field and refuses, so no protocol number changed, and
+  the window then says to type again once they stop.
+- **No half lines.** When control is lost or refused in the middle of typing, the rest of that stretch
+  is dropped, and typing takes control again after a pause of a second. Keys typed while the host
+  answers wait, and go in order.
+- **A loss is believed only once the host has named this computer as the holder.** A word sent before
+  the lease was given, saying the person there has control, otherwise ended it as it began.
+- **No Release.** Control lapses by itself, or whoever types next has it.
+
+**Left out: another computer's workflows, tests, schedules and triggers.** Their views show this computer
+only, and a computer still cannot answer another's workflow (the question slice 2 left). Each needs its own
+view of what is on the other computer, so it is work of its own after this plan's slices.
+
+Checked in `crates/server/tests/computer.rs` with the real server, relay and a real shell, in
+`serve/tests.rs` for who may take it from whom, and in the app off screen against a `yardsort-host`: typed
+there, taken by the stand-in phone, and typed back.

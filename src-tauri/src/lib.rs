@@ -228,7 +228,6 @@ fn ipc_builder() -> Builder<tauri::Wry> {
             remote_terminal::remote_terminal_open,
             remote_terminal::remote_terminal_close,
             remote_terminal::remote_terminal_take_control,
-            remote_terminal::remote_terminal_release,
             remote_terminal::remote_terminal_write,
             remote_terminal::remote_terminal_resize,
             activity::workspace_fork,

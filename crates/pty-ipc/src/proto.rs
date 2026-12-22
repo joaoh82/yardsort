@@ -125,6 +125,10 @@ pub enum Op {
         session: SessionId,
         holder: String,
         take_over: bool,
+        /// With `take_over`: from the person at this computer too. A daemon from before there was
+        /// this ignores it, and refuses while they have control, as it always did.
+        #[serde(default)]
+        from_person: bool,
     },
     Renew {
         session: SessionId,

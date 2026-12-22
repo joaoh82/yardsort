@@ -42,7 +42,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use pty_host::{AttachmentId, HostError, Numbered, SessionId, TerminalHost};
+use pty_host::{AttachmentId, HostError, Numbered, SessionId, TakeOver, TerminalHost};
 use remote_proto::relay::CloseReason;
 use remote_proto::terminal::{
     AcquireRequest, AttachRequest, AttachStart, Attached, ControlChanged, Controller,
@@ -550,8 +550,15 @@ impl Visitor {
             }) => {
                 let info = facade.reachable_terminal(grant, terminal)?;
                 self.learn_names(context.store);
+                // The person's own other computer types as they do here, so it may take the
+                // terminal from whoever sits here, who takes it back by typing. A phone may not.
+                let take_over = match (*take_over, self.kind) {
+                    (false, _) => TakeOver::No,
+                    (true, remote_proto::account::DeviceKind::Computer) => TakeOver::Anyone,
+                    (true, _) => TakeOver::Holder,
+                };
                 let lease = terminals
-                    .acquire(&info.id, &self.holder(), *take_over)
+                    .acquire(&info.id, &self.holder(), take_over)
                     .map_err(terminal_error)?;
                 let id = LeaseId::new(lease.id.clone()).map_err(|_| internal())?;
                 lock(&self.leases).insert(id.clone(), (info.id, lease.generation));

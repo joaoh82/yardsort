@@ -1145,8 +1145,7 @@ export const ipc = {
   remoteTerminalClose: (id: number) => done(commands.remoteTerminalClose(id)),
   /** Ask for control; the answer comes as `held` or `notHeld` on its channel. */
   remoteTerminalTakeControl: (id: number) => done(commands.remoteTerminalTakeControl(id)),
-  remoteTerminalRelease: (id: number) => done(commands.remoteTerminalRelease(id)),
-  /** Type, while control is held; nothing is sent otherwise. */
+  /** Type: takes control there when this computer has not got it. */
   remoteTerminalWrite: (id: number, data: string) => done(commands.remoteTerminalWrite(id, data)),
   /** Fit it to the view, while control is held. */
   remoteTerminalResize: (id: number, size: TermSize) =>

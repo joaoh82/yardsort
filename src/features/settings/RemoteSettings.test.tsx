@@ -95,7 +95,13 @@ const anasPhone = device({
   computer: false,
   lastSeenAt: Date.now() - 5 * 60_000,
 });
-const others: OtherComputers = { signedIn: true, hosts: [], problem: null, signedOut: false };
+const others: OtherComputers = {
+  signedIn: true,
+  name: "Desk",
+  hosts: [],
+  problem: null,
+  signedOut: false,
+};
 const boxThere = {
   hostId: "h-1",
   name: "Build box",

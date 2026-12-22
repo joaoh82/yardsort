@@ -141,8 +141,13 @@ const setField = (selector: string, value: string) =>
     field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
     return true;
   })()`);
-/** The other computers in the sidebar: a tree, each computer with its projects under it. */
-const TREE = `aside[aria-label="Projects"] [role="tree"][aria-label="Other computers"]`;
+/** The computers in the sidebar: a tree, this one first, each with its projects under it. */
+const TREE = `aside[aria-label="Projects"] [role="tree"][aria-label="Computers"]`;
+/** Who has control of the terminal in view: `here`, `nobody`, `local` or `device`. */
+const control = async () =>
+  String(
+    await page(`document.querySelector("[data-control]")?.getAttribute("data-control") ?? ""`),
+  );
 /**
  * Wait for the other computer called `name` to be online in the sidebar, and leave Settings. Its
  * row says `online`, or `watch only` when this computer is let watch there and not type.
@@ -399,7 +404,7 @@ switch (doing) {
         "watch only",
       ),
     );
-    console.log(`saw: ${name}, online and watch only, under Other computers`);
+    console.log(`saw: ${name}, online and watch only, in the list of computers`);
     await until("its project and its workspace under it", async () => {
       const said = await textOf(`${TREE} [role="treeitem"][aria-label="${name}"]`);
       return said.includes("repo") && said.includes("smoke");
@@ -444,22 +449,15 @@ switch (doing) {
       throw error;
     }
     console.log(`saw: the shell on ${name}, watched`);
-    await until("who has control", async () =>
-      /has control\./.test(await textOf(`[aria-label="Control"]`)),
-    );
-    console.log(`saw: ${await textOf(`[aria-label="Control"]`)}`);
-    // It was running there already: its control is never taken without a press.
-    if (await page(clicked("Release"))) throw new Error("It had control before it was asked for.");
+    const who = await until("who has control", control);
+    // It was running there already: its control is never taken by looking at it.
+    if (who === "here") throw new Error("It had control before anything was typed.");
+    console.log(`saw: control is with ${who}`);
     break;
   }
-  case "takes-control-and-types": {
+  case "types-to-take-control": {
     // Here the last argument is the line to type.
     const line = runDir as string;
-    await click("Take control");
-    await until("control", async () =>
-      (await textOf(`[aria-label="Control"]`)).includes("This computer has control."),
-    );
-    console.log("saw: This computer has control.");
     // As the keyboard does: xterm reads its hidden field.
     const typed = await page(`(() => {
       const field = document.querySelector(".xterm-helper-textarea");
@@ -471,26 +469,20 @@ switch (doing) {
     })()`);
     if (!typed) throw new Error("No terminal to type into.");
     console.log(`typed: ${line}`);
+    await until("control", async () => (await control()) === "here");
+    console.log("saw: typing took control");
     break;
   }
   case "lost-control": {
     // Here the last argument is who took it.
     const who = runDir as string;
-    await expectToSee(`${who} took control.`);
+    await expectToSee(`${who} took over here. Type to take it back.`);
     // The phone's step has ended by now, and its control with it, so either may be said.
-    const status = await until("who has it", async () => {
-      const said = await textOf(`[aria-label="Control"]`);
-      return said.includes(`${who} has control.`) || said.includes("Nobody has control.")
-        ? said
-        : "";
+    const has = await until("who has it", async () => {
+      const said = await control();
+      return said === "device" || said === "nobody" ? said : "";
     });
-    console.log(`saw: ${status}`);
-    await until("Take control offered again", () =>
-      page(
-        `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Take control")`,
-      ),
-    );
-    console.log("saw: Take control, offered again");
+    console.log(`saw: ${who} took it; control is with ${has}`);
     break;
   }
   case "starts-there": {
@@ -514,9 +506,7 @@ switch (doing) {
       await until("the started agent's terminal", () =>
         page(`Boolean(document.querySelector(".xterm"))`),
       );
-      await until("control of what it started", async () =>
-        (await textOf(`[aria-label="Control"]`)).includes("This computer has control."),
-      );
+      await until("control of what it started", async () => (await control()) === "here");
     } catch (error) {
       console.log(`the window said: ${(await everything()).slice(0, 2000)}`);
       throw error;
@@ -531,9 +521,7 @@ switch (doing) {
     const name = runDir as string;
     try {
       await until("Resume, offered", () => page(clickedNamed("Resume ")));
-      await until("control of what it resumed", async () =>
-        (await textOf(`[aria-label="Control"]`)).includes("This computer has control."),
-      );
+      await until("control of what it resumed", async () => (await control()) === "here");
     } catch (error) {
       console.log(`the window said: ${(await everything()).slice(0, 2000)}`);
       throw error;
@@ -576,9 +564,7 @@ switch (doing) {
       await until("the started agent's terminal", () =>
         page(`Boolean(document.querySelector(".xterm"))`),
       );
-      await until("control of what it started", async () =>
-        (await textOf(`[aria-label="Control"]`)).includes("This computer has control."),
-      );
+      await until("control of what it started", async () => (await control()) === "here");
       await until("the new workspace under it in the sidebar", () =>
         page(
           `Boolean(document.querySelector(${JSON.stringify(`${TREE} [role="treeitem"][aria-label="${name}"] [role="treeitem"][aria-label="repo"] [role="treeitem"][aria-selected="true"]`)}))`,
@@ -674,9 +660,7 @@ switch (doing) {
     console.log("saw: a name, a model, an effort and a branch to choose, from its own lists");
     await click("Start");
     try {
-      await until("control of what it started", async () =>
-        (await textOf(`[aria-label="Control"]`)).includes("This computer has control."),
-      );
+      await until("control of what it started", async () => (await control()) === "here");
     } catch (error) {
       console.log(`the window said: ${(await everything()).slice(0, 2000)}`);
       throw error;
@@ -716,9 +700,7 @@ switch (doing) {
       break;
     }
     try {
-      await until("control of what it started", async () =>
-        (await textOf(`[aria-label="Control"]`)).includes("This computer has control."),
-      );
+      await until("control of what it started", async () => (await control()) === "here");
       await until("the clone under it in the sidebar", () =>
         page(
           `Boolean(document.querySelector(${JSON.stringify(`${TREE} [role="treeitem"][aria-label="${name}"] [role="treeitem"][aria-label="${project}"] [role="treeitem"][aria-selected="true"]`)}))`,
@@ -743,9 +725,7 @@ switch (doing) {
     const before = Number(await tabs());
     await until("New shell, offered", () => page(clickedNamed("New shell")));
     await until("another tab", async () => Number(await tabs()) > before, 60_000);
-    await until("control of the shell", async () =>
-      (await textOf(`[aria-label="Control"]`)).includes("This computer has control."),
-    );
+    await until("control of the shell", async () => (await control()) === "here");
     console.log(`saw: a shell on ${name} in ${workspace}, with control`);
     break;
   }

@@ -543,6 +543,53 @@ fn closing_a_channel_lets_go_of_everything_and_the_program_runs_on() {
     assert_eq!(lease["result"]["kind"], "lease", "{lease}");
 }
 
+#[test]
+fn another_computer_takes_a_terminal_from_the_person_here_and_a_phone_does_not() {
+    use remote_proto::account::DeviceKind;
+    let fx = Fixture::new();
+    for (device, grant) in [(PHONE, "g-phone"), (LAPTOP, "g-laptop")] {
+        fx.approve(
+            device,
+            grant,
+            &[Scope::WorkspaceRead, Scope::TerminalControl],
+            ProjectGrant::All,
+        );
+    }
+    let terminal = fx.terminal(&fx.alpha, long_running());
+    let out = Recorded::new(usize::MAX);
+    let mut phone = fx.visitor(PHONE, "g-phone", &out);
+    phone.set_kind(&fx.store, DeviceKind::Phone);
+    let mut laptop = fx.visitor(LAPTOP, "g-laptop", &out);
+    laptop.set_kind(&fx.store, DeviceKind::Host);
+    let take = |visitor: &Visitor, request: &str, take_over: bool| {
+        ask(
+            &fx,
+            visitor,
+            &out,
+            request,
+            "terminal.acquire",
+            json!({"terminal": terminal.id.0, "takeOver": take_over}),
+        )
+    };
+
+    fx.host.write(&terminal.id, b"x").unwrap();
+    assert_eq!(code(&take(&phone, "r-1", true)), "control_conflict");
+    assert_eq!(
+        code(&take(&laptop, "r-2", false)),
+        "control_conflict",
+        "not without asking to"
+    );
+    let lease = take(&laptop, "r-3", true);
+    assert_eq!(lease["result"]["kind"], "lease", "{lease}");
+
+    // Typed here: it is this person's again at once.
+    fx.host.write(&terminal.id, b"y").unwrap();
+    assert_eq!(
+        fx.host.controller(&terminal.id).unwrap(),
+        pty_host::Controller::Local
+    );
+}
+
 /// Waits for a line, prints it back, a hundred times.
 fn echo_lines() -> LaunchPlan {
     script(

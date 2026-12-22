@@ -50,9 +50,8 @@ interface OtherComputersState {
 export const thereKey = (hostId: string, id: string) => `${hostId}/${id}`;
 
 /**
- * The account's other computers, which the sidebar lists as a tree and Settings → Remote manages.
- * The core keeps the links and reads each host; this
- * mirrors it, and holds what only the window knows: which terminal there is in front.
+ * The account's other computers, which the sidebar lists after this one and Settings → Remote
+ * manages. The core keeps the links and reads each host; this mirrors it, and holds what only the window knows: which terminal there is in front.
  */
 export const useOtherComputersStore = create<OtherComputersState>((set, get) => ({
   status: null,
@@ -149,6 +148,11 @@ export const useOtherComputersStore = create<OtherComputersState>((set, get) => 
     }
   },
 }));
+
+/** Whether the account has a second computer: the sidebar then lists computers, not projects. */
+export function useSeveralComputers(): boolean {
+  return useOtherComputersStore((s) => !!s.status?.signedIn && s.status.hosts.length > 0);
+}
 
 /**
  * How long after a start a reading may still have been taken before it. A reading newer than this

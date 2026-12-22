@@ -1,5 +1,5 @@
 //! A terminal on another computer, in this window: watched through that host's link, and typed
-//! into once the person here takes control. See [`remote_host::computer::terminal`] for what is
+//! into, which takes control there. See [`remote_host::computer::terminal`] for what is
 //! sent when, and [`crate::computers`] for the rest of this computer as a client.
 //!
 //! **One stream, in order.** What the terminal shows comes on a single channel: each message is a
@@ -202,7 +202,7 @@ pub async fn remote_terminal_close(app: AppHandle, id: u32) -> IpcResult<()> {
     Ok(())
 }
 
-/// Ask for control. The answer comes on the terminal's channel.
+/// Ask for control without typing, for a terminal just started from here. The answer comes on the terminal's channel.
 #[tauri::command]
 #[specta::specta]
 pub async fn remote_terminal_take_control(app: AppHandle, id: u32) -> IpcResult<()> {
@@ -210,15 +210,7 @@ pub async fn remote_terminal_take_control(app: AppHandle, id: u32) -> IpcResult<
     Ok(())
 }
 
-/// Hand control back to that computer.
-#[tauri::command]
-#[specta::specta]
-pub async fn remote_terminal_release(app: AppHandle, id: u32) -> IpcResult<()> {
-    asker(&app, id)?.release();
-    Ok(())
-}
-
-/// Type, while control is held. Nothing is sent otherwise.
+/// Type: takes control there when this computer has not got it.
 #[tauri::command]
 #[specta::specta]
 pub async fn remote_terminal_write(app: AppHandle, id: u32, data: String) -> IpcResult<()> {
