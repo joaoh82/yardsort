@@ -49,7 +49,8 @@ the computer, not on the phone, so they keep going whatever happens to the conne
 1. **Yardsort on your computer, signed in** to a Yardsort server in **Settings → Remote**, with
    **Let my other devices use this computer** on, as it is once you sign in. See
    [Turning it on](remote.md#turning-it-on).
-2. **The app on your phone**, signed in to the same server, as the same account. The phone's
+2. **The app on your phone**, signed in to the same server, as the same account. Its server address
+   starts as Yardsort's own, `https://remote.yardsort.sh`; type over it to use another. The phone's
    account screen shows the account it signed in to, and **Settings → Remote** on the computer shows
    its own: they must match. Each sign-in asks which account to use, so a browser left signed in as
    someone else does not choose for you.

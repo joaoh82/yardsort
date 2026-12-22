@@ -374,6 +374,7 @@ switch (doing) {
     const stood = await Bun.file(`${runDir}/stand-in.json`).text();
     await openRemote();
     const server = JSON.parse(stood.split("\n")[0]).ready.server;
+    await click("Use another server…");
     await until("the server field", () => fillOnce("https://remote.example.com", server));
     await until("the name field", () => fillOnce("Workstation", "Smoke laptop"));
     await click("Sign in");

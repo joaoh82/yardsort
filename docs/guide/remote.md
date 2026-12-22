@@ -37,12 +37,12 @@ when, and the errors.
 
 ## Turning it on
 
-Open **Settings**, then **Remote**. Give the server's address and a name for this computer, then press
-**Sign in**, which opens your browser. The identity provider asks which account to sign in as, even
-when the browser is already signed in to one: pick yours. The next time, the server is filled in, and
-**Use another server…** changes it. The sign-in is kept in this computer's credential store, and the
-section says where. While you are signed in, Yardsort keeps a link to the server from the moment it
-starts.
+Open **Settings**, then **Remote**. Give a name for this computer, then press **Sign in**, which
+opens your browser. The identity provider asks which account to sign in as, even when the browser is
+already signed in to one: pick yours. The server is Yardsort's own, `https://remote.yardsort.sh`, or
+the one this computer was last signed in to; **Use another server…** changes it. The sign-in is kept
+in this computer's credential store, and the section says where. While you are signed in, Yardsort
+keeps a link to the server from the moment it starts.
 
 **Sign in once on each computer and phone.** That one sign-in works both ways: this computer can use
 the others on your account, and they can use this one. A phone uses your computers; nothing runs on it.

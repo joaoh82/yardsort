@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { DEFAULT_SERVER } from "./defaultServer";
 import {
   errorMessage,
   ipc,
@@ -409,7 +410,10 @@ export function RemoteSettings() {
   );
 }
 
-/** Signing in: what this computer is called, and at which server once that has been said. */
+/**
+ * Signing in: what this computer is called, at the server it was last signed in to or else
+ * Yardsort's own. Another one is behind a link.
+ */
 function SignInForm(props: {
   lastServer: string | null;
   lastName: string | null;
@@ -418,9 +422,9 @@ function SignInForm(props: {
   onSignIn: (server: string, name: string) => void;
   children: ReactNode;
 }) {
-  const [server, setServer] = useState(props.lastServer ?? "");
+  const [server, setServer] = useState(props.lastServer || DEFAULT_SERVER);
   const [name, setName] = useState(props.lastName ?? "");
-  const [other, setOther] = useState(!props.lastServer);
+  const [other, setOther] = useState(false);
   return (
     <form
       className="grid max-w-xl gap-3"

@@ -163,6 +163,8 @@ it("signs in once with the server and name given, for both reaching and being re
   render(<RemoteSettings />);
   const button = await screen.findByRole("button", { name: "Sign in" });
   expect(button).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "Use another server…" }));
+  await userEvent.clear(screen.getByRole("textbox", { name: "Server" }));
   await userEvent.type(
     screen.getByRole("textbox", { name: "Server" }),
     "https://remote.example.com",
@@ -412,13 +414,25 @@ it("offers the server and name it last signed in with", async () => {
   expect(screen.getByRole("textbox", { name: "Server" })).toHaveValue("https://remote.example.com");
 });
 
+it("signs in at Yardsort's own server when it never signed in before", async () => {
+  core.remoteSignIn.mockResolvedValue(on);
+  render(<RemoteSettings />);
+  expect(await screen.findByText("https://remote.yardsort.sh")).toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "Server" })).toBeNull();
+  await userEvent.type(screen.getByRole("textbox", { name: "Name this computer" }), "Workstation");
+  await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(core.remoteSignIn).toHaveBeenCalledWith("https://remote.yardsort.sh", "Workstation");
+});
+
 it("says why signing in failed", async () => {
   core.remoteSignIn.mockRejectedValue({
     code: "remote_address",
     message: "A server's address starts with https://",
   });
   render(<RemoteSettings />);
-  await userEvent.type(await screen.findByRole("textbox", { name: "Server" }), "http://x");
+  await userEvent.click(await screen.findByRole("button", { name: "Use another server…" }));
+  await userEvent.clear(screen.getByRole("textbox", { name: "Server" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Server" }), "http://x");
   await userEvent.type(screen.getByRole("textbox", { name: "Name this computer" }), "W");
   await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("starts with https://");

@@ -46,6 +46,9 @@ has the downloads and the full commit lists.
   other. **Take control** and **Release** are gone from the desktop; the phone keeps its own.
 - **A computer can use your others without being used itself.** Turn off **Let my other devices use this
   computer** in Settings → Remote.
+- **Remote starts with Yardsort's server filled in.** **Settings → Remote** signs in at
+  `https://remote.yardsort.sh` unless this computer was signed in to another; **Use another server…**
+  changes it. See [Turning it on](docs/guide/remote.md#turning-it-on).
 
 ## 0.40.0
 
