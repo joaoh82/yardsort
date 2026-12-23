@@ -99,17 +99,10 @@ const expectToSee = async (wanted: string) => {
   await until(`"${wanted}"`, async () => (await everything()).includes(wanted));
   console.log(`saw: ${wanted}`);
 };
-const fill = (placeholder: string, value: string) =>
-  page(`(() => {
-    const input = document.querySelector(${JSON.stringify(`input[placeholder="${placeholder}"]`)});
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(value)});
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    return Boolean(input);
-  })()`);
 /** Settings → Remote with this computer signed out. */
 const SIGNED_OUT = "Sign in once on each computer and phone.";
 const connected = () => expectToSee("Connected to the relay.");
-/** `fill`, but `false` while the field is not there. */
+/** Fill a field as typing does: `false` while it is not there. */
 const fillOnce = (placeholder: string, value: string) =>
   page(`(() => {
     const input = document.querySelector(${JSON.stringify(`input[placeholder="${placeholder}"]`)});
@@ -118,6 +111,11 @@ const fillOnce = (placeholder: string, value: string) =>
     input.dispatchEvent(new Event("input", { bubbles: true }));
     return true;
   })()`);
+/** The stand-in instead of the server the form begins with, which is the real one. */
+const chooseServer = async (server: string) => {
+  await click("Use another server…");
+  await until("the server field", () => fillOnce("https://remote.example.com", server));
+};
 /** Click the button whose accessible name begins with `label`. */
 const clickedNamed = (label: string) => `(() => {
   const button = [...document.querySelectorAll("button")].find(
@@ -221,6 +219,8 @@ switch (doing) {
   case "add-project": {
     // As adding a folder in the window does, without the system's folder picker. The inspector
     // does not wait for a promise, so its outcome is left on the window and looked for.
+    // What is left on a page that is still loading goes with it.
+    await until("the app", () => page(`Boolean(document.querySelector("button"))`));
     await page(
       `void (window.__added = "", window.__TAURI_INTERNALS__.invoke("project_open", { path: ${JSON.stringify(`${runDir}/${process.argv[5] ?? "repo"}`)}, initGit: false }).then(() => { window.__added = "added"; }, (e) => { window.__added = JSON.stringify(e); }))`,
     );
@@ -276,8 +276,8 @@ switch (doing) {
   case "turn-on": {
     const stood = await Bun.file(`${runDir}/stand-in.json`).text();
     await openRemote();
-    await fill("https://remote.example.com", JSON.parse(stood.split("\n")[0]).ready.server);
-    await fill("Workstation", "Smoke computer");
+    await chooseServer(JSON.parse(stood.split("\n")[0]).ready.server);
+    await until("the name field", () => fillOnce("Workstation", "Smoke computer"));
     // These tests answer the phone themselves: "let-it-in", below.
     await until("asked before a device gets in", () =>
       page(`(() => {
@@ -374,8 +374,7 @@ switch (doing) {
     const stood = await Bun.file(`${runDir}/stand-in.json`).text();
     await openRemote();
     const server = JSON.parse(stood.split("\n")[0]).ready.server;
-    await click("Use another server…");
-    await until("the server field", () => fillOnce("https://remote.example.com", server));
+    await chooseServer(server);
     await until("the name field", () => fillOnce("Workstation", "Smoke laptop"));
     await click("Sign in");
     await until("signed in", async () =>
