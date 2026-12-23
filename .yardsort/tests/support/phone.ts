@@ -2,7 +2,7 @@
 // copy of the app that gets a computer signed out.
 //
 //   bun .yardsort/tests/support/phone.ts <run dir> ask | reaches <name> | must-pair-again <name> | spend-sign-in
-//     | starts <name>
+//     | starts <name> | asks-by-itself <name>
 //   bun .yardsort/tests/support/phone.ts <run dir> type | take-over <name> <line> <expected>
 //   bun .yardsort/tests/support/phone.ts <run dir> sees <name> <expected>
 //   bun .yardsort/tests/support/phone.ts <run dir> refused <name> | ends <name>
@@ -152,6 +152,15 @@ switch (doing) {
       scopes: SCOPES,
     });
     console.log(`asked ${asked.hostName} to be let in`);
+    break;
+  }
+  case "asks-by-itself": {
+    // As a signed-in computer does: no code, and nobody need be at the other end yet.
+    const phone = await signIn();
+    const host = await theComputer(phone);
+    const asked = await client.askAccess(await phone.access(), host, { scopes: SCOPES });
+    if (asked.state !== "pending") throw new Error(`It was not left waiting: ${asked.state}`);
+    console.log(`asked ${asked.hostName} with no code, and it waits`);
     break;
   }
   case "reaches": {

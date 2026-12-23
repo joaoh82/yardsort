@@ -1794,3 +1794,21 @@ fn a_device_with_control_commits_pushes_and_opens_and_merges_a_pull_request_as_t
     }
     assert_eq!(std::fs::read_to_string(&asked).unwrap(), ran);
 }
+
+#[test]
+fn another_computer_is_a_computer_whichever_of_the_two_it_signed_in_as() {
+    use remote_proto::account::DeviceKind;
+    let fx = Started::new();
+    fx.approve(&CONTROL);
+    let out = Recorded::new(usize::MAX);
+    for (reported, taken) in [
+        (DeviceKind::Host, DeviceKind::Computer),
+        (DeviceKind::Computer, DeviceKind::Computer),
+        (DeviceKind::Phone, DeviceKind::Phone),
+        (DeviceKind::Other, DeviceKind::Other),
+    ] {
+        let mut visitor = fx.visitor(&out);
+        visitor.set_kind(&fx.lent.store, reported);
+        assert_eq!(visitor.kind, taken, "{reported:?}");
+    }
+}

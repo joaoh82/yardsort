@@ -560,7 +560,7 @@ async function readRemote() {
       `Signed in as ${on.name} at ${on.serverUrl}. Link: ${on.link}.`,
     ]);
     $("server-account").textContent = on.email
-      ? `Account: ${on.email}. A device must be signed in to the same account to pair.`
+      ? `Account: ${on.email}. Only a device signed in to the same account can reach this computer.`
       : "Account: not known here. It signed in before the account was kept, or the server did not say; it shows from the next sign-in.";
     $("server-account").className = on.email ? "" : "muted";
   } else if (waiting) {
@@ -577,7 +577,13 @@ async function readRemote() {
   said("server-error", signing.state === "failed" ? signing.message : null);
 
   $("pair-card").hidden = !on;
-  if (on) drawPairing(remote.pairing);
+  if (on) {
+    $("ask-first").checked = on.asksFirst;
+    $("ask-first-says").textContent = on.asksFirst
+      ? "A new device waits for your answer. Show a pairing code to see one that is waiting, and say what it may do."
+      : "Every device signed in to this computer's account can use it, to watch and to type. A code is for one that was removed here, or whose app is older.";
+    drawPairing(remote.pairing);
+  }
 }
 
 function drawPairing(pairing) {
@@ -769,6 +775,22 @@ async function remoteDo(errorId, work) {
 
 const startPairing = () => remoteDo("pair-error", () => ask("POST", "/api/remote/pair"));
 const stopPairing = () => remoteDo("pair-error", () => ask("POST", "/api/remote/pair/stop"));
+
+$("ask-first").addEventListener("change", async () => {
+  const first = $("ask-first").checked;
+  const yes =
+    first ||
+    (await confirmed({
+      title: "Let every device of the account in?",
+      text: "Every device signed in to this computer's account can then use it without asking: watch its terminals, and type into them. One waiting now is let in at once.",
+      yes: "Let them in",
+    }));
+  if (!yes) {
+    $("ask-first").checked = true;
+    return;
+  }
+  void remoteDo("pair-error", () => ask("POST", "/api/remote/ask-first", { ask: first }));
+});
 
 function answerDevice(allow) {
   const asked = remote?.pairing;

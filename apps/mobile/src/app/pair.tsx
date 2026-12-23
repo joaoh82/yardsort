@@ -43,8 +43,7 @@ export default function Pair() {
   const place = held ? placeOf(held.link, active, profiles) : null;
   const signedIn = standing?.kind === "signedIn";
 
-  // Only the newest request moves this screen on. One overtaken stays at the server, on the account
-  // screen, where it can be cancelled.
+  // Only the newest request moves this screen on. One overtaken stays at the server until it lapses.
   const newest = useRef(0);
   const send = useCallback(
     (offer: OfferKey) => {
@@ -127,8 +126,7 @@ export default function Pair() {
     };
     const earlier = stage.kind === "waiting" && (
       <Body muted>
-        If you go on, the request to {stage.grant.hostName} stays open, and you can cancel it on the
-        account screen.
+        If you go on, the request to {stage.grant.hostName} stays open for up to five minutes.
       </Body>
     );
     if (place.kind === "invalid") {
@@ -191,8 +189,8 @@ export default function Pair() {
         <Screen>
           <Title>Pair with a computer?</Title>
           <Body>
-            A link asks this phone to pair with a computer on {active?.serverName}. Nothing is given
-            until you say yes at that computer.
+            A link asks this phone to pair with a computer on {active?.serverName}. If that computer
+            asks first, nothing is given until you say yes there.
           </Body>
           {earlier}
           <Button title="Ask the computer" kind="primary" onPress={goOn} />
@@ -214,10 +212,10 @@ export default function Pair() {
     const { grant } = stage;
     return (
       <Screen>
-        <Title>Say yes at {grant.hostName}</Title>
+        <Title>Asking {grant.hostName}</Title>
         <Body>
-          {grant.hostName} is asking whether to let this phone in, and what it may do. Nothing is
-          given until you answer there.
+          {grant.hostName} was asked to let this phone in. If it asks first, answer there: you
+          choose what this phone may do.
         </Body>
         <Waiting label={`Waiting for ${grant.hostName}`} />
         <Button
@@ -335,8 +333,9 @@ function Entry({
   return (
     <Screen>
       <Body muted>
-        On the computer, open Yardsort’s Settings and choose Pair a device. It shows a code that is
-        good for five minutes.
+        A code is for a computer that has not let this phone in by itself. On that computer, open
+        Yardsort’s Settings → Remote and show a pairing code. One with no screen shows it with
+        yardsort-host pair. It is good for five minutes.
       </Body>
       {email && (
         <Body muted>

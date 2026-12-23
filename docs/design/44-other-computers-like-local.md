@@ -83,6 +83,9 @@ drive the host page by its labels and its **Watch** and **Close** buttons
 
 ## 4 · Decisions
 
+> The heading, the separate section and **Take control** were replaced on 2026-12-22 by one list of
+> computers and typing that takes control: [51](51-one-sign-in.md), sections 6 and 10.
+
 **A tree under its own heading.** **Other computers** stays a section of the sidebar, below
 Projects, and becomes a tree: a computer, its projects, their workspaces. A computer's row has its
 name and how it stands: online, connecting, offline and for how long, waiting for approval there,

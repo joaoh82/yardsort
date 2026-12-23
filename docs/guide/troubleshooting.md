@@ -261,12 +261,11 @@ signed in as someone else, a test user say, ended up in that account. A device f
 only in its own account, and sees only that account's computers: the computer it shows offline is
 then an earlier one of yours, which nothing links to any more.
 
-Compare the **Account:** line in the computer's **Settings → Remote** with the one on the phone's
+Compare **Signed in as** in the computer's **Settings → Remote** with the one on the phone's
 account screen, or `yardsort-host status` on a computer with no screen. If they differ, sign the
-wrong one in again and choose your account when the browser asks: on the computer, **Turn off** and
-turn Remote on again (it becomes a new computer at the server, so pair your devices again); under
-**Other computers**, sign out and in; on the phone, sign out and in. A sign-in from before Yardsort
-kept the account says it is not known; it shows from the next sign-in.
+wrong one in again and choose your account when the browser asks: on the computer, **Sign out** and
+**Sign in** (it becomes a new computer at the server, so pair your phone again); on the phone, sign out
+and in. A sign-in from before Yardsort kept the account shows no email; it shows from the next sign-in.
 
 ## Where Yardsort keeps things
 

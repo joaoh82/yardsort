@@ -32,34 +32,16 @@ import { RunWorkflowDialog } from "@/features/workflows/RunWorkflowDialog";
 import { RunSmokeTestDialog } from "@/features/smoke/RunSmokeTestDialog";
 import { ScheduleDialog } from "@/features/schedules/ScheduleDialog";
 import { useSmokeTestsStore, waitingIn } from "@/stores/smokeTests";
+import { useMatchingProjects } from "./matchingProjects";
 import { MemoryDialog } from "./MemoryDialog";
 import { OutcomesDialog } from "./OutcomesDialog";
 import { useMemoryStore } from "@/stores/memory";
 import { listedIn, useNotificationsStore } from "@/stores/notifications";
 
+/** This computer's projects, for a screen where it is the only computer. */
 export function ProjectTree({ query = "" }: { query?: string }) {
-  const projects = useProjectsStore((s) => s.projects);
-  const selectedWorkspaceId = useProjectsStore((s) => s.selectedWorkspaceId);
-  const filter = query.trim().toLowerCase();
-  const matching = projects.filter(
-    (project) =>
-      project.name.toLowerCase().includes(filter) ||
-      project.workspaces.some((workspace) => workspace.id === selectedWorkspaceId),
-  );
-  const noMatches = filter !== "" && matching.length === 0;
-  // Memory proposals arrive through `ys`, which the window does not hear: ask again on focus
-  // and whenever activity lands, which is when an agent at work would propose.
-  useEffect(() => {
-    if (!hasCore()) return;
-    const refresh = () => void useMemoryStore.getState().refreshWaiting();
-    refresh();
-    window.addEventListener("focus", refresh);
-    const unlisten = ipc.onActivityChanged(refresh);
-    return () => {
-      window.removeEventListener("focus", refresh);
-      void unlisten.then((stop) => stop());
-    };
-  }, []);
+  const matching = useMatchingProjects(query);
+  const noMatches = query.trim() !== "" && matching.length === 0;
   return (
     <>
       <p
@@ -75,17 +57,39 @@ export function ProjectTree({ query = "" }: { query?: string }) {
         aria-label="Projects"
         className="min-h-0 flex-1 overflow-y-auto py-1"
       >
-        {matching.map((project) => (
-          <ProjectNode
-            key={project.id}
-            project={project}
-            isFirst={project.id === projects[0]?.id}
-            isLast={project.id === projects[projects.length - 1]?.id}
-          />
-        ))}
+        <ProjectRows projects={matching} />
       </ul>
     </>
   );
+}
+
+/**
+ * This computer's projects as rows of a tree. Under a computer's row, `--tree-indent` on what
+ * holds them moves them in by that much, and the rows still reach across the panel.
+ */
+export function ProjectRows({ projects }: { projects: Project[] }) {
+  const all = useProjectsStore((s) => s.projects);
+  // Memory proposals arrive through `ys`, which the window does not hear: ask again on focus
+  // and whenever activity lands, which is when an agent at work would propose.
+  useEffect(() => {
+    if (!hasCore()) return;
+    const refresh = () => void useMemoryStore.getState().refreshWaiting();
+    refresh();
+    window.addEventListener("focus", refresh);
+    const unlisten = ipc.onActivityChanged(refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      void unlisten.then((stop) => stop());
+    };
+  }, []);
+  return projects.map((project) => (
+    <ProjectNode
+      key={project.id}
+      project={project}
+      isFirst={project.id === all[0]?.id}
+      isLast={project.id === all[all.length - 1]?.id}
+    />
+  ));
 }
 
 function ProjectNode(props: { project: Project; isFirst: boolean; isLast: boolean }) {
@@ -144,7 +148,7 @@ function ProjectNode(props: { project: Project; isFirst: boolean; isLast: boolea
           type="button"
           onClick={() => toggleCollapsed(project.id)}
           title={project.rootPath}
-          className="flex h-full min-w-0 flex-1 items-center gap-1 pl-2 text-left"
+          className="flex h-full min-w-0 flex-1 items-center gap-1 pl-[calc(--spacing(2)+var(--tree-indent,0px))] text-left"
         >
           <span
             aria-hidden
@@ -212,7 +216,7 @@ function ProjectNode(props: { project: Project; isFirst: boolean; isLast: boolea
               />
             ))}
           {composing && (
-            <li className="flex h-8 items-center gap-2 bg-raised pr-2 pl-8 text-ink-muted italic">
+            <li className="flex h-8 items-center gap-2 bg-raised pr-2 pl-[calc(--spacing(8)+var(--tree-indent,0px))] text-ink-muted italic">
               <span aria-hidden className="size-2 shrink-0 rounded-full border border-accent" />
               new workspace…
             </li>
@@ -246,7 +250,7 @@ function ArchivedGroup({ project }: { project: Project }) {
       <button
         type="button"
         onClick={() => useProjectsStore.getState().remember(key, !open)}
-        className="flex h-7 w-full items-center gap-1 pl-8 text-left text-small text-ink-faint hover:text-ink-muted"
+        className="flex h-7 w-full items-center gap-1 pl-[calc(--spacing(8)+var(--tree-indent,0px))] text-left text-small text-ink-faint hover:text-ink-muted"
       >
         <span aria-hidden className={`w-3 text-micro ${open ? "rotate-90" : ""}`}>
           ▶
@@ -316,7 +320,7 @@ function ElsewhereGroup({ project }: { project: Project }) {
       <button
         type="button"
         onClick={() => useProjectsStore.getState().remember(key, !open)}
-        className="flex h-7 w-full items-center gap-1 pl-8 text-left text-small text-ink-faint hover:text-ink-muted"
+        className="flex h-7 w-full items-center gap-1 pl-[calc(--spacing(8)+var(--tree-indent,0px))] text-left text-small text-ink-faint hover:text-ink-muted"
       >
         <span aria-hidden className={`w-3 text-micro ${open ? "rotate-90" : ""}`}>
           ▶
@@ -331,7 +335,7 @@ function ElsewhereGroup({ project }: { project: Project }) {
               role="treeitem"
               aria-label={`${workspace.name} on ${workspace.host}`}
               title={`On ${workspace.host}. Nothing of it is on this computer.`}
-              className="group flex min-h-7 flex-col justify-center py-0.5 pr-2 pl-12"
+              className="group flex min-h-7 flex-col justify-center py-0.5 pr-2 pl-[calc(--spacing(12)+var(--tree-indent,0px))]"
             >
               <span className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate text-ink-muted">
@@ -561,7 +565,9 @@ function WorkspaceNode({
                   : workspace.path
           }
           className={`flex h-full min-w-0 flex-1 items-center gap-2 pr-1 text-left disabled:opacity-40 ${
-            workspace.archived ? "pl-12" : "pl-8"
+            workspace.archived
+              ? "pl-[calc(--spacing(12)+var(--tree-indent,0px))]"
+              : "pl-[calc(--spacing(8)+var(--tree-indent,0px))]"
           }`}
         >
           <StatusDot activity={summarise(tabs)} attention={tabs.some((tab) => tab.attention)} />

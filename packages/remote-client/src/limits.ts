@@ -9,7 +9,7 @@
 /** The major this client speaks. */
 export const PROTOCOL_MAJOR = 1;
 /** The minor this client speaks: 16, the models a computer's agents have. */
-export const PROTOCOL_MINOR = 16;
+export const PROTOCOL_MINOR = 17;
 
 /** The largest JSON message either side reads, in bytes. */
 export const MAX_CONTROL_FRAME = 64 * 1024;

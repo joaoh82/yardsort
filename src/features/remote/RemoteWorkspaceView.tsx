@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { OtherHarness, OtherSession } from "@/lib/ipc";
 import { HarnessIcon } from "@/features/harness/HarnessIcon";
-import { ComputerIcon } from "@/features/sidebar/OtherComputersTree";
+import { ComputerIcon } from "@/features/sidebar/ComputersTree";
 import { clock } from "@/features/sidebar/otherComputersText";
 import { StatusDot } from "@/features/terminal/StatusDot";
 import { timeAgo } from "@/features/terminal/sessionText";
@@ -19,7 +19,7 @@ import { resumeThere, startAgentThere, startShellThere, tabActivity } from "./th
 
 /**
  * A workspace on another computer, in the center panel a local workspace gets: that computer and
- * who has control across the top, its terminals as tabs, the agents that computer can start, the
+ * who else is typing across the top, its terminals as tabs, the agents that computer can start, the
  * terminal, and its ended conversations when nothing runs. What is started here runs there, by
  * that computer's ids and with its own settings. Its name is in the bar and in the bottom line,
  * so none of it is taken for this computer's own.
@@ -77,7 +77,7 @@ export function RemoteWorkspaceView({
           {view === undefined
             ? null
             : view === null || view.readAt === null
-              ? `This computer cannot reach ${name} now. Settings → Remote → Other computers says why.`
+              ? `This computer cannot reach ${name} now. Settings → Remote says why.`
               : startedHere
                 ? `Starting on ${name}…`
                 : `${name} no longer shows this workspace to this computer.`}

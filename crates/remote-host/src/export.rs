@@ -8,18 +8,24 @@
 use std::io::Write;
 use std::path::Path;
 
-use remote_client::ClientError;
+use remote_client::{Client, ClientError};
+use remote_proto::account::Secret;
 use remote_proto::export::AccountExport;
 use remote_proto::ErrorCode;
 
 use crate::account::{client, enabled, now_ms, refused_here, Failure, Home, Result};
 
-/// The whole export, every page of it, from this computer's server.
+/// The whole export, every page of it, from the server of this computer as a host.
 pub async fn export(home: &impl Home) -> Result<AccountExport> {
     let row = enabled(home)?;
     let (client, access) = client(home, &row).await?;
+    read(&client, &access).await
+}
+
+/// The whole export, for whichever sign-in `access` is of.
+pub(crate) async fn read(client: &Client, access: &Secret) -> Result<AccountExport> {
     client
-        .export(&access, now_ms())
+        .export(access, now_ms())
         .await
         .map_err(|error| match error {
             ClientError::Remote(ref e) if e.code == ErrorCode::NotFound => Failure::new(

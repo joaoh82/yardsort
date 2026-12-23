@@ -1,6 +1,13 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { OtherHost, OtherHostView, OtherProject, OtherTask, OtherWorkspace } from "@/lib/ipc";
+import type {
+  OtherHost,
+  OtherHostView,
+  OtherProject,
+  OtherTask,
+  OtherWorkspace,
+  Project,
+} from "@/lib/ipc";
 import { treeNavigation } from "@/lib/treeNavigation";
 import { HarnessIcon } from "@/features/harness/HarnessIcon";
 import {
@@ -17,69 +24,168 @@ import { tabsThere, thereKey, useOtherComputersStore } from "@/stores/otherCompu
 import { recall, useProjectsStore } from "@/stores/projects";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { pairingText } from "./otherComputersText";
+import { useMatchingProjects } from "./matchingProjects";
+import { ProjectRows } from "./ProjectTree";
 import { RenameDialog } from "./RenameDialog";
 
 /** Which computers the person opened or folded themselves, by host id. */
 const COMPUTERS = "sidebar.computers";
+/** This computer's key in it: no host's id, which are the server's. */
+const HERE = "this-computer";
 /** The projects folded under a computer, each as `host/project`. */
 const FOLDED_PROJECTS = "sidebar.computerProjects";
+/** How far a computer's projects sit in from where they are with one computer. */
+const UNDER_A_COMPUTER = "[--tree-indent:--spacing(4)]";
 
 /**
- * Below the projects: the other computers this one reaches as a client, as a tree. Each computer
- * has its projects under it, and their workspaces under those, drawn as this computer's own are.
- * They are kept apart from the projects, so nothing of another computer is taken for this one's,
- * and a computer folds, so many of them stay manageable. Nothing shows until this computer is
- * paired with one.
+ * Every computer of the account as one tree: this one first, then the others by name, each with
+ * its projects under it and their workspaces under those, drawn the same. A computer folds, so
+ * many of them stay manageable. One that has not let this one in is listed too, and says so.
  */
-export function OtherComputersTree({ query = "" }: { query?: string }) {
+export function ComputersTree({ query = "" }: { query?: string }) {
   const status = useOtherComputersStore((s) => s.status);
-  const hosts = status?.client ? status.hosts : [];
-  const shown = hosts.filter((h) => h.pairing === "paired" || h.pairing === "waiting");
-  if (shown.length === 0) return null;
+  const views = useOtherComputersStore((s) => s.views);
+  const open = useProjectsStore((s) => s.remote);
+  const all = useProjectsStore((s) => s.projects);
+  const matching = useMatchingProjects(query);
+  const filter = query.trim().toLowerCase();
+  const named = (name: string) => name.toLowerCase().includes(filter);
+
+  // A search shows the computers that have something to show for it; one it names, whole.
+  const name = status?.name ?? "This computer";
+  const here = named(name) ? all : matching;
+  const hosts = (status?.hosts ?? [])
+    .map((host) => ({
+      host,
+      projects: (views[host.hostId]?.projects ?? []).filter(
+        (project) =>
+          named(host.name) ||
+          named(project.name) ||
+          (open?.hostId === host.hostId &&
+            project.workspaces.some((workspace) => workspace.id === open.workspaceId)),
+      ),
+    }))
+    .filter(({ host, projects }) => named(host.name) || projects.length > 0);
+  const showsHere = named(name) || here.length > 0;
+  const nothing = !showsHere && hosts.length === 0;
   return (
-    <section
-      aria-label="Other computers"
-      className="flex max-h-[55%] min-h-0 shrink-0 flex-col border-t border-line"
-    >
-      <header className="flex h-10 shrink-0 items-center justify-between border-b border-line px-3.5">
-        <h2 className="text-small font-semibold tracking-wider text-ink-muted uppercase">
-          Other computers
-        </h2>
-        <button
-          type="button"
-          aria-label="Pair another computer"
-          title="Pair another computer, in Settings → Remote"
-          onClick={() => useLayoutStore.getState().openSettings("remote")}
-          className="size-7 shrink-0 rounded text-ink-muted hover:bg-raised hover:text-ink"
-        >
-          +
-        </button>
-      </header>
+    <>
+      <p
+        role="status"
+        aria-label="Project search results"
+        className={nothing ? "p-3 text-ink-faint" : "sr-only"}
+      >
+        {nothing ? "No projects match your search." : ""}
+      </p>
       <ul
         role="tree"
-        aria-label="Other computers"
+        aria-label="Computers"
         onKeyDown={treeNavigation}
-        className="min-h-0 overflow-y-auto py-1"
+        className="min-h-0 flex-1 overflow-y-auto py-1"
       >
-        {shown.map((host) => (
-          <ComputerNode key={host.grantId} host={host} filter={query.trim().toLowerCase()} />
+        {showsHere && <ThisComputerNode name={name} projects={here} />}
+        {hosts.map(({ host, projects }) => (
+          <ComputerNode key={host.hostId} host={host} projects={projects} />
         ))}
       </ul>
-    </section>
+    </>
   );
 }
 
-function ComputerNode({ host, filter }: { host: OtherHost; filter: string }) {
+/** Whether the person folded or opened a computer, or `undefined` while they have done neither. */
+function useChosen(id: string): boolean | undefined {
+  return useProjectsStore((s) => recall<Record<string, boolean>>(s.ui, COMPUTERS, {})[id]);
+}
+
+function choose(id: string, open: boolean) {
+  const { ui, remember } = useProjectsStore.getState();
+  remember(COMPUTERS, { ...recall<Record<string, boolean>>(ui, COMPUTERS, {}), [id]: open });
+}
+
+/** The row of one computer: its name, and how it stands at the end. */
+function ComputerRow({
+  name,
+  title,
+  open,
+  bright,
+  onClick,
+  children,
+}: {
+  name: string;
+  title: string;
+  /** Whether what is under it shows; `undefined` when nothing can be. */
+  open: boolean | undefined;
+  bright: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="group flex h-8 items-center pr-2 hover:bg-raised">
+      <button
+        type="button"
+        onClick={onClick}
+        title={title}
+        className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-2 text-left"
+      >
+        <span
+          aria-hidden
+          className={`w-3 text-micro text-ink-faint ${open ? "rotate-90" : ""} ${open === undefined ? "invisible" : ""}`}
+        >
+          ▶
+        </span>
+        <ComputerIcon />
+        <span className={`truncate font-medium ${bright ? "" : "text-ink-muted"}`}>{name}</span>
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2 text-small text-ink-faint">
+          {children}
+        </span>
+      </button>
+    </div>
+  );
+}
+
+function ThisComputerNode({ name, projects }: { name: string; projects: Project[] }) {
+  const loaded = useProjectsStore((s) => s.loaded);
+  const none = useProjectsStore((s) => s.projects.length === 0);
+  const open = useChosen(HERE) ?? true;
+  return (
+    <li role="treeitem" aria-expanded={open} aria-label={name}>
+      <ComputerRow
+        name={name}
+        title={`${name}, this computer`}
+        open={open}
+        bright
+        onClick={() => choose(HERE, !open)}
+      >
+        this computer
+      </ComputerRow>
+      {open && (
+        <ul role="group" className={UNDER_A_COMPUTER}>
+          {loaded && none ? (
+            <li className="flex items-center gap-2 py-1 pr-2 pl-9 text-small text-ink-faint">
+              No projects yet.
+              <button
+                type="button"
+                onClick={() => useProjectsStore.getState().openAddProject()}
+                className="rounded border border-line px-2 py-0.5 text-ink-muted hover:border-accent hover:text-ink"
+              >
+                Add a project
+              </button>
+            </li>
+          ) : (
+            <ProjectRows projects={projects} />
+          )}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function ComputerNode({ host, projects }: { host: OtherHost; projects: OtherProject[] }) {
   const view = useOtherComputersStore((s) => s.views[host.hostId]);
   const known = useOtherComputersStore((s) => host.hostId in s.harnesses);
-  const chosen = useProjectsStore(
-    (s) => recall<Record<string, boolean>>(s.ui, COMPUTERS, {})[host.hostId],
-  );
+  const chosen = useChosen(host.hostId);
   const selectedHere = useProjectsStore(
     (s) => (s.remote ?? s.composingThere)?.hostId === host.hostId,
-  );
-  const selectedId = useProjectsStore((s) =>
-    s.remote?.hostId === host.hostId ? s.remote.workspaceId : null,
   );
   const paired = host.pairing === "paired";
   const online = paired && host.link?.kind === "online";
@@ -94,50 +200,21 @@ function ComputerNode({ host, filter }: { host: OtherHost; filter: string }) {
     if (mayStart && !known) void useOtherComputersStore.getState().loadHarnesses(host.hostId);
   }, [mayStart, known, host.hostId]);
 
-  const projects = (view?.projects ?? []).filter(
-    (project) =>
-      filter === "" ||
-      host.name.toLowerCase().includes(filter) ||
-      project.name.toLowerCase().includes(filter) ||
-      project.workspaces.some((workspace) => workspace.id === selectedId),
-  );
-  // Filtering shows the computers that have something to show for it.
-  if (filter !== "" && projects.length === 0 && !host.name.toLowerCase().includes(filter)) {
-    return null;
-  }
-
-  const toggle = () => {
-    const projectsStore = useProjectsStore.getState();
-    const all = recall<Record<string, boolean>>(projectsStore.ui, COMPUTERS, {});
-    projectsStore.remember(COMPUTERS, { ...all, [host.hostId]: !open });
-  };
-
   return (
     <li role="treeitem" aria-expanded={paired ? open : undefined} aria-label={host.name}>
-      <div className="group flex h-8 items-center pr-2 hover:bg-raised">
-        <button
-          type="button"
-          disabled={!paired}
-          onClick={toggle}
-          title={paired ? `${host.name}, another computer` : pairingText(host)}
-          className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-2 text-left disabled:cursor-default"
-        >
-          <span
-            aria-hidden
-            className={`w-3 text-micro text-ink-faint ${open ? "rotate-90" : ""} ${paired ? "" : "invisible"}`}
-          >
-            ▶
-          </span>
-          <ComputerIcon />
-          <span className={`truncate font-medium ${online ? "" : "text-ink-muted"}`}>
-            {host.name}
-          </span>
-          <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2 text-small text-ink-faint">
-            {online && <span aria-hidden className="size-2 rounded-full bg-green-400" />}
-            {standing(host, view)}
-          </span>
-        </button>
-      </div>
+      <ComputerRow
+        name={host.name}
+        title={paired ? host.name : `${host.name}: ${pairingText(host)}. Opens Settings → Remote.`}
+        open={paired ? open : undefined}
+        bright={online}
+        // Not let in, there is nothing to show here: what can be done about it is in Settings.
+        onClick={() =>
+          paired ? choose(host.hostId, !open) : useLayoutStore.getState().openSettings("remote")
+        }
+      >
+        {online && <span aria-hidden className="size-2 rounded-full bg-green-400" />}
+        {standing(host, view)}
+      </ComputerRow>
       {open && (
         <ul role="group" className={online ? undefined : "opacity-60"}>
           {view === undefined ? null : view === null || view.readAt === null ? (
@@ -145,11 +222,7 @@ function ComputerNode({ host, filter }: { host: OtherHost; filter: string }) {
               {offline ? "Not reached yet." : "Reading it…"}
             </li>
           ) : projects.length === 0 ? (
-            <li className="py-1 pr-2 pl-9 text-small text-ink-faint">
-              {filter === ""
-                ? "It shows no workspaces to this computer."
-                : "No projects match your search."}
-            </li>
+            <li className="py-1 pr-2 pl-9 text-small text-ink-faint">No projects yet.</li>
           ) : (
             projects.map((project) => (
               <ProjectNode
@@ -171,6 +244,7 @@ function ComputerNode({ host, filter }: { host: OtherHost; filter: string }) {
 /** How a computer stands, in a word or two, for the end of its row. */
 function standing(host: OtherHost, view: OtherHostView | null | undefined): string {
   if (host.pairing === "waiting") return "waiting";
+  if (host.pairing !== "paired") return pairingText(host);
   const link = host.link;
   if (!link) return "";
   if (link.kind === "connecting") return "connecting…";

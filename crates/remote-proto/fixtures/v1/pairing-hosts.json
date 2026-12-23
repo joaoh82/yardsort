@@ -5,7 +5,9 @@
       "name": "Workstation",
       "createdAt": 1791000000000,
       "lastSeenAt": 1792000600000,
-      "current": false
+      "current": false,
+      "device": "5b1f0c2e-8a47-4d19-9c36-2f7e6d5a4b3c",
+      "online": true
     }
   ]
 }

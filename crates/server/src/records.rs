@@ -316,6 +316,8 @@ pub enum Signal {
     Linked(HostId),
     /// A project this host syncs changed: tell it on its link, to pull.
     Synced(HostId),
+    /// A device signed in to this account, or was signed out of it: tell its hosts.
+    Devices(AccountId),
     /// The records were reconciled with the journal (`crate::journal`): ask it again now
     /// whether they are behind.
     Journal,
@@ -330,6 +332,7 @@ impl Signal {
             Self::Pairing(host, grant) => format!("pairing {host} {grant}"),
             Self::Linked(host) => format!("linked {host}"),
             Self::Synced(host) => format!("synced {host}"),
+            Self::Devices(account) => format!("devices {}", account.0),
             Self::Journal => "journal".into(),
         }
     }
@@ -349,6 +352,9 @@ impl Signal {
             )),
             ["linked", host] => Some(Self::Linked(HostId::new(*host).ok()?)),
             ["synced", host] => Some(Self::Synced(HostId::new(*host).ok()?)),
+            ["devices", account] if !account.is_empty() => {
+                Some(Self::Devices(AccountId((*account).to_owned())))
+            }
             _ => None,
         }
     }
@@ -631,13 +637,15 @@ pub trait Records: Send + Sync {
     /// [`ALLOWANCE_REFILLS_MS`] ago.
     fn sweep_allowances(&self, before: i64) -> impl Future<Output = Result<()>> + Send;
 
-    /// Keep this phone's push token. False when `device` is not a live phone of `account`.
+    /// Keep this phone's push token, with the protocol minor its app speaks (0 when it did not
+    /// say). False when `device` is not a live phone of `account`.
     fn save_push_token(
         &self,
         account: &AccountId,
         device: &DeviceId,
         platform: &str,
         token: &str,
+        minor: u16,
         now: i64,
     ) -> impl Future<Output = Result<bool>> + Send;
 
@@ -653,7 +661,8 @@ pub trait Records: Send + Sync {
     ) -> impl Future<Output = Result<()>> + Send;
 
     /// Record a notice once per account and event key. A repeat is the same id and is not fresh.
-    /// When it is fresh and not suppressed, one queued delivery is opened for each live phone.
+    /// When it is fresh and not suppressed, one queued delivery is opened for each live phone,
+    /// or for each whose app is new enough for it ([`IncomingNotice::since`]).
     fn accept_notice(
         &self,
         account: &AccountId,
@@ -856,6 +865,9 @@ pub struct IncomingNotice {
     pub terminal_id: Option<String>,
     /// The host row of the computer that submitted it. The client does not choose this.
     pub host_id: Option<String>,
+    /// Only phones that registered a push token saying their app speaks this protocol minor are
+    /// told. 0 for every phone.
+    pub since: u16,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -907,6 +919,8 @@ struct PushTokenRow {
     account: String,
     platform: String,
     token: String,
+    /// The protocol minor its app speaks, 0 when it did not say.
+    minor: u16,
     updated_at: i64,
 }
 
@@ -1877,6 +1891,7 @@ impl Records for MemoryRecords {
         device: &DeviceId,
         platform: &str,
         token: &str,
+        minor: u16,
         now: i64,
     ) -> Result<bool> {
         self.with(|s| {
@@ -1895,6 +1910,7 @@ impl Records for MemoryRecords {
                     account: account.0.clone(),
                     platform: platform.to_owned(),
                     token: token.to_owned(),
+                    minor,
                     updated_at: now,
                 },
             );
@@ -1922,6 +1938,9 @@ impl Records for MemoryRecords {
             }
             if kept.agent_finished.is_none() {
                 kept.agent_finished = before.and_then(|p| p.agent_finished);
+            }
+            if kept.device.is_none() {
+                kept.device = before.and_then(|p| p.device);
             }
             s.preferences.insert(account.0.clone(), kept);
         })
@@ -1980,8 +1999,15 @@ impl Records for MemoryRecords {
                 host_id: notice.host_id.clone(),
             });
             if !suppressed {
+                let new_enough = |device: &str| {
+                    let minor = s.push_tokens.get(device).map(|row| row.minor);
+                    notice.since == 0 || minor.is_some_and(|minor| minor >= notice.since)
+                };
                 for device in s.devices.iter().filter(|d| {
-                    d.account == *account && d.kind == DeviceKind::Phone && d.revoked.is_none()
+                    d.account == *account
+                        && d.kind == DeviceKind::Phone
+                        && d.revoked.is_none()
+                        && new_enough(d.id.as_str())
                 }) {
                     s.deliveries.push(DeliveryRow {
                         notice: notice.id.clone(),

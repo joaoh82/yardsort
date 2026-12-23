@@ -82,7 +82,7 @@ function List() {
       ))}
       {asking && <Waiting label="Asking your computers" />}
       {computers?.length === 0 && (
-        <Body muted>No computer lets this phone in yet. Pair one from the account screen.</Body>
+        <Body muted>No computer lets this phone in yet. The account screen says why.</Body>
       )}
       {/* Said only once a computer has answered: with none reached, nothing is known. */}
       {answered && waits === 0 && (

@@ -15,7 +15,9 @@ use std::time::{Duration, Instant};
 
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 
-use crate::control::{self, Control, Controller, Delivery, Holds, Lease, LeaseRef, Refusal};
+use crate::control::{
+    self, Control, Controller, Delivery, Holds, Lease, LeaseRef, Refusal, TakeOver,
+};
 use crate::queries::{self, Queries};
 use crate::replay::Replay;
 use crate::snapshot::Headless;
@@ -428,7 +430,7 @@ impl Session {
         view.announced.clone()
     }
 
-    pub(crate) fn acquire(&self, holder: &str, take_over: bool) -> Result<Lease> {
+    pub(crate) fn acquire(&self, holder: &str, take_over: TakeOver) -> Result<Lease> {
         self.controlling(|view, now| {
             if matches!(view.state, SessionState::Exited { .. }) {
                 return Err(HostError::SessionExited(self.id.clone()));

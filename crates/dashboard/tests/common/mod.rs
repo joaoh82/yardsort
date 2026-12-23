@@ -32,6 +32,8 @@ pub struct StandInRemote {
     pub signing_in: Mutex<Option<SigningIn>>,
     pub answers: Mutex<Vec<PairAnswer>>,
     pub signed_out: Mutex<bool>,
+    /// What asking first was set to, each time.
+    pub asks_first: Mutex<Vec<bool>>,
 }
 
 impl StandInRemote {
@@ -85,6 +87,11 @@ impl Remote for StandInRemote {
         let answered = Pairing::Answered { device, allowed };
         *self.pairing.lock().unwrap() = Some(answered.clone());
         Ok(answered)
+    }
+
+    fn set_ask_first(&self, ask: bool) -> Result<(), String> {
+        self.asks_first.lock().unwrap().push(ask);
+        Ok(())
     }
 
     fn stop_pairing(&self) {
@@ -169,6 +176,7 @@ impl StandIn {
                     link: "connected, 1 device(s) on it now".into(),
                     devices: 2,
                     email: Some("ana@example.com".into()),
+                    asks_first: false,
                 }),
                 terminals: 3,
                 notices: Vec::new(),

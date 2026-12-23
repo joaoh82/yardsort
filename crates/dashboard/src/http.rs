@@ -74,6 +74,7 @@ pub fn router(inner: Arc<Inner>) -> Router {
         .route("/api/terminals/{id}/size", post(resize_terminal))
         .route("/api/terminals/{id}/close", post(close_terminal))
         .route("/api/remote", get(read_remote))
+        .route("/api/remote/ask-first", post(set_ask_first))
         .route("/api/remote/pair", post(pair))
         .route("/api/remote/pair/answer", post(answer_device))
         .route("/api/remote/pair/stop", post(stop_pairing))
@@ -1154,6 +1155,28 @@ async fn answer_device(State(inner): Shared, Json(answer): Json<PairAnswer>) -> 
             );
         }
         Ok(pairing)
+    })
+    .await
+    .map(Json)
+}
+
+#[derive(Deserialize)]
+struct AskFirst {
+    ask: bool,
+}
+
+async fn set_ask_first(State(inner): Shared, Json(asked): Json<AskFirst>) -> Answer<Done> {
+    with_remote(&inner, move |inner, remote| {
+        remote.set_ask_first(asked.ask)?;
+        inner.activity.note(
+            "device",
+            if asked.ask {
+                "A new device now waits for an answer, set from the page."
+            } else {
+                "Every device of the account is now let in without asking, set from the page."
+            },
+        );
+        Ok(Done { done: true })
     })
     .await
     .map(Json)

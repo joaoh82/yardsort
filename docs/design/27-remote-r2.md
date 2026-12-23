@@ -267,10 +267,11 @@ is sent anywhere, so the server is not an open redirector.
 
 | Route                                      | Who                                | What                                                                |
 | ------------------------------------------ | ---------------------------------- | ------------------------------------------------------------------- |
-| `POST /v1/hosts`                           | a device signed in as a host       | Register, or register again under the id the server gave it before  |
+| `POST /v1/hosts`                           | a computer                         | Register, or register again under the id the server gave it before  |
 | `GET /v1/hosts`                            | any device of the account          | The account's hosts, as the phone will list them                    |
 | `POST /v1/hosts/{host}/offers`             | the host                           | A pairing offer, in place of any it still had open                  |
 | `POST /v1/pairings`                        | another device of the account      | Redeem an offer and ask for scopes: a pending grant                 |
+| `POST /v1/hosts/{host}/access`             | another device of the account      | Ask for scopes with no code: a pending grant (doc 51)               |
 | `GET /v1/hosts/{host}/grants`              | the host                           | Grants waiting for its person, and the ones in force                |
 | `POST /v1/grants/{grant}/approve`          | the host                           | Give some or all of what was asked, on all projects or named ones   |
 | `POST /v1/grants/{grant}/deny`             | the host                           | Refuse                                                              |
@@ -377,6 +378,9 @@ and in `ys attach` at once now answers a program's questions once.
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | The person at the computer, `Local` | By typing or pasting, in the app or `ys attach` (`write`, `paste`): at once, from a lease holder too                              | 30 s after the last thing typed here                    |
 | A lease holder, by the name it gave | `acquire`, refused while `Local` has it, and from another holder unless `take_over`. A lease lasts 30 s and is renewed every 10 s | `release`, 30 s without renewal, or someone typing here |
+
+Since 2026-12-22 another computer may also take control from `Local` (`TakeOver::Anyone`,
+[51](51-one-sign-in.md) section 10); a phone still may not.
 
 Every change of hands bumps the terminal's generation, and every call under a lease names its id
 and generation, so a holder that lost control types nothing more even on a connection still

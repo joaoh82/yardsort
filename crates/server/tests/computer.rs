@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use common::served::*;
 use pty_host::{LaunchPlan, PtyHost};
 use remote_client::Client;
-use remote_host::account::Failure;
+use remote_host::account::{Failure, Home, Remote, Request};
 use remote_host::computer::start;
 use remote_host::computer::terminal::{self, Seen};
 use remote_host::computer::{self, Computer, ComputerHome, Link, ASKED};
@@ -33,6 +33,7 @@ use yardsort_core::remote::host::{keep_approved, CredentialStore};
 use yardsort_core::remote::serve::Context;
 use yardsort_core::remote::start::Starting;
 use yardsort_core::remote::HostIdentity;
+use yardsort_core::settings::SettingsFile;
 use yardsort_core::store::Store;
 use yardsort_server::records::MemoryRecords;
 
@@ -150,6 +151,9 @@ impl CredentialStore for Kept {
 /// The other computer: its own records, credentials and session.
 struct Desk {
     computer: Computer,
+    /// It lets nobody use it here: it only reaches.
+    remote: Remote,
+    settings: SettingsFile,
     store: Store,
     kept: Arc<Kept>,
     changes: AtomicUsize,
@@ -171,15 +175,26 @@ impl CredentialStore for Shared {
     }
 }
 
-impl ComputerHome for Desk {
-    fn computer(&self) -> &Computer {
-        &self.computer
+impl Home for Desk {
+    fn remote(&self) -> &Remote {
+        &self.remote
     }
     fn store(&self) -> &Store {
         &self.store
     }
+    fn settings(&self) -> &SettingsFile {
+        &self.settings
+    }
     fn credentials(&self) -> Result<Box<dyn CredentialStore>, Failure> {
         Ok(Box::new(Shared(Arc::clone(&self.kept))))
+    }
+    fn serve(&self, _f: &mut dyn FnMut(&Context<'_>)) {}
+    fn asked(&self, _request: Request) {}
+}
+
+impl ComputerHome for Desk {
+    fn computer(&self) -> &Computer {
+        &self.computer
     }
     fn client_name(&self) -> String {
         "computer-test/1".into()
@@ -240,6 +255,8 @@ async fn a_computer_pairs_by_code_sees_what_the_host_shows_once_let_in_and_loses
     let desk_dir = tempfile::tempdir().unwrap();
     let desk = Arc::new(Desk {
         computer: Computer::default(),
+        remote: Remote::default(),
+        settings: SettingsFile::load(desk_dir.path().join("settings.toml")),
         store: Store::open(&desk_dir.path().join("yardsort.db")).unwrap(),
         kept: Arc::default(),
         changes: AtomicUsize::new(0),
@@ -275,7 +292,7 @@ async fn a_computer_pairs_by_code_sees_what_the_host_shows_once_let_in_and_loses
     let (paired, problem) = computer::paired(&desk);
     assert!(problem.is_none(), "{problem:?}");
     assert_eq!(paired.len(), 1);
-    assert_eq!(paired[0].grant.host_name, "Workstation");
+    assert_eq!(paired[0].host.name, "Workstation");
     assert!(
         paired[0].view.is_none(),
         "nothing is reached before it is let in"
@@ -342,7 +359,7 @@ async fn a_computer_pairs_by_code_sees_what_the_host_shows_once_let_in_and_loses
     .await;
     computer::refresh(&desk).await.unwrap();
     let (paired, _) = computer::paired(&desk);
-    assert_eq!(paired[0].grant.state, GrantState::Revoked);
+    assert_eq!(paired[0].grant.as_ref().unwrap().state, GrantState::Revoked);
     assert!(computer::view(desk.as_ref(), host_id.as_str()).is_none());
     // The program on the host never noticed.
     assert!(here
@@ -351,11 +368,11 @@ async fn a_computer_pairs_by_code_sees_what_the_host_shows_once_let_in_and_loses
         .iter()
         .any(|t| t.id == program.id && t.state == pty_host::SessionState::Running));
 
-    // Forgotten here: the server still lists what it took back, but it shows no more.
-    computer::forget(&desk, asked.id.as_str()).await.unwrap();
-    assert!(computer::paired(&desk).0.is_empty());
-    computer::refresh(&desk).await.unwrap();
-    assert!(computer::paired(&desk).0.is_empty(), "listed again");
+    // It is still a computer on the account, and is not asked again by itself: a code from it is
+    // the way back.
+    computer::ask_again(&desk, host_id.as_str()).await.unwrap();
+    let (paired, _) = computer::paired(&desk);
+    assert_eq!(paired[0].grant.as_ref().unwrap().id, asked.id);
 
     // Signing out forgets it here and at the server.
     computer::sign_out(desk.as_ref()).await.unwrap();
@@ -389,7 +406,43 @@ async fn seen(watching: &mut terminal::Watching) -> Seen {
         .expect("still watched")
 }
 
-/// Everything seen until `done` says so, the output joined.
+/// What a terminal's output says, without its escape sequences. Windows' console redraws as it
+/// likes, and puts them in the middle of a line that was typed in two pieces.
+fn words(output: &str) -> String {
+    let mut said = String::new();
+    let mut chars = output.chars();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            said.push(c);
+            continue;
+        }
+        match chars.next() {
+            // Up to its final byte.
+            Some('[') => {
+                chars.find(|c| ('@'..='~').contains(c));
+            }
+            // Up to a bell, or an escape and the backslash after it.
+            Some(']') => {
+                let end = chars.find(|c| matches!(c, '\u{7}' | '\u{1b}'));
+                if end == Some('\u{1b}') {
+                    chars.next();
+                }
+            }
+            _ => {}
+        }
+    }
+    said
+}
+
+#[test]
+fn what_windows_draws_in_the_middle_of_a_line_is_not_part_of_what_it_says() {
+    // As a Windows runner printed it, for "hello " and then "there".
+    let drawn = "hello \u{1b}]9001;CmdNotFound;hello\u{1b}\\\u{1b}[?25lthere\r\n'hello' is not";
+    assert_eq!(words(drawn), "hello there\r\n'hello' is not");
+    assert_eq!(words("\u{1b}]0;a title\u{7}after\u{1b}[8;1H"), "after");
+}
+
+/// Everything seen until `done` says so, the output joined. `done` is given its [`words`].
 async fn seen_until(
     watching: &mut terminal::Watching,
     what: &str,
@@ -404,14 +457,14 @@ async fn seen_until(
         if let Seen::Output(bytes) = &item {
             output.push_str(&String::from_utf8_lossy(bytes));
         }
-        if done(&item, &output) {
+        if done(&item, &words(&output)) {
             return output;
         }
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_computer_watches_a_terminal_types_once_it_takes_control_and_loses_it_to_the_host() {
+async fn a_computer_takes_control_by_typing_loses_it_to_the_host_and_types_it_back() {
     let s = Served::start(MemoryRecords::default()).await;
     let host = s.sign_in("alice", "Workstation", DeviceKind::Host).await;
     let summary: HostSummary = ok(s
@@ -458,6 +511,8 @@ async fn a_computer_watches_a_terminal_types_once_it_takes_control_and_loses_it_
     let desk_dir = tempfile::tempdir().unwrap();
     let desk = Arc::new(Desk {
         computer: Computer::default(),
+        remote: Remote::default(),
+        settings: SettingsFile::load(desk_dir.path().join("settings.toml")),
         store: Store::open(&desk_dir.path().join("yardsort.db")).unwrap(),
         kept: Arc::default(),
         changes: AtomicUsize::new(0),
@@ -511,18 +566,14 @@ async fn a_computer_watches_a_terminal_types_once_it_takes_control_and_loses_it_
         seen(&mut watching).await,
         Seen::Controller(Controller::Nobody)
     );
-    // Typed while watching only: it goes nowhere.
-    watching.asker().input("unsent\r".into());
-
-    // Taking control is a press; then typing reaches the program, and the view's size stands.
-    watching.asker().take_control();
+    // Typing takes control, and what was typed to take it arrives.
+    watching.asker().input("hello ".into());
+    watching.asker().input("there\r".into());
     seen_until(&mut watching, "control", |item, _| item == &Seen::Held).await;
-    watching.asker().input("hello there\r".into());
-    let output = seen_until(&mut watching, "the echo", |_, output| {
+    seen_until(&mut watching, "the echo", |_, output| {
         output.contains("hello there")
     })
     .await;
-    assert!(!output.contains("unsent"), "{output:?}");
     watching.asker().resize(TermSize {
         cols: 100,
         rows: 30,
@@ -538,7 +589,23 @@ async fn a_computer_watches_a_terminal_types_once_it_takes_control_and_loses_it_
     // The person at the host types: control is theirs, and this computer is told so.
     here.terminals.write(&program.id, b"\r").unwrap();
     seen_until(&mut watching, "control lost", |item, _| {
-        matches!(item, Seen::NotHeld(Some(why)) if why == "The person at that computer took control.")
+        matches!(item, Seen::NotHeld(Some(why)) if why.starts_with("The person at that computer took over."))
+    })
+    .await;
+
+    // Typing here again takes it back at once, though that person typed a moment ago.
+    tokio::time::sleep(terminal::PAUSE).await;
+    watching.asker().input("mine again\r".into());
+    seen_until(&mut watching, "control again", |item, _| {
+        item == &Seen::Held
+    })
+    .await;
+    seen_until(&mut watching, "the second echo", |item, output| {
+        assert!(
+            !matches!(item, Seen::NotHeld(_)),
+            "lost by what the host said before the lease"
+        );
+        output.contains("mine again")
     })
     .await;
 
@@ -886,6 +953,8 @@ async fn a_computer_starts_agents_there_and_resumes_an_ended_one_by_that_hosts_i
     let desk_dir = tempfile::tempdir().unwrap();
     let desk = Arc::new(Desk {
         computer: Computer::default(),
+        remote: Remote::default(),
+        settings: SettingsFile::load(desk_dir.path().join("settings.toml")),
         store: Store::open(&desk_dir.path().join("yardsort.db")).unwrap(),
         kept: Arc::default(),
         changes: AtomicUsize::new(0),
@@ -1232,6 +1301,8 @@ async fn a_computer_reads_a_hosts_notifications_hears_of_a_change_and_marks_a_ro
     let desk_dir = tempfile::tempdir().unwrap();
     let desk = Arc::new(Desk {
         computer: Computer::default(),
+        remote: Remote::default(),
+        settings: SettingsFile::load(desk_dir.path().join("settings.toml")),
         store: Store::open(&desk_dir.path().join("yardsort.db")).unwrap(),
         kept: Arc::default(),
         changes: AtomicUsize::new(0),

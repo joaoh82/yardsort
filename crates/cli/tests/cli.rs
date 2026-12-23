@@ -6150,7 +6150,7 @@ fn a_session_is_resumed_by_the_start_of_its_id_and_never_without_a_daemon() {
 fn sync_status_is_read_from_the_records_and_nothing_else_is_offered() {
     let fx = Fixture::new();
     let off = fx.ys(&["sync", "status"]).ok();
-    assert!(off.contains("Remote is off here"), "{off}");
+    assert!(off.contains("Nothing syncs here"), "{off}");
 
     let store = Store::open(&fx.data_dir.join("yardsort.db")).unwrap();
     store

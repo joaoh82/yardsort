@@ -15,7 +15,6 @@
 use std::sync::Arc;
 
 use remote_proto::notification::{NotificationPart, NotificationSeenParams, NotificationSummary};
-use remote_proto::pairing::GrantState;
 use remote_proto::HostDescription;
 
 use super::start::{open, refused};
@@ -50,11 +49,9 @@ pub struct There {
 pub fn listed<H: ComputerHome>(home: &Arc<H>) -> Vec<There> {
     let known = lock(home.computer());
     let mut rows = Vec::new();
-    for grant in &known.grants {
-        if grant.state != GrantState::Approved {
-            continue;
-        }
-        let Some(link) = known.links.get(&grant.host) else {
+    // Only a computer that let this one in has a link.
+    for listed in &known.hosts {
+        let Some(link) = known.links.get(&listed.host.id) else {
             continue;
         };
         let view = link.view.lock().expect("host view");
@@ -65,8 +62,8 @@ pub fn listed<H: ComputerHome>(home: &Arc<H>) -> Vec<There> {
             continue;
         };
         rows.extend(page.notifications.iter().map(|row| There {
-            host_id: grant.host.to_string(),
-            host_name: grant.host_name.clone(),
+            host_id: listed.host.id.to_string(),
+            host_name: listed.host.name.clone(),
             row: row.clone(),
         }));
     }

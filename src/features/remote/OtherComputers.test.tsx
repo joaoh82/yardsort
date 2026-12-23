@@ -6,11 +6,7 @@ import type { OtherComputers, OtherHostView as View, RemoteTerminalSeen } from "
 
 const core = vi.hoisted(() => ({
   otherComputers: vi.fn(),
-  otherComputersSignIn: vi.fn(),
-  otherComputersCancel: vi.fn(),
-  otherComputersSignOut: vi.fn(),
   otherComputersPair: vi.fn(),
-  otherComputersForget: vi.fn(),
   otherHost: vi.fn(),
   otherHostHarnesses: vi.fn(),
   otherHostStartWorkspace: vi.fn(),
@@ -26,7 +22,6 @@ const core = vi.hoisted(() => ({
   remoteTerminalOpen: vi.fn(),
   remoteTerminalClose: vi.fn(),
   remoteTerminalTakeControl: vi.fn(),
-  remoteTerminalRelease: vi.fn(),
   remoteTerminalWrite: vi.fn(),
   remoteTerminalResize: vi.fn(),
   uiStateSave: vi.fn(async () => {}),
@@ -38,6 +33,9 @@ vi.mock("@/lib/native", () => ({ native }));
 vi.mock("@/lib/ipc", async (original) => ({
   ...(await original<typeof import("@/lib/ipc")>()),
   ipc: core,
+}));
+const view = vi.hoisted(() => ({
+  source: null as import("@/features/terminal/source").TerminalSource | null,
 }));
 // xterm needs a layout engine: the surface says what it was given, and attaches as the real one.
 vi.mock("@/features/terminal/TerminalView", async () => {
@@ -65,53 +63,47 @@ vi.mock("@/features/terminal/TerminalView", async () => {
             () => {},
           );
       }, [source]);
+      view.source = source;
       return <div data-testid="surface" data-fits={String(fits)} data-typing={String(typing)} />;
     },
   };
 });
 
-import { OtherComputersSettings } from "@/features/settings/OtherComputersSettings";
-import { OtherComputersTree } from "@/features/sidebar/OtherComputersTree";
+import { ComputersTree } from "@/features/sidebar/ComputersTree";
 import { thereKey, useOtherComputersStore } from "@/stores/otherComputers";
 import { recall, useProjectsStore } from "@/stores/projects";
+import { useLayoutStore } from "@/stores/layout";
 import { project } from "@/test/fixtures";
 import { RemoteComposer } from "./RemoteComposer";
 import { RemoteWorkspaceView } from "./RemoteWorkspaceView";
 import { offeredThere } from "./there";
 
-const signedOut: OtherComputers = {
-  client: null,
-  signingIn: false,
-  hosts: [],
+const paired: OtherComputers = {
+  signedIn: true,
+  name: "Desk",
   problem: null,
   signedOut: false,
-  suggestedServerUrl: "https://remote.example.com",
-  suggestedName: "Workstation",
-};
-const paired: OtherComputers = {
-  ...signedOut,
-  client: { serverUrl: "https://remote.example.com", name: "Workstation", since: 1, email: null },
   hosts: [
     {
-      grantId: "g-1",
       hostId: "h-1",
       name: "Build box",
       pairing: "paired",
       link: { kind: "online" },
+      online: true,
     },
     {
-      grantId: "g-2",
       hostId: "h-2",
       name: "Old laptop",
       pairing: "waiting",
       link: null,
+      online: true,
     },
     {
-      grantId: "g-3",
       hostId: "h-3",
       name: "Refused one",
       pairing: "refused",
       link: null,
+      online: true,
     },
   ],
 };
@@ -248,19 +240,32 @@ beforeEach(() => {
   });
 });
 
-describe("the sidebar's other computers", () => {
+describe("the sidebar's computers", () => {
   it("lists each computer with its projects and workspaces under it, as local ones are, and opens one", async () => {
     showing();
-    render(<OtherComputersTree />);
-    const tree = screen.getByRole("tree", { name: "Other computers" });
+    render(<ComputersTree />);
+    const tree = screen.getByRole("tree", { name: "Computers" });
     const computer = within(tree).getByRole("treeitem", { name: "Build box" });
     expect(computer).toHaveAttribute("aria-expanded", "true");
     expect(within(computer).getByRole("button", { name: /Build box/ })).toHaveTextContent("online");
-    // One still waiting to be let in is listed, and has nothing to open.
-    expect(within(tree).getByRole("button", { name: /Old laptop/ })).toBeDisabled();
-    expect(within(tree).getByRole("button", { name: /Old laptop/ })).toHaveTextContent("waiting");
-    // Refused: in Settings, not here.
-    expect(within(tree).queryByText("Refused one")).toBeNull();
+    // This computer is the first of them, by its name.
+    const computers = within(tree)
+      .getAllByRole("treeitem")
+      .filter((item) => item.parentElement === tree);
+    expect(computers.map((item) => item.getAttribute("aria-label"))).toEqual([
+      "Desk",
+      "Build box",
+      "Old laptop",
+      "Refused one",
+    ]);
+    expect(computers[0]).toHaveTextContent("this computer");
+    // One that has not let this one in is listed too, and says so. What can be done about it is
+    // in Settings.
+    const waiting = within(tree).getByRole("button", { name: /Old laptop/ });
+    expect(waiting).toHaveTextContent("waiting");
+    expect(within(tree).getByRole("button", { name: /Refused one/ })).toHaveTextContent("refused");
+    await userEvent.click(waiting);
+    expect(useLayoutStore.getState()).toMatchObject({ settingsOpen: true });
 
     const project = within(computer).getByRole("treeitem", { name: "service" });
     // `local` says its branch; a worktree's is its name.
@@ -284,8 +289,8 @@ describe("the sidebar's other computers", () => {
 
   it("folds a computer and a project, and remembers both", async () => {
     showing();
-    render(<OtherComputersTree />);
-    const tree = screen.getByRole("tree", { name: "Other computers" });
+    render(<ComputersTree />);
+    const tree = screen.getByRole("tree", { name: "Computers" });
     await userEvent.click(within(tree).getByRole("button", { name: "service" }));
     expect(within(tree).queryByRole("treeitem", { name: "fix-login" })).toBeNull();
     expect(recall(useProjectsStore.getState().ui, "sidebar.computerProjects", [])).toEqual([
@@ -311,8 +316,8 @@ describe("the sidebar's other computers", () => {
       hosts: [{ ...paired.hosts[0]!, link: away.link }],
     };
     showing(away, status);
-    render(<OtherComputersTree />);
-    const tree = screen.getByRole("tree", { name: "Other computers" });
+    render(<ComputersTree />);
+    const tree = screen.getByRole("tree", { name: "Computers" });
     expect(within(tree).getByRole("treeitem", { name: "Build box" })).toHaveAttribute(
       "aria-expanded",
       "false",
@@ -326,8 +331,8 @@ describe("the sidebar's other computers", () => {
 
   it("says when a computer lets this one only watch, and offers nothing to start there", () => {
     showing({ ...shown, mayType: false });
-    render(<OtherComputersTree />);
-    const tree = screen.getByRole("tree", { name: "Other computers" });
+    render(<ComputersTree />);
+    const tree = screen.getByRole("tree", { name: "Computers" });
     expect(within(tree).getByRole("button", { name: /Build box/ })).toHaveTextContent("watch only");
     expect(within(tree).queryByRole("button", { name: /^New workspace/ })).toBeNull();
     expect(core.otherHostHarnesses).not.toHaveBeenCalled();
@@ -335,8 +340,8 @@ describe("the sidebar's other computers", () => {
 
   it("composes a new workspace in a project there, where this computer may start work", async () => {
     showing(able);
-    render(<OtherComputersTree />);
-    const tree = screen.getByRole("tree", { name: "Other computers" });
+    render(<ComputersTree />);
+    const tree = screen.getByRole("tree", { name: "Computers" });
     await userEvent.click(
       within(tree).getByRole("button", { name: "New workspace in service on Build box" }),
     );
@@ -348,21 +353,33 @@ describe("the sidebar's other computers", () => {
     expect(within(tree).getByText("new workspace…")).toBeInTheDocument();
   });
 
-  it("filters its projects with the sidebar's search", () => {
+  it("folds this computer too, though its workspace is the one in view", async () => {
     showing();
-    const { rerender } = render(<OtherComputersTree query="serv" />);
-    expect(screen.getByRole("treeitem", { name: "service" })).toBeInTheDocument();
-    rerender(<OtherComputersTree query="nothing-like-it" />);
-    expect(screen.queryByRole("treeitem", { name: "Build box" })).toBeNull();
-    // By the computer's own name, all of it shows.
-    rerender(<OtherComputersTree query="build" />);
-    expect(screen.getByRole("treeitem", { name: "service" })).toBeInTheDocument();
+    useProjectsStore.setState({
+      projects: [project("api")],
+      selectedWorkspaceId: project("api").workspaces[0]!.id,
+      loaded: true,
+    });
+    render(<ComputersTree />);
+    const desk = screen.getByRole("treeitem", { name: "Desk" });
+    expect(within(desk).getByRole("treeitem", { name: "api" })).toBeInTheDocument();
+    await userEvent.click(within(desk).getByRole("button", { name: /Desk/ }));
+    expect(within(desk).queryByRole("treeitem", { name: "api" })).toBeNull();
+    expect(desk).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("shows nothing until this computer is signed in and paired", () => {
-    useOtherComputersStore.setState({ status: signedOut });
-    const { container } = render(<OtherComputersTree />);
-    expect(container).toBeEmptyDOMElement();
+  it("filters its projects with the sidebar's search", () => {
+    showing();
+    const { rerender } = render(<ComputersTree query="serv" />);
+    expect(screen.getByRole("treeitem", { name: "service" })).toBeInTheDocument();
+    rerender(<ComputersTree query="nothing-like-it" />);
+    expect(screen.queryByRole("treeitem")).toBeNull();
+    expect(screen.getByRole("status", { name: "Project search results" })).toHaveTextContent(
+      "No projects match your search.",
+    );
+    // By the computer's own name, all of it shows.
+    rerender(<ComputersTree query="build" />);
+    expect(screen.getByRole("treeitem", { name: "service" })).toBeInTheDocument();
   });
 });
 
@@ -378,7 +395,6 @@ describe("a workspace on another computer", () => {
     });
     core.remoteTerminalClose.mockResolvedValue(undefined);
     core.remoteTerminalTakeControl.mockResolvedValue(undefined);
-    core.remoteTerminalRelease.mockResolvedValue(undefined);
   });
   const watching = (terminal: string) =>
     vi.waitFor(() =>
@@ -395,6 +411,7 @@ describe("a workspace on another computer", () => {
     if (workspaceId === "w-1") await watching("t-1");
   };
   const surface = () => screen.getByTestId("surface");
+  const write = (data: string) => act(() => view.source!.write(data));
   const control = () => screen.getByRole("status", { name: "Control" });
 
   it("is the panel a local workspace gets, with the computer named in the bar and the bottom line", async () => {
@@ -437,79 +454,59 @@ describe("a workspace on another computer", () => {
     });
   });
 
-  it("watches at that computer's size, and types only once this computer takes control", async () => {
+  it("watches at that computer's size, and typing takes control", async () => {
     await open();
+    // Nobody has said who has control: it has not been reached, and typing would go nowhere.
+    expect(surface()).toHaveAttribute("data-typing", "false");
     said({ kind: "controller", controller: { kind: "local" } });
-    expect(control()).toHaveTextContent("The person at that computer has control.");
-    expect(surface()).toHaveAttribute("data-typing", "false");
+    expect(control()).toHaveTextContent("Somebody is typing at Build box.");
+    // It draws as it is there until something is typed, and no button stands in the way.
     expect(surface()).toHaveAttribute("data-fits", "false");
-    // A terminal that was already running there is never taken by itself.
-    expect(core.remoteTerminalTakeControl).not.toHaveBeenCalled();
-
-    await userEvent.click(screen.getByRole("button", { name: "Take control" }));
-    expect(core.remoteTerminalTakeControl).toHaveBeenCalledWith(7);
-    expect(screen.getByRole("button", { name: "Taking control…" })).toBeDisabled();
-    said({ kind: "held" });
-    expect(control()).toHaveTextContent("This computer has control.");
     expect(surface()).toHaveAttribute("data-typing", "true");
-    expect(surface()).toHaveAttribute("data-fits", "true");
+    expect(screen.queryByRole("button", { name: /control|Release/i })).toBeNull();
 
-    // Taken there: back to watching, and why.
-    said({ kind: "controller", controller: { kind: "device", device: "d-2", name: "Phone" } });
-    said({ kind: "notHeld", why: "Phone took control." });
-    expect(screen.getByRole("alert")).toHaveTextContent("Phone took control.");
-    expect(control()).toHaveTextContent("Phone has control.");
-    expect(surface()).toHaveAttribute("data-typing", "false");
-  });
-
-  it("offers control once it is reached, and asks for it once it is open", async () => {
-    let finish!: (id: number) => void;
-    opened = () => new Promise((resolve) => (finish = resolve));
-    await open();
-    const take = screen.getByRole("button", { name: "Take control" });
-    // Nobody has said who has control: it has not been reached.
-    expect(take).toBeDisabled();
-
-    // Its channel speaks before the open is answered, as it can.
-    said({ kind: "controller", controller: { kind: "nobody" } });
-    await userEvent.click(take);
-    expect(screen.getByRole("button", { name: "Taking control…" })).toBeDisabled();
+    // What the view says by itself is not typing: focus, the mouse, an answer to a query.
+    await write("\x1b[I\x1b[<64;1;1M\x1b[?1;2c");
+    expect(core.remoteTerminalWrite).not.toHaveBeenCalled();
+    await write("ls\r");
+    expect(core.remoteTerminalWrite).toHaveBeenCalledWith(7, "ls\r");
+    // The core asks for control first, in order with what was typed: nothing here does.
     expect(core.remoteTerminalTakeControl).not.toHaveBeenCalled();
-    await act(async () => finish(7));
-    await vi.waitFor(() => expect(core.remoteTerminalTakeControl).toHaveBeenCalledWith(7));
+
+    said({ kind: "held" });
+    expect(control()).toBeEmptyDOMElement();
+    expect(surface()).toHaveAttribute("data-fits", "true");
+    // Now the program hears the mouse as well.
+    await write("\x1b[<64;1;1M");
+    expect(core.remoteTerminalWrite).toHaveBeenLastCalledWith(7, "\x1b[<64;1;1M");
+
+    // Somebody else types: watching again, with who and why, and typing takes it back.
+    said({ kind: "controller", controller: { kind: "device", device: "d-2", name: "Phone" } });
+    said({ kind: "notHeld", why: "Phone took over here. Type to take it back." });
+    expect(screen.getByRole("alert")).toHaveTextContent("Phone took over here.");
+    expect(control()).toHaveTextContent("Phone is typing.");
+    expect(surface()).toHaveAttribute("data-fits", "false");
+    expect(surface()).toHaveAttribute("data-typing", "true");
+    core.remoteTerminalWrite.mockClear();
+    await write("\x1b[O");
+    expect(core.remoteTerminalWrite).not.toHaveBeenCalled();
+    said({ kind: "held" });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("says why control was not asked for, and can be asked again", async () => {
-    await open();
-    said({ kind: "controller", controller: { kind: "nobody" } });
-    core.remoteTerminalTakeControl.mockRejectedValueOnce({
-      code: "remote_terminal",
-      message: "That terminal is not open here.",
-    });
-    await userEvent.click(screen.getByRole("button", { name: "Take control" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("That terminal is not open here.");
-    expect(screen.getByRole("button", { name: "Take control" })).toBeEnabled();
-  });
-
-  it("offers no control of a terminal that could not be opened", async () => {
+  it("takes no typing for a terminal that could not be opened", async () => {
     opened = async () => {
       throw { code: "remote_host", message: "That computer is not reached." };
     };
     await open();
     await act(async () => {});
-    expect(screen.getByRole("button", { name: "Take control" })).toBeDisabled();
+    expect(surface()).toHaveAttribute("data-typing", "false");
   });
 
-  it("hands control back", async () => {
-    await open();
-    said({ kind: "held" });
-    await userEvent.click(screen.getByRole("button", { name: "Release" }));
-    expect(core.remoteTerminalRelease).toHaveBeenCalledWith(7);
-  });
-
-  it("offers no control where that computer lets this one only watch, and says when it is away", async () => {
+  it("takes no typing where that computer lets this one only watch, nor while it is away", async () => {
     await open({ ...shown, mayType: false });
-    expect(screen.queryByRole("button", { name: "Take control" })).toBeNull();
+    said({ kind: "controller", controller: { kind: "nobody" } });
+    expect(surface()).toHaveAttribute("data-typing", "false");
     expect(control()).toHaveTextContent("Build box lets this computer watch, not type.");
     said({ kind: "away", why: "The connection dropped." });
     expect(screen.getByRole("alert")).toHaveTextContent("The connection dropped.");
@@ -587,13 +584,13 @@ describe("a workspace on another computer", () => {
     said({ kind: "controller", controller: { kind: "nobody" } });
     await vi.waitFor(() => expect(core.remoteTerminalTakeControl).toHaveBeenCalledTimes(1));
     said({ kind: "held" });
-    expect(control()).toHaveTextContent("This computer has control.");
+    expect(surface()).toHaveAttribute("data-fits", "true");
     // Taken back there, it is not taken again by itself.
     said({ kind: "controller", controller: { kind: "local" } });
-    said({ kind: "notHeld", why: "The person at that computer took control." });
+    said({ kind: "notHeld", why: "The person at that computer took over." });
     await act(async () => {});
     expect(core.remoteTerminalTakeControl).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", { name: "Take control" })).toBeEnabled();
+    expect(surface()).toHaveAttribute("data-typing", "true");
   });
 
   it("resumes an ended conversation there, and says why when that is refused", async () => {
@@ -709,7 +706,7 @@ describe("looking after a workspace on another computer", () => {
 
   it("starts a shell there from its row and from its tab bar, and offers neither on an older computer", async () => {
     showing(full);
-    render(<OtherComputersTree />);
+    render(<ComputersTree />);
     await userEvent.click(
       within(await menu("fix-login")).getByRole("menuitem", { name: "New shell" }),
     );
@@ -725,7 +722,7 @@ describe("looking after a workspace on another computer", () => {
 
   it("offers no shell, rename, archive or delete where that computer's Yardsort is older, nor for its own checkout", async () => {
     showing(able);
-    const { unmount } = render(<OtherComputersTree />);
+    const { unmount } = render(<ComputersTree />);
     // Its agents are what its menu still offers, once it has said which it has.
     await vi.waitFor(() =>
       expect(useOtherComputersStore.getState().harnesses["h-1"]).toBeDefined(),
@@ -737,7 +734,7 @@ describe("looking after a workspace on another computer", () => {
     }
     unmount();
     showing(full);
-    render(<OtherComputersTree />);
+    render(<ComputersTree />);
     const local = await menu("local");
     expect(within(local).getByRole("menuitem", { name: "New shell" })).toBeEnabled();
     for (const name of ["Rename…", "Archive…", "Delete workspace…"]) {
@@ -751,7 +748,7 @@ describe("looking after a workspace on another computer", () => {
       message: "A workspace name needs 1 to 80 characters.",
     });
     showing(full);
-    render(<OtherComputersTree />);
+    render(<ComputersTree />);
     await userEvent.click(
       within(await menu("fix-login")).getByRole("menuitem", { name: "Rename…" }),
     );
@@ -770,7 +767,7 @@ describe("looking after a workspace on another computer", () => {
     const dirty = { code: "remote_uncommitted", message: "It has uncommitted changes." };
     showing(full);
     useProjectsStore.setState({ remote: { hostId: "h-1", workspaceId: "w-1" } });
-    render(<OtherComputersTree />);
+    render(<ComputersTree />);
     const press = async () =>
       userEvent.click(
         within(await menu("fix-login")).getByRole("menuitem", { name: "Delete workspace…" }),
@@ -807,7 +804,7 @@ describe("looking after a workspace on another computer", () => {
 
   it("archives one the same way, and says why when that computer refuses for another reason", async () => {
     showing(full);
-    render(<OtherComputersTree />);
+    render(<ComputersTree />);
     native.confirm.mockResolvedValue(true);
     core.otherHostRemoveWorkspace.mockRejectedValueOnce({
       code: "remote_offline",
@@ -1242,77 +1239,5 @@ describe("a new workspace on another computer", () => {
       "{Escape}",
     );
     expect(useProjectsStore.getState().composingThere).toBeNull();
-  });
-});
-
-describe("Settings → Remote → Other computers", () => {
-  it("offers the server this computer is a host on, and signs in as a client there", async () => {
-    core.otherComputers.mockResolvedValue(signedOut);
-    core.otherComputersSignIn.mockResolvedValue(paired);
-    useOtherComputersStore.setState({ status: signedOut });
-    render(<OtherComputersSettings />);
-    expect(screen.getByRole("textbox", { name: /Server/ })).toHaveValue(
-      "https://remote.example.com",
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Sign in to reach other computers" }));
-    expect(core.otherComputersSignIn).toHaveBeenCalledWith(
-      "https://remote.example.com",
-      "Workstation",
-    );
-    expect(await screen.findByText(/Signed in as/)).toHaveTextContent(
-      "Signed in as Workstation at https://remote.example.com.",
-    );
-  });
-
-  it("offers Yardsort's own server when this computer is a host on none", async () => {
-    const none = { ...signedOut, suggestedServerUrl: null };
-    core.otherComputers.mockResolvedValue(none);
-    useOtherComputersStore.setState({ status: none });
-    render(<OtherComputersSettings />);
-    expect(screen.getByRole("textbox", { name: /Server/ })).toHaveValue(
-      "https://remote.yardsort.sh",
-    );
-  });
-
-  it("says which account it signed in to, which need not be the host's", async () => {
-    const signedIn = {
-      ...paired,
-      client: { ...paired.client!, email: "ana+work@example.com" },
-    };
-    core.otherComputers.mockResolvedValue(signedIn);
-    useOtherComputersStore.setState({ status: signedIn });
-    render(<OtherComputersSettings />);
-    expect(await screen.findByText(/Account:/)).toHaveTextContent("Account: ana+work@example.com");
-  });
-
-  it("pairs by the other computer's code, and says what the server said when it is wrong", async () => {
-    core.otherComputersPair.mockRejectedValueOnce({
-      code: "remote_code",
-      message: "No computer is showing that code. Check it, or show a new one there.",
-    });
-    core.otherComputers.mockResolvedValue(paired);
-    useOtherComputersStore.setState({ status: paired });
-    render(<OtherComputersSettings />);
-    await userEvent.type(screen.getByRole("textbox", { name: /Pairing code/ }), "abcd-efgh");
-    await userEvent.click(screen.getByRole("button", { name: "Pair" }));
-    expect(core.otherComputersPair).toHaveBeenCalledWith("abcd-efgh");
-    expect(await screen.findByRole("alert")).toHaveTextContent("No computer is showing that code.");
-
-    core.otherComputersPair.mockResolvedValueOnce(paired);
-    await userEvent.click(screen.getByRole("button", { name: "Pair" }));
-    expect(screen.getByRole("textbox", { name: /Pairing code/ })).toHaveValue("");
-  });
-
-  it("lists every pairing, refused ones too, each of which can be forgotten", async () => {
-    core.otherComputers.mockResolvedValue(paired);
-    core.otherComputersForget.mockResolvedValue({ ...paired, hosts: paired.hosts.slice(1) });
-    useOtherComputersStore.setState({ status: paired });
-    render(<OtherComputersSettings />);
-    const list = screen.getByRole("list");
-    expect(within(list).getByText("waiting for its answer")).toBeInTheDocument();
-    expect(within(list).getByText("refused")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Forget Build box" }));
-    expect(core.otherComputersForget).toHaveBeenCalledWith("g-1");
-    expect(screen.queryByText("Build box")).toBeNull();
   });
 });

@@ -17,7 +17,7 @@ use remote_proto::Platform;
 use tokio::runtime::Handle;
 use tokio::sync::{mpsc, oneshot};
 
-use crate::home::HostHome;
+use crate::home::{HostHome, Told};
 
 pub struct HostRemote {
     home: Arc<HostHome>,
@@ -65,6 +65,15 @@ impl PairState {
     fn asked(&mut self, asking: Pairing, good_for: Duration, at: Instant) {
         self.now = Some(asking);
         self.lapses = Some(at + good_for);
+    }
+
+    /// A device was let in without asking, while a code was shown.
+    fn let_in(&mut self, device: String) {
+        self.now = Some(Pairing::Answered {
+            device,
+            allowed: true,
+        });
+        self.lapses = None;
     }
 
     /// The device of `grant` could not be answered, and the server says it waits no longer: it
@@ -218,13 +227,20 @@ impl Remote for HostRemote {
         let shared = self.pairing.clone();
         let waiting = self.runtime.spawn(async move {
             loop {
-                let request = tokio::select! {
+                let told = tokio::select! {
                     asked = asking.recv() => match asked {
-                        Ok(request) => request,
+                        Ok(told) => told,
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                         Err(_) => return,
                     },
                     () = tokio::time::sleep(good_for) => return,
+                };
+                let request = match told {
+                    Told::Asked(request) => request,
+                    Told::LetIn(device) => {
+                        lock(&shared).let_in(device.device_name);
+                        return;
+                    }
                 };
                 // As long as the server waits for the answer: as long as the offer, where it
                 // does not say.
@@ -255,6 +271,8 @@ impl Remote for HostRemote {
         state.lapses = Some(lapses);
         state.waiting = Some(waiting);
         drop(state);
+        // After the offer is kept, which would otherwise be put over the device it tells of.
+        self.runtime.block_on(self.home.tell_waiting());
         Ok(self.pairing())
     }
 
@@ -295,6 +313,12 @@ impl Remote for HostRemote {
         state.lapses = None;
         drop(state);
         Ok(self.pairing())
+    }
+
+    fn set_ask_first(&self, ask: bool) -> Result<(), String> {
+        self.runtime
+            .block_on(account::set_ask_first(self.home.as_ref(), ask))
+            .map_err(|f| f.message)
     }
 
     fn stop_pairing(&self) {

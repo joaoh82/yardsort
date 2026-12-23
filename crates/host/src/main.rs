@@ -9,6 +9,8 @@
 //! builds everywhere.
 
 #[cfg(unix)]
+mod ask_first;
+#[cfg(unix)]
 mod control;
 #[cfg(unix)]
 mod dashboard;
@@ -69,8 +71,9 @@ mod cli {
         about = "Yardsort on a computer with no screen, as a host your phone reaches",
         long_about = "Yardsort on a computer with no screen, as a host your phone reaches.\n\n\
                       Sign in once, then keep `yardsort-host serve` running. Start agents with \
-                      `ys`; watch and type into them from a paired phone. Only someone at a \
-                      terminal on this computer can pair a device, with `yardsort-host pair`."
+                      `ys`; watch and type into them from any device signed in to the same \
+                      account. To answer each new device yourself, run `yardsort-host ask-first \
+                      on`."
     )]
     struct Cli {
         /// Which Yardsort profile to use. Defaults to `YARDSORT_DATA_DIR`, then the app's own.
@@ -94,15 +97,19 @@ mod cli {
             /// What phones call this computer. Defaults to its host name.
             #[arg(long)]
             name: Option<String>,
+            /// Have each new device wait for your answer (`pair`), from the start. Otherwise every
+            /// device signed in to the same account can use this computer.
+            #[arg(long)]
+            ask_first: bool,
         },
         /// Run the host: keep the terminals' records, and the link to the server. Until stopped.
         Serve,
         /// Show a code for a device to pair with, and answer it when it asks. Only from a
         /// terminal on this computer that no agent runs in.
         Pair {
-            /// Review mode, for an app store's reviewers: keep a code on offer, and let in every
-            /// device of this account that enters one to watch this project alone, by name or id,
-            /// without asking. Until stopped. Only on an account made for review.
+            /// Review mode, for an app store's reviewers: let in every device of this account that
+            /// asks, by itself or with the code kept on offer, to watch this project alone, by name
+            /// or id, without asking you. Until stopped. Only on an account made for review.
             #[arg(long, value_name = "PROJECT")]
             review: Option<String>,
             /// In review mode, let devices type into the project's terminals too.
@@ -116,6 +123,9 @@ mod cli {
             #[arg(long, requires = "review")]
             yes: bool,
         },
+        /// Whether a new device of this computer's account waits for your answer.
+        #[command(subcommand)]
+        AskFirst(AskFirst),
         /// The devices let in here.
         Devices,
         /// Take a device's access away, by the id or name `devices` shows.
@@ -155,6 +165,15 @@ mod cli {
             #[arg(long, value_name = "FILE")]
             installer: Option<PathBuf>,
         },
+    }
+
+    #[derive(Subcommand)]
+    enum AskFirst {
+        /// A new device waits until you answer it with `pair`. The ones let in already stay.
+        On,
+        /// Every device signed in to this computer's account can use it, to watch and to type.
+        /// Only from a terminal on this computer that no agent runs in.
+        Off,
     }
 
     #[derive(Subcommand)]
@@ -299,8 +318,13 @@ mod cli {
             .expect("a Tokio runtime");
         let done = runtime.block_on(async move {
             match cli.command {
-                Command::SignIn { server, name } => {
-                    crate::sign_in::run(profile, server, name).await
+                Command::SignIn {
+                    server,
+                    name,
+                    ask_first,
+                } => crate::sign_in::run(profile, server, name, ask_first).await,
+                Command::AskFirst(asked) => {
+                    crate::ask_first::run(profile, matches!(asked, AskFirst::On)).await
                 }
                 Command::Serve => crate::serve::run(profile).await,
                 Command::Pair { review: None, .. } => crate::pair::run(&profile).await,
@@ -719,6 +743,15 @@ mod cli {
                 }
                 println!("Link: {}", remote.link);
                 println!("Devices let in: {}", remote.devices);
+                println!(
+                    "New devices: {}",
+                    if remote.asks_first {
+                        "each waits for your answer (`yardsort-host pair`)"
+                    } else {
+                        "every one signed in to this account is let in \
+                         (`yardsort-host ask-first on` to be asked)"
+                    }
+                );
             }
         }
         println!("Terminals: {}", status.terminals);

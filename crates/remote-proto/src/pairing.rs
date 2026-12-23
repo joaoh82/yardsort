@@ -78,9 +78,17 @@ pub struct HostSummary {
     pub last_seen_at: Option<i64>,
     /// The device asking is this host.
     pub current: bool,
+    /// The device it is signed in as, which is what is revoked to take it off the account.
+    /// Absent from a server before minor 17.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceId>,
+    /// Its link to the relay is open. Only `GET /v1/hosts` says, and not before minor 17.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub online: Option<bool>,
 }
 
-/// `GET /v1/hosts`: the account's hosts, newest first. Removed hosts are not listed.
+/// `GET /v1/hosts`: the account's hosts, newest first. A removed host is not listed, nor is one
+/// whose device was signed out: it is listed again once it signs in again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostPage {
@@ -141,6 +149,27 @@ impl PairingRequest {
         }
         if self.scopes.is_empty() {
             return Err(invalid("A pairing asks for at least one scope."));
+        }
+        Ok(())
+    }
+}
+
+/// `POST /v1/hosts/{host}/access`: a device asks a host of its own account for access, by the
+/// host's id and with no code. The host is told as it is of a pairing, and answers the same way:
+/// by itself when it lets its account's devices in, or through its person.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessRequest {
+    /// What the device asks for. The host may give less, never more.
+    /// A scope this build does not know is accepted and dropped.
+    #[serde(with = "crate::grant::scope_set")]
+    pub scopes: BTreeSet<Scope>,
+}
+
+impl AccessRequest {
+    pub fn validate(&self) -> Result<(), RemoteError> {
+        if self.scopes.is_empty() {
+            return Err(invalid("A request for access asks for at least one scope."));
         }
         Ok(())
     }

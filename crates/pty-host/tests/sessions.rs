@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use pty_host::{
     Controller, ExitInfo, Holds, HostError, HostEvent, LaunchPlan, Numbered, OutputSeq, PtyHost,
-    SessionId, SessionState, TermSize,
+    SessionId, SessionState, TakeOver, TermSize,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -888,7 +888,7 @@ fn numbered_viewers_are_told_who_controls_and_when_a_hold_lapses_by_itself() {
     let phone = Controller::Leased {
         holder: "device:phone".into(),
     };
-    host.acquire(id, "device:phone", false).unwrap();
+    host.acquire(id, "device:phone", TakeOver::No).unwrap();
     assert_eq!(watching.controllers(), [Controller::Nobody, phone.clone()]);
     // Nobody renews it and nothing else happens: it lapses, and the viewer hears so anyway.
     watching.wait_until("the lease lapses", |v| v.controllers().len() == 3);
@@ -1105,7 +1105,7 @@ fn while_a_lease_is_held_no_terminal_is_asked_and_the_host_answers() {
     let (_, asked) = attach_answering(&host, &session.id, &capture, b"\x1b[9;9R");
     let watching = Numbering::default();
     watching.attach(&host, &session.id);
-    host.acquire(&session.id, "phone", false).unwrap();
+    host.acquire(&session.id, "phone", TakeOver::No).unwrap();
     wait_for_exit(&host, &events, &session.id);
 
     use std::sync::atomic::Ordering;
@@ -1140,7 +1140,7 @@ fn input_under_a_lease_is_written_once_in_order_until_someone_here_types() {
     attach_terminal(&host, &session.id, &capture);
     let id = &session.id;
 
-    let lease = host.acquire(id, "phone", false).unwrap().reference();
+    let lease = host.acquire(id, "phone", TakeOver::No).unwrap().reference();
     assert_eq!(
         host.controller(id).unwrap(),
         pty_host::Controller::Leased {
@@ -1170,7 +1170,7 @@ fn input_under_a_lease_is_written_once_in_order_until_someone_here_types() {
         Err(HostError::LeaseLost(_))
     ));
     assert!(matches!(
-        host.acquire(id, "phone", true),
+        host.acquire(id, "phone", TakeOver::Holder),
         Err(HostError::ControlHeld {
             by: pty_host::Controller::Local,
             ..
@@ -1215,7 +1215,7 @@ fn a_pointer_passing_or_focus_changing_here_takes_nothing_and_a_press_does() {
 
     // A phone in control keeps it. The program hears where the person's focus is, and nothing of
     // a pointer over a screen drawn at the phone's size.
-    let lease = host.acquire(id, "phone", false).unwrap().reference();
+    let lease = host.acquire(id, "phone", TakeOver::No).unwrap().reference();
     let phone = Controller::Leased {
         holder: "phone".into(),
     };
@@ -1250,7 +1250,7 @@ fn a_lease_holders_size_stands_until_control_comes_back_here() {
     let watching = Numbering::default();
     watching.attach(&host, id);
 
-    let lease = host.acquire(id, "phone", false).unwrap().reference();
+    let lease = host.acquire(id, "phone", TakeOver::No).unwrap().reference();
     host.resize_leased(id, &lease, size(40, 12)).unwrap();
     assert_eq!(current(), size(40, 12));
     // The window here is resized meanwhile: noted, not applied.
@@ -1265,7 +1265,7 @@ fn a_lease_holders_size_stands_until_control_comes_back_here() {
     ));
 
     // And taken back by typing here, the same.
-    let lease = host.acquire(id, "phone", false).unwrap().reference();
+    let lease = host.acquire(id, "phone", TakeOver::No).unwrap().reference();
     host.resize_leased(id, &lease, size(50, 15)).unwrap();
     host.write(id, b"\r").unwrap();
     assert_eq!(current(), size(100, 30));
@@ -1292,7 +1292,7 @@ fn an_exited_session_cannot_be_leased() {
     let session = host.spawn(shell("echo done")).unwrap();
     wait_for_exit(&host, &events, &session.id);
     assert!(matches!(
-        host.acquire(&session.id, "phone", false),
+        host.acquire(&session.id, "phone", TakeOver::No),
         Err(HostError::SessionExited(_))
     ));
 }
@@ -1313,7 +1313,7 @@ fn a_terminal_answering_a_query_does_not_take_control() {
         host.controller(&session.id).unwrap(),
         pty_host::Controller::Nobody
     );
-    host.acquire(&session.id, "phone", false).unwrap();
+    host.acquire(&session.id, "phone", TakeOver::No).unwrap();
     host.kill(&session.id).unwrap();
     wait_for_exit(&host, &events, &session.id);
 }

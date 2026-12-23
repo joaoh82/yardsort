@@ -51,6 +51,7 @@ interface SurfaceProps {
   /**
    * Whether the view sets the terminal's size by fitting it, or follows the size the source says.
    * A local PTY always fits; another computer's terminal fits only while this one has control.
+   * Until then the wheel and a click send it no keys: only typing takes control.
    */
   fits?: boolean;
   /** Whether typing goes to the source. Without it, keys, pastes and drops go nowhere. */
@@ -77,6 +78,7 @@ export function TerminalSurface({
   const refitRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     fitsRef.current = fits;
+    if (termRef.current) termRef.current.options.altClickMovesCursor = fits;
     refitRef.current?.();
   }, [fits]);
   const typingRef = useRef(typing);
@@ -100,6 +102,7 @@ export function TerminalSurface({
       scrollback: 10_000,
       theme: prefersLight.matches ? lightTheme : darkTheme,
       disableStdin: !typingRef.current,
+      altClickMovesCursor: fitsRef.current,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -144,6 +147,11 @@ export function TerminalSurface({
       }),
     );
     const isAgent = () => source.isAgent();
+
+    // With no scrollback, in `less` or an editor, xterm turns the wheel into arrow keys.
+    term.attachCustomWheelEventHandler(
+      () => fitsRef.current || term.buffer.active.type !== "alternate",
+    );
 
     term.attachCustomKeyEventHandler((event) => {
       // Watching only: the keys are this window's, and nothing goes to the terminal.

@@ -122,6 +122,7 @@ async fn main() -> Result<(), String> {
             tokens_per_minute: generous,
             offers_per_minute: generous,
             pairings_per_minute: generous,
+            access_per_minute: generous,
             tickets_per_minute: generous,
             notices_per_minute: generous,
             sync_per_minute: generous,
@@ -180,7 +181,9 @@ async fn main() -> Result<(), String> {
                 if let Some(connector) = connector.take() {
                     connector.stop().await;
                 }
-                Ok(Value::Null)
+                seen_offline(&client, &shared, &host)
+                    .await
+                    .map(|()| Value::Null)
             }
             Ok(command) if command["op"] == "hostOnline" => {
                 if connector.is_none() {
@@ -233,6 +236,28 @@ async fn connect(
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     Ok(connector)
+}
+
+/// Until the server says the host is offline, which it does a moment after the link is dropped.
+async fn seen_offline(client: &Client, shared: &Shared, host: &HostSummary) -> Result<(), String> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let page = client
+            .hosts(&shared.now().await?)
+            .await
+            .map_err(|e| e.to_string())?;
+        if !page
+            .hosts
+            .iter()
+            .any(|h| h.id == host.id && h.online == Some(true))
+        {
+            return Ok(());
+        }
+        if tokio::time::Instant::now() > deadline {
+            return Err("the server still says the host is online".into());
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 /// The push provider: it records each alert and sends nothing anywhere.

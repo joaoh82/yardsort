@@ -134,8 +134,13 @@ ssh -L <port>:127.0.0.1:<port> build-box
 The address you paste holds a one-time code that is worth nothing without a secret `sign-in` keeps to
 itself, so passing it through a clipboard gives nothing away.
 
+**Every device signed in to the same account can then use this computer**, to watch and to type. To
+answer each new one yourself, add `--ask-first`, or run
+[`yardsort-host ask-first on`](#asking-first) later. A computer already signed in before this choice
+existed goes on asking.
+
 Once signed in, `sign-in` prints the account it signed in to, by its email: a phone has to be signed
-in to the same account on the same server to pair. The identity provider asks which account to use
+in to the same account on the same server to reach it. The identity provider asks which account to use
 even when the browser is already signed in to one.
 
 Sign in while `yardsort-host serve` is stopped: one sign-in held by two programs gets it revoked at
@@ -449,16 +454,36 @@ yardsort-host pair
 ```
 
 Run in a terminal of your own on that computer, an SSH login say, it shows a QR code and a code to
-type, good once for five minutes. Enter it on the phone. When the phone asks, `pair` shows its name
+type, good once for five minutes. Enter it on the phone. The phone gets in, and `pair` says so:
+this computer lets in every device signed in to its account, unless you had it
+[ask first](#asking-first).
+
+A phone on the same account needs none of this unless this computer asks first: it asks by itself, as
+the desktop app does. A code is for a device this computer refused or took the access of.
+
+### Asking first
+
+```sh
+yardsort-host ask-first on    # a new device waits for your answer
+yardsort-host ask-first off   # every device of the account gets in
+```
+
+`status` says which it is. Asking first, `pair` shows the phone's name
 and what it asks for. When the phone asked to see workflow runs, watching includes reading them.
 It asks you: **Allow viewing**, **allow viewing and typing**, or **deny**. If you allow it, and
 the phone asked to approve or answer workflows, it then asks whether it may also do that. With
 more than one project, it then asks which ones it may reach,
 all of them if you just press Enter. Nothing is let in without your answer.
 
-The device can be a phone, or the desktop app on another computer, signed in under **Settings → Remote →
-Other computers** ([Reaching another computer](remote.md#reaching-another-computer)). The app asks to
-watch and to type, as a phone does, and `pair` asks the same questions it asks a phone.
+`ask-first off` lets a device already waiting in at once, and needs `serve` running and a terminal of
+your own, as `pair` does. `ask-first on` needs neither. The devices already let in stay as they are
+either way.
+
+The device can be a phone, or the desktop app on another computer
+([Reaching another computer](remote.md#reaching-another-computer)). The app asks to watch and to type, as
+a phone does, and `pair` asks the same questions it asks a phone. Signed in to the same account, the app
+asks by itself. When this computer asks first, run `pair` to answer: a request that is waiting is asked
+about at once, with no code to type.
 
 Or pair from the [dashboard](host-dashboard.md#remote)'s **Remote** tab, in a browser you signed in
 to it: the same code, QR code and questions, answered on the page.
@@ -483,12 +508,16 @@ to read them a code or answer them. For them:
 yardsort-host pair --review demo --page 0.0.0.0:8080
 ```
 
+It needs this computer to [ask first](#asking-first), and refuses to run otherwise: a computer that
+lets in every device of its account would let a reviewer reach all of it.
+
 It says what it will do and asks you to confirm (`--yes` skips the question), then keeps a code on
-offer until you stop it. Every device that enters one is let in at once, **to watch the one project
-named** (`demo` here, by the name or id `ys project list` shows), and nothing else: no other
+offer until you stop it. Every device signed in to the account is let in at once, **to watch the one
+project named** (`demo` here, by the name or id `ys project list` shows), and nothing else: no other
 project, no workflow decisions, and no typing unless you add `--typing`, and even then only for a
-device that asked to type. A code that is used or lapses is replaced by a new one, and each device
-let in is printed with its name.
+device that asked to type. A phone asks by itself once it signs in, so it needs no code; the code is
+for one with an older app, or one whose access was taken back. A code that is used or lapses is
+replaced by a new one, and each device let in is printed with its name.
 
 `--page` also serves the code on a web page at that address, with its QR code, refreshed every ten
 seconds: that page, and nothing else, for the reviewers to open from anywhere. Put it behind an
@@ -505,7 +534,7 @@ running in `tmux` or `screen`, so it outlasts your SSH login.
 **This is a guard, not a wall.** A program running as the same user can
 read everything the host can, its sign-in included. What the guard stops is an agent letting a device
 in by accident, or because something it read told it to: nothing an agent is given can approve a
-device.
+device, or turn asking first off.
 
 ```sh
 yardsort-host devices            # the devices let in

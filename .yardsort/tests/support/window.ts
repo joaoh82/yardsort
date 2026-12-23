@@ -99,23 +99,23 @@ const expectToSee = async (wanted: string) => {
   await until(`"${wanted}"`, async () => (await everything()).includes(wanted));
   console.log(`saw: ${wanted}`);
 };
-const fill = (placeholder: string, value: string) =>
+/** Settings → Remote with this computer signed out. */
+const SIGNED_OUT = "Sign in once on each computer and phone.";
+const connected = () => expectToSee("Connected to the relay.");
+/** Fill a field as typing does: `false` while it is not there. */
+const fillOnce = (placeholder: string, value: string) =>
   page(`(() => {
     const input = document.querySelector(${JSON.stringify(`input[placeholder="${placeholder}"]`)});
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(value)});
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    return Boolean(input);
-  })()`);
-const connected = () => expectToSee("Connected to the relay.");
-/** `fill`, within Settings → Remote → Other computers, whose fields look like the host's. */
-const fillOther = (placeholder: string, value: string) =>
-  page(`(() => {
-    const input = document.querySelector(${JSON.stringify(`section[aria-label="Other computers"] input[placeholder="${placeholder}"]`)});
     if (!input) return false;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(value)});
     input.dispatchEvent(new Event("input", { bubbles: true }));
     return true;
   })()`);
+/** The stand-in instead of the server the form begins with, which is the real one. */
+const chooseServer = async (server: string) => {
+  await click("Use another server…");
+  await until("the server field", () => fillOnce("https://remote.example.com", server));
+};
 /** Click the button whose accessible name begins with `label`. */
 const clickedNamed = (label: string) => `(() => {
   const button = [...document.querySelectorAll("button")].find(
@@ -139,8 +139,13 @@ const setField = (selector: string, value: string) =>
     field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
     return true;
   })()`);
-/** The other computers in the sidebar: a tree, each computer with its projects under it. */
-const TREE = `aside[aria-label="Projects"] [role="tree"][aria-label="Other computers"]`;
+/** The computers in the sidebar: a tree, this one first, each with its projects under it. */
+const TREE = `aside[aria-label="Projects"] [role="tree"][aria-label="Computers"]`;
+/** Who has control of the terminal in view: `here`, `nobody`, `local` or `device`. */
+const control = async () =>
+  String(
+    await page(`document.querySelector("[data-control]")?.getAttribute("data-control") ?? ""`),
+  );
 /**
  * Wait for the other computer called `name` to be online in the sidebar, and leave Settings. Its
  * row says `online`, or `watch only` when this computer is let watch there and not type.
@@ -214,6 +219,8 @@ switch (doing) {
   case "add-project": {
     // As adding a folder in the window does, without the system's folder picker. The inspector
     // does not wait for a promise, so its outcome is left on the window and looked for.
+    // What is left on a page that is still loading goes with it.
+    await until("the app", () => page(`Boolean(document.querySelector("button"))`));
     await page(
       `void (window.__added = "", window.__TAURI_INTERNALS__.invoke("project_open", { path: ${JSON.stringify(`${runDir}/${process.argv[5] ?? "repo"}`)}, initGit: false }).then(() => { window.__added = "added"; }, (e) => { window.__added = JSON.stringify(e); }))`,
     );
@@ -269,9 +276,18 @@ switch (doing) {
   case "turn-on": {
     const stood = await Bun.file(`${runDir}/stand-in.json`).text();
     await openRemote();
-    await fill("https://remote.example.com", JSON.parse(stood.split("\n")[0]).ready.server);
-    await fill("Workstation", "Smoke computer");
-    await click("Turn on and sign in");
+    await chooseServer(JSON.parse(stood.split("\n")[0]).ready.server);
+    await until("the name field", () => fillOnce("Workstation", "Smoke computer"));
+    // These tests answer the phone themselves: "let-it-in", below.
+    await until("asked before a device gets in", () =>
+      page(`(() => {
+        const label = [...document.querySelectorAll("label")].find((l) => l.textContent.includes("Ask here before a new device"));
+        const box = label?.querySelector("input");
+        if (box && !box.checked && !box.disabled) box.click();
+        return box?.checked === true;
+      })()`),
+    );
+    await click("Sign in");
     await connected();
     break;
   }
@@ -314,11 +330,12 @@ switch (doing) {
     );
     await click("Sign in again and delete");
     await expectToSee("Your account was deleted at the server");
-    await expectToSee("Turn on and sign in");
+    await expectToSee(SIGNED_OUT);
     break;
   }
   case "pairing-code": {
-    await click("Pair a device");
+    await page(clicked("Pair with a code…"));
+    await click("Show a code for another device");
     const code = await until("a pairing code", () =>
       page(`document.querySelector('[aria-label="Pairing code"]')?.textContent`),
     );
@@ -343,35 +360,37 @@ switch (doing) {
   case "sign-in-again":
     await click("Sign in again");
     await connected();
-    if ((await everything()).includes("None can reach this computer"))
-      throw new Error("It says no device can reach it.");
     await expectToSee("Smoke test phone");
     break;
   case "turn-off":
-    await click("Turn off");
-    await expectToSee("Turn on and sign in");
+    await click("Sign out");
+    await expectToSee(SIGNED_OUT);
     break;
   case "turn-on-again":
-    await click("Turn on and sign in");
+    await click("Sign in");
     await connected();
-    await expectToSee("None yet.");
     break;
   case "client-sign-in": {
     const stood = await Bun.file(`${runDir}/stand-in.json`).text();
     await openRemote();
     const server = JSON.parse(stood.split("\n")[0]).ready.server;
-    await until("the client's server field", () => fillOther("https://remote.example.com", server));
-    await until("the client's name field", () => fillOther("Laptop", "Smoke laptop"));
-    await click("Sign in to reach other computers");
-    await expectToSee("Signed in as Smoke laptop");
+    await chooseServer(server);
+    await until("the name field", () => fillOnce("Workstation", "Smoke laptop"));
+    await click("Sign in");
+    await until("signed in", async () =>
+      (await everything()).includes("This computer is Smoke laptop."),
+    );
+    console.log("saw: Signed in as Smoke laptop");
     break;
   }
   case "enter-code": {
+    // The host asks first, and was asked by this computer itself: the code answers that request.
     const code = (await Bun.file(`${runDir}/pairing-code`).text()).trim();
     await openRemote();
-    await until("the pairing code field", () => fillOther("ABCD-EFGH", code));
+    await click("Pair with a code…");
+    await until("the pairing code field", () => fillOnce("ABCD-EFGH", code));
     await click("Pair");
-    await expectToSee("waiting for its answer");
+    await expectToSee("It asks first. Say yes on that computer.");
     break;
   }
   case "sees-the-host": {
@@ -385,7 +404,7 @@ switch (doing) {
         "watch only",
       ),
     );
-    console.log(`saw: ${name}, online and watch only, under Other computers`);
+    console.log(`saw: ${name}, online and watch only, in the list of computers`);
     await until("its project and its workspace under it", async () => {
       const said = await textOf(`${TREE} [role="treeitem"][aria-label="${name}"]`);
       return said.includes("repo") && said.includes("smoke");
@@ -430,22 +449,15 @@ switch (doing) {
       throw error;
     }
     console.log(`saw: the shell on ${name}, watched`);
-    await until("who has control", async () =>
-      /has control\./.test(await textOf(`[aria-label="Control"]`)),
-    );
-    console.log(`saw: ${await textOf(`[aria-label="Control"]`)}`);
-    // It was running there already: its control is never taken without a press.
-    if (await page(clicked("Release"))) throw new Error("It had control before it was asked for.");
+    const who = await until("who has control", control);
+    // It was running there already: its control is never taken by looking at it.
+    if (who === "here") throw new Error("It had control before anything was typed.");
+    console.log(`saw: control is with ${who}`);
     break;
   }
-  case "takes-control-and-types": {
+  case "types-to-take-control": {
     // Here the last argument is the line to type.
     const line = runDir as string;
-    await click("Take control");
-    await until("control", async () =>
-      (await textOf(`[aria-label="Control"]`)).includes("This computer has control."),
-    );
-    console.log("saw: This computer has control.");
     // As the keyboard does: xterm reads its hidden field.
     const typed = await page(`(() => {
       const field = document.querySelector(".xterm-helper-textarea");
@@ -457,26 +469,20 @@ switch (doing) {
     })()`);
     if (!typed) throw new Error("No terminal to type into.");
     console.log(`typed: ${line}`);
+    await until("control", async () => (await control()) === "here");
+    console.log("saw: typing took control");
     break;
   }
   case "lost-control": {
     // Here the last argument is who took it.
     const who = runDir as string;
-    await expectToSee(`${who} took control.`);
+    await expectToSee(`${who} took over here. Type to take it back.`);
     // The phone's step has ended by now, and its control with it, so either may be said.
-    const status = await until("who has it", async () => {
-      const said = await textOf(`[aria-label="Control"]`);
-      return said.includes(`${who} has control.`) || said.includes("Nobody has control.")
-        ? said
-        : "";
+    const has = await until("who has it", async () => {
+      const said = await control();
+      return said === "device" || said === "nobody" ? said : "";
     });
-    console.log(`saw: ${status}`);
-    await until("Take control offered again", () =>
-      page(
-        `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Take control")`,
-      ),
-    );
-    console.log("saw: Take control, offered again");
+    console.log(`saw: ${who} took it; control is with ${has}`);
     break;
   }
   case "starts-there": {
@@ -500,9 +506,7 @@ switch (doing) {
       await until("the started agent's terminal", () =>
         page(`Boolean(document.querySelector(".xterm"))`),
       );
-      await until("control of what it started", async () =>
-        (await textOf(`[aria-label="Control"]`)).includes("This computer has control."),
-      );
+      await until("control of what it started", async () => (await control()) === "here");
     } catch (error) {
       console.log(`the window said: ${(await everything()).slice(0, 2000)}`);
       throw error;
@@ -517,9 +521,7 @@ switch (doing) {
     const name = runDir as string;
     try {
       await until("Resume, offered", () => page(clickedNamed("Resume ")));
-      await until("control of what it resumed", async () =>
-        (await textOf(`[aria-label="Control"]`)).includes("This computer has control."),
-      );
+      await until("control of what it resumed", async () => (await control()) === "here");
     } catch (error) {
       console.log(`the window said: ${(await everything()).slice(0, 2000)}`);
       throw error;
@@ -562,9 +564,7 @@ switch (doing) {
       await until("the started agent's terminal", () =>
         page(`Boolean(document.querySelector(".xterm"))`),
       );
-      await until("control of what it started", async () =>
-        (await textOf(`[aria-label="Control"]`)).includes("This computer has control."),
-      );
+      await until("control of what it started", async () => (await control()) === "here");
       await until("the new workspace under it in the sidebar", () =>
         page(
           `Boolean(document.querySelector(${JSON.stringify(`${TREE} [role="treeitem"][aria-label="${name}"] [role="treeitem"][aria-label="repo"] [role="treeitem"][aria-selected="true"]`)}))`,
@@ -660,9 +660,7 @@ switch (doing) {
     console.log("saw: a name, a model, an effort and a branch to choose, from its own lists");
     await click("Start");
     try {
-      await until("control of what it started", async () =>
-        (await textOf(`[aria-label="Control"]`)).includes("This computer has control."),
-      );
+      await until("control of what it started", async () => (await control()) === "here");
     } catch (error) {
       console.log(`the window said: ${(await everything()).slice(0, 2000)}`);
       throw error;
@@ -702,9 +700,7 @@ switch (doing) {
       break;
     }
     try {
-      await until("control of what it started", async () =>
-        (await textOf(`[aria-label="Control"]`)).includes("This computer has control."),
-      );
+      await until("control of what it started", async () => (await control()) === "here");
       await until("the clone under it in the sidebar", () =>
         page(
           `Boolean(document.querySelector(${JSON.stringify(`${TREE} [role="treeitem"][aria-label="${name}"] [role="treeitem"][aria-label="${project}"] [role="treeitem"][aria-selected="true"]`)}))`,
@@ -729,9 +725,7 @@ switch (doing) {
     const before = Number(await tabs());
     await until("New shell, offered", () => page(clickedNamed("New shell")));
     await until("another tab", async () => Number(await tabs()) > before, 60_000);
-    await until("control of the shell", async () =>
-      (await textOf(`[aria-label="Control"]`)).includes("This computer has control."),
-    );
+    await until("control of the shell", async () => (await control()) === "here");
     console.log(`saw: a shell on ${name} in ${workspace}, with control`);
     break;
   }

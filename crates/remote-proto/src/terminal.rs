@@ -162,8 +162,9 @@ pub struct DetachRequest {
 pub struct AcquireRequest {
     pub terminal: TerminalId,
     /// Take control from another device that holds it. Without this, a held terminal answers
-    /// `control_conflict`. A device can never take control from `Local` this way: the person at
-    /// the host releases it, or it lapses.
+    /// `control_conflict`. Another computer of the account takes it from `Local` too, on a host
+    /// from minor 17: the person at the host takes it back by typing. A phone never does, nor any
+    /// device on an older host: `Local` lapses there once that person stops typing.
     #[serde(default)]
     pub take_over: bool,
 }

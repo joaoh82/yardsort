@@ -14,7 +14,8 @@ use interprocess::local_socket::traits::Stream as _;
 use interprocess::local_socket::Stream;
 use pty_host::{
     AttachmentId, Controller, EventSink, HostError, HostEvent, LaunchPlan, Lease, LeaseRef,
-    NumberedSink, OutputSeq, OutputSink, Result, SessionId, SessionInfo, TermSize, TerminalHost,
+    NumberedSink, OutputSeq, OutputSink, Result, SessionId, SessionInfo, TakeOver, TermSize,
+    TerminalHost,
 };
 
 use crate::endpoint::Endpoint;
@@ -405,11 +406,12 @@ impl TerminalHost for DaemonClient {
         }
     }
 
-    fn acquire(&self, id: &SessionId, holder: &str, take_over: bool) -> Result<Lease> {
+    fn acquire(&self, id: &SessionId, holder: &str, take_over: TakeOver) -> Result<Lease> {
         self.expect_lease(Op::Acquire {
             session: id.clone(),
             holder: holder.to_owned(),
-            take_over,
+            take_over: take_over != TakeOver::No,
+            from_person: take_over == TakeOver::Anyone,
         })
     }
 
@@ -626,7 +628,7 @@ mod tests {
         };
         refused(client.attach_numbered(&id, Box::new(|_| true)).map(|_| ()));
         refused(client.controller(&id).map(|_| ()));
-        refused(client.acquire(&id, "phone", false).map(|_| ()));
+        refused(client.acquire(&id, "phone", TakeOver::No).map(|_| ()));
         refused(client.renew(&id, &lease).map(|_| ()));
         refused(client.release(&id, &lease));
         refused(client.input(&id, &lease, 1, "x", false));

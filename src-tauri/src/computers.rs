@@ -1,10 +1,7 @@
-//! Remote, the other way round: this computer reaching other hosts, as a phone does. Settings →
-//! Remote → Other computers signs it in as a client and pairs it by a host's code; the sidebar
-//! lists the hosts it is paired with, and each opens read-only. See [`remote_host::computer`] for
-//! what is kept where, and docs/design/35-remote-r4-r5.md §3, "The desktop as a client".
-//!
-//! **Apart from this computer as a host.** It is a second device at the server, with its own
-//! sign-in, and turning Remote on or off here leaves it be, and the other way round.
+//! The other computers on this computer's account, which it reaches as a phone does. Signing in, in
+//! Settings → Remote, is all it takes: it asks each for access by itself, and a pairing code is only
+//! for one that asks its person first, or that said no. See [`remote_host::computer`] for what is
+//! kept where, and docs/design/51-one-sign-in.md.
 //!
 //! **Nothing from another computer is taken for local.** What a host shows has no paths, and no
 //! command here touches the files, Git or terminals of this computer for it: the window shows it,
@@ -12,76 +9,30 @@
 
 use std::sync::Arc;
 
-use remote_client::SIGN_IN_TIMEOUT;
-use remote_host::account::{self, Failure};
-use remote_host::computer::{self, Computer, ComputerHome, HostView, Link, Paired};
-use remote_proto::account::{DeviceKind, NewDevice};
+use remote_host::account::Failure;
+use remote_host::computer::{self, Computer, HostView, Link, Paired};
 use remote_proto::pairing::GrantState;
 use remote_proto::{Platform, TerminalActivity, TerminalPurpose, WorkspaceKind};
 use serde::Serialize;
 use specta::Type;
 use tauri::{AppHandle, Manager};
-use tauri_plugin_opener::OpenerExt;
-use tauri_specta::Event;
 use yardsort_core::models::ModelChoice;
-use yardsort_core::remote::host::CredentialStore;
-use yardsort_core::store::Store;
 
 use crate::error::{IpcError, IpcResult};
+use crate::remote::AppHome;
 use crate::state::AppState;
 
-/// The client's session, its links to other hosts, and its sign-in waiting for the browser.
+/// The links to the other computers, and what each last showed.
 #[derive(Default)]
 pub struct ComputersState {
-    computer: Computer,
-    signing_in: std::sync::Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+    pub(crate) computer: Computer,
 }
 
-pub(crate) struct AppComputer(AppHandle);
-
-impl ComputerHome for AppComputer {
-    fn computer(&self) -> &Computer {
-        &self.0.state::<AppState>().inner().computers.computer
-    }
-
-    fn store(&self) -> &Store {
-        &self.0.state::<AppState>().inner().store
-    }
-
-    fn credentials(&self) -> account::Result<Box<dyn CredentialStore>> {
-        crate::remote::credentials()
-    }
-
-    fn client_name(&self) -> String {
-        format!(
-            "yardsort-desktop/{} ({})",
-            env!("CARGO_PKG_VERSION"),
-            platform_name()
-        )
-    }
-
-    fn changed(&self) {
-        let _ = OtherComputersChanged {}.emit(&self.0);
-    }
-
-    fn notifications_changed(&self) {
-        crate::notifications::changed(&self.0);
-    }
+pub(crate) fn home(app: &AppHandle) -> Arc<AppHome> {
+    Arc::new(AppHome::new(app))
 }
 
-fn platform_name() -> &'static str {
-    match Platform::current() {
-        Platform::Macos => "macos",
-        Platform::Windows => "windows",
-        _ => "linux",
-    }
-}
-
-pub(crate) fn home(app: &AppHandle) -> Arc<AppComputer> {
-    Arc::new(AppComputer(app.clone()))
-}
-
-/// Reach the hosts this computer is paired with, when it is signed in as a client. At start.
+/// Reach the account's other computers, when this one is signed in. At start.
 pub fn start(app: &AppHandle) {
     computer::start(&home(app));
 }
@@ -94,55 +45,44 @@ pub struct OtherComputersChanged {}
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct OtherComputers {
-    /// This computer as a client, when it is signed in as one.
-    pub client: Option<OtherClient>,
-    /// A sign-in is waiting for the browser.
-    pub signing_in: bool,
-    /// The hosts it asked to reach, by the server's word, by name.
+    /// This computer is signed in to an account.
+    pub signed_in: bool,
+    /// What this computer is called on the account, while it is signed in.
+    pub name: Option<String>,
+    /// The account's other computers, by the server's word, by name.
     pub hosts: Vec<OtherHost>,
     /// Why they could not be listed just now, in words for a person.
     pub problem: Option<String>,
     /// Signed out at the server: signing in again is the way back.
     pub signed_out: bool,
-    /// What to offer when signing in: the server this computer is a host on, and its name.
-    pub suggested_server_url: Option<String>,
-    pub suggested_name: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct OtherClient {
-    pub server_url: String,
-    pub name: String,
-    pub since: f64,
-    /// Who it signed in as, as the identity provider said; `None` when it would not say, or for
-    /// a sign-in from before this was kept.
-    pub email: Option<String>,
-}
-
-/// A host this computer asked to reach.
+/// Another computer on this one's account.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct OtherHost {
-    pub grant_id: String,
     pub host_id: String,
     pub name: String,
     pub pairing: OtherPairing,
     /// While let in: how its link stands.
     pub link: Option<OtherLink>,
+    /// Whether it is connected to the server now, when that says.
+    pub online: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum OtherPairing {
+    /// Not asked for access yet: it is away, or the server takes no such question.
+    NotAsked,
     /// Waiting for the person at that computer.
     Waiting,
-    /// Let in, to watch.
+    /// Let in.
     Paired,
     Refused,
     /// Nobody answered in time.
     Lapsed,
-    /// Taken back, there or here.
+    /// Taken back there.
     Revoked,
 }
 
@@ -378,17 +318,18 @@ fn link(link: &Link) -> OtherLink {
 
 fn host(paired: Paired) -> OtherHost {
     OtherHost {
-        grant_id: paired.grant.id.to_string(),
-        host_id: paired.grant.host.to_string(),
-        name: paired.grant.host_name,
-        pairing: match paired.grant.state {
-            GrantState::Pending => OtherPairing::Waiting,
-            GrantState::Approved => OtherPairing::Paired,
-            GrantState::Denied => OtherPairing::Refused,
-            GrantState::Expired => OtherPairing::Lapsed,
-            _ => OtherPairing::Revoked,
+        host_id: paired.host.id.to_string(),
+        name: paired.host.name,
+        pairing: match paired.grant.map(|g| g.state) {
+            None => OtherPairing::NotAsked,
+            Some(GrantState::Pending) => OtherPairing::Waiting,
+            Some(GrantState::Approved) => OtherPairing::Paired,
+            Some(GrantState::Denied) => OtherPairing::Refused,
+            Some(GrantState::Expired) => OtherPairing::Lapsed,
+            Some(_) => OtherPairing::Revoked,
         },
         link: paired.view.map(|view| link(&view.link)),
+        online: paired.host.online,
     }
 }
 
@@ -548,126 +489,37 @@ fn platform_label(platform: Platform) -> &'static str {
 
 fn status(app: &AppHandle) -> IpcResult<OtherComputers> {
     let state = app.state::<AppState>();
-    let state = state.inner();
-    let row = state
-        .store
-        .remote_computer()
-        .map_err(|e| IpcError::new("remote_store", e.to_string()))?;
-    let (hosts, problem) = if row.is_some() {
+    let store = &state.store;
+    let failed = |e: yardsort_core::store::StoreError| IpcError::new("remote_store", e.to_string());
+    let host_row = store.remote_host().map_err(failed)?;
+    let name = match host_row {
+        Some(row) => Some(row.name),
+        None => store.remote_computer().map_err(failed)?.map(|row| row.name),
+    };
+    let signed_in = name.is_some();
+    let (hosts, problem) = if signed_in {
         computer::paired(&home(app))
     } else {
         (vec![], None)
     };
-    let host_row = state.store.remote_host().ok().flatten();
-    let last = state.settings.get().remote;
-    let signing_in = state
-        .computers
-        .signing_in
-        .lock()
-        .map(|s| s.is_some())
-        .unwrap_or(false);
     Ok(OtherComputers {
-        client: row.map(|row| OtherClient {
-            server_url: row.server_url,
-            name: row.name,
-            since: row.signed_in_at as f64,
-            email: row.email,
-        }),
-        signing_in,
+        signed_in,
+        name,
         hosts: hosts.into_iter().map(host).collect(),
         signed_out: problem.as_ref().is_some_and(Failure::is_signed_out),
         problem: problem.map(|p| p.message),
-        suggested_server_url: host_row
-            .as_ref()
-            .map(|h| h.server_url.clone())
-            .or(last.server_url),
-        suggested_name: host_row.map(|h| h.name).or(last.name),
     })
 }
 
-/// This computer as a client of other hosts, and the hosts it asked to reach.
+/// The account's other computers, and this one's access to each.
 #[tauri::command]
 #[specta::specta]
 pub async fn other_computers(app: AppHandle) -> IpcResult<OtherComputers> {
     status(&app)
 }
 
-/// Sign in as a client: a device apart from this computer's host device, through the browser.
-#[tauri::command]
-#[specta::specta]
-pub async fn other_computers_sign_in(
-    app: AppHandle,
-    server_url: String,
-    name: String,
-) -> IpcResult<OtherComputers> {
-    let name = name.trim().to_owned();
-    let (client, server) = account::prepare(&server_url, &name).await.map_err(ipc)?;
-    let sign_in = client
-        .begin_sign_in()
-        .await
-        .map_err(|e| ipc(account::failed(e)))?;
-    let (cancel, cancelled) = tokio::sync::oneshot::channel();
-    {
-        let state = app.state::<AppState>();
-        let mut signing_in = state
-            .computers
-            .signing_in
-            .lock()
-            .map_err(|_| IpcError::internal("poisoned"))?;
-        if signing_in.is_some() {
-            return Err(IpcError::new(
-                "remote_busy",
-                "A sign-in is already waiting for the browser.",
-            ));
-        }
-        *signing_in = Some(cancel);
-    }
-    let finished = async {
-        app.opener()
-            .open_url(sign_in.url().as_str(), None::<&str>)
-            .map_err(|e| IpcError::new("remote_browser", e.to_string()))?;
-        let device = NewDevice {
-            name: name.clone(),
-            kind: DeviceKind::Computer,
-            platform: Platform::current(),
-        };
-        tokio::select! {
-            credentials = sign_in.finish(&client, device, SIGN_IN_TIMEOUT) => credentials.map_err(|e| ipc(account::failed(e))),
-            _ = cancelled => Err(IpcError::new("remote_cancelled", "Signing in was cancelled.")),
-        }
-    }
-    .await;
-    if let Ok(mut signing_in) = app.state::<AppState>().computers.signing_in.lock() {
-        signing_in.take();
-    }
-    let signed_in = finished?;
-    computer::sign_in(&home(&app), client, &server, &name, signed_in)
-        .await
-        .map_err(ipc)?;
-    status(&app)
-}
-
-/// Stop waiting for the browser.
-#[tauri::command]
-#[specta::specta]
-pub async fn other_computers_cancel(app: AppHandle) -> IpcResult<OtherComputers> {
-    if let Ok(mut signing_in) = app.state::<AppState>().computers.signing_in.lock() {
-        if let Some(cancel) = signing_in.take() {
-            let _ = cancel.send(());
-        }
-    }
-    status(&app)
-}
-
-/// Sign the client out, here and at the server. This computer as a host is left as it is.
-#[tauri::command]
-#[specta::specta]
-pub async fn other_computers_sign_out(app: AppHandle) -> IpcResult<OtherComputers> {
-    computer::sign_out(home(&app).as_ref()).await.map_err(ipc)?;
-    status(&app)
-}
-
-/// Ask the host showing `code` to let this computer watch it. Its person answers there.
+/// Ask the computer showing `code` to let this one in: the way into one that asks its person first,
+/// and back into one that said no.
 #[tauri::command]
 #[specta::specta]
 pub async fn other_computers_pair(app: AppHandle, code: String) -> IpcResult<OtherComputers> {
@@ -675,11 +527,11 @@ pub async fn other_computers_pair(app: AppHandle, code: String) -> IpcResult<Oth
     status(&app)
 }
 
-/// Stop reaching a host: the pairing is taken back at the server.
+/// Ask a computer for access once more, when nobody there answered in time.
 #[tauri::command]
 #[specta::specta]
-pub async fn other_computers_forget(app: AppHandle, grant_id: String) -> IpcResult<OtherComputers> {
-    computer::forget(&home(&app), &grant_id)
+pub async fn other_computers_ask(app: AppHandle, host_id: String) -> IpcResult<OtherComputers> {
+    computer::ask_again(&home(&app), &host_id)
         .await
         .map_err(ipc)?;
     status(&app)
@@ -694,14 +546,12 @@ pub async fn other_host(app: AppHandle, host_id: String) -> IpcResult<Option<Oth
         return Ok(None);
     };
     let (hosts, _) = computer::paired(&home);
-    let grant = hosts
-        .into_iter()
-        .find(|p| p.grant.host.as_str() == host_id)
-        .map(|p| p.grant);
-    let may_type = grant
+    let paired = hosts.into_iter().find(|p| p.host.id.as_str() == host_id);
+    let may_type = paired
         .as_ref()
+        .and_then(|p| p.grant.as_ref())
         .is_some_and(|g| g.scopes.contains(&remote_proto::Scope::TerminalControl));
-    let name = grant.map(|g| g.host_name).unwrap_or_default();
+    let name = paired.map(|p| p.host.name).unwrap_or_default();
     Ok(Some(view(&host_id, name, found, may_type)))
 }
 

@@ -21,6 +21,9 @@ pub enum NoticeCategory {
     /// An agent asked for something only a person can give it (a permission, so far), or
     /// finished a stretch of work that nobody has looked at.
     Agent,
+    /// A device signed in to the account. The server says this one itself: no computer submits
+    /// it, and only a phone that said it knows it is told ([`Self::since`]).
+    Device,
 }
 
 /// Every notice Yardsort sends: a category and one of its kinds.
@@ -34,7 +37,11 @@ pub const NOTICES: &[(NoticeCategory, &str)] = &[
     (NoticeCategory::Workflow, "approval"),
     (NoticeCategory::Agent, "approval"),
     (NoticeCategory::Agent, "finished"),
+    (NoticeCategory::Device, DEVICE_JOINED),
 ];
+
+/// The one kind of a [`NoticeCategory::Device`] notice.
+pub const DEVICE_JOINED: &str = "joined";
 
 impl NoticeCategory {
     /// The path segment of its deep link.
@@ -46,7 +53,22 @@ impl NoticeCategory {
             Self::DesktopUpdate => "desktop-update",
             Self::Workflow => "workflow",
             Self::Agent => "agent",
+            Self::Device => "device",
         }
+    }
+
+    /// The protocol minor a phone has to speak to be told of this category, 0 for any. An app
+    /// from before a category cannot open its notice, and says something is wrong instead.
+    pub fn since(self) -> u16 {
+        match self {
+            Self::Device => crate::ACCESS_MINOR,
+            _ => 0,
+        }
+    }
+
+    /// Whether a computer may submit it, rather than the server alone.
+    pub fn from_a_computer(self) -> bool {
+        self != Self::Device
     }
 
     /// The event key prefix this category uses.
@@ -58,6 +80,7 @@ impl NoticeCategory {
             Self::DesktopUpdate => "desktop-update:",
             Self::Workflow => "workflow:",
             Self::Agent => "agent:",
+            Self::Device => "device:",
         }
     }
 
@@ -116,6 +139,10 @@ pub enum PushPlatform {
 pub struct PushRegistration {
     pub platform: PushPlatform,
     pub token: String,
+    /// The protocol minor the app speaks: which notices it can open ([`NoticeCategory::since`]).
+    /// Absent from an app from before minor 17, and left out to a server that would refuse it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minor: Option<u16>,
 }
 
 impl PushRegistration {
@@ -145,6 +172,9 @@ pub struct NotificationPreferences {
     /// from before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_finished: Option<bool>,
+    /// A device that signed in to the account. Absent both ways as `agent` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<bool>,
 }
 
 impl Default for NotificationPreferences {
@@ -158,6 +188,7 @@ impl Default for NotificationPreferences {
             workflow: true,
             agent: Some(true),
             agent_finished: Some(true),
+            device: Some(true),
         }
     }
 }
@@ -177,6 +208,7 @@ impl NotificationPreferences {
             NoticeCategory::Workflow => self.workflow,
             NoticeCategory::Agent if kind == "finished" => self.agent_finished.unwrap_or(true),
             NoticeCategory::Agent => self.agent.unwrap_or(true),
+            NoticeCategory::Device => self.device.unwrap_or(true),
         }
     }
 }
@@ -235,6 +267,24 @@ mod tests {
         assert!(!NoticeCategory::Agent.allows("question"));
         assert!(!NoticeCategory::Task.allows("finished"));
         assert!(!NoticeCategory::Workflow.allows(""));
+    }
+
+    #[test]
+    fn a_phone_from_before_a_category_is_not_told_of_it() {
+        let older: PushRegistration =
+            serde_json::from_str(r#"{"platform":"apns","token":"abc"}"#).unwrap();
+        assert_eq!(older.minor, None);
+        // Not said, it is not sent: a server from before the field would refuse it.
+        assert!(!serde_json::to_string(&older).unwrap().contains("minor"));
+        assert_eq!(NoticeCategory::Device.since(), 17);
+        assert_eq!(NoticeCategory::Agent.since(), 0);
+        // Its words are the server's alone.
+        for (category, _) in NOTICES {
+            assert_eq!(
+                category.from_a_computer(),
+                *category != NoticeCategory::Device
+            );
+        }
     }
 
     #[test]

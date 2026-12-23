@@ -524,6 +524,9 @@ fn pairing_messages_match_their_fixtures() {
     assert!(normalize_code(offer.code.expose()).is_some());
     let request: PairingRequest = pinned("pairing-request.json");
     assert!(request.validate().is_ok());
+    let access: AccessRequest = pinned("pairing-access.json");
+    assert!(access.validate().is_ok());
+    assert_eq!(access.scopes, request.scopes);
     let page: GrantPage = pinned("pairing-grants.json");
     assert_eq!(page.grants[0].state, GrantState::Approved);
     assert_eq!(page.grants[1].state, GrantState::Pending);
@@ -551,6 +554,8 @@ fn relay_messages_and_events_match_their_fixtures() {
     assert!(matches!(notice, HostNotice::PairingRequested { .. }));
     let notice: HostNotice = pinned("relay-notice-sync.json");
     assert_eq!(notice, HostNotice::SyncChanged);
+    let notice: HostNotice = pinned("relay-notice-devices.json");
+    assert_eq!(notice, HostNotice::DevicesChanged);
     // A newer server's notice reads as one to ignore, not as a broken link.
     let newer: HostNotice = serde_json::from_str(r#"{"kind":"hostRenamed","name":"x"}"#).unwrap();
     assert_eq!(newer, HostNotice::Unknown);

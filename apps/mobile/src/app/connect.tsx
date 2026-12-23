@@ -123,8 +123,8 @@ export default function Connect() {
           <Body>You sign in with {issuerHost(found.description.issuer)}.</Body>
           <Body>
             Your account here is this server’s own. It is not linked to an account on any other
-            server, even one with the same email address. A computer lets this phone in only after
-            you say yes at that computer.
+            server, even one with the same email address. Every computer signed in to it lets this
+            phone in, unless you set that computer to ask first.
           </Body>
           <Body>
             Whoever runs this server can see what passes through it, your terminals and what you

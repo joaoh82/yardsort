@@ -2,7 +2,7 @@
 //!
 //! A session has one controller at a time. The person at the computer is [`Controller::Local`]:
 //! anything typed through [`crate::PtyHost::write`] or [`crate::PtyHost::paste`] takes control
-//! at once, whoever held it, because the person in front of the machine always wins. Otherwise
+//! at once, whoever held it, because the person in front of the machine always can. Otherwise
 //! control is a **lease** that someone asks for, renews, and gives back — in practice a device
 //! reached through the remote connector, which is why the host knows a holder only as an opaque
 //! name. Each change of hands bumps the session's generation, so a holder that lost control
@@ -45,6 +45,17 @@ impl Default for Holds {
             lease: LEASE_TTL,
         }
     }
+}
+
+/// From whom an [`crate::PtyHost::acquire`] may take control, when somebody has it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TakeOver {
+    /// From nobody: refused while anyone else has control.
+    No,
+    /// From another lease holder, never from the person at the computer.
+    Holder,
+    /// From anyone, the person at the computer too. Typing here takes it back at once.
+    Anyone,
 }
 
 /// A holder's name is a device id in practice; this is far more than one needs.
@@ -221,20 +232,24 @@ impl Control {
         took
     }
 
-    /// Hand `holder` a lease, if nobody else has control. With `take_over`, take it from another
-    /// lease holder — but never from the person at the computer.
+    /// Hand `holder` a lease, if nobody else has control, or `take_over` says it may be taken
+    /// from who has.
     pub(crate) fn acquire(
         &mut self,
         holder: &str,
-        take_over: bool,
+        take_over: TakeOver,
         now: Instant,
     ) -> Result<Lease, Refusal> {
         if holder.is_empty() || holder.len() > MAX_HOLDER || holder.chars().any(char::is_control) {
             return Err(Refusal::BadHolder);
         }
         match self.controller(now) {
-            Controller::Local => return Err(Refusal::Held(Controller::Local)),
-            Controller::Leased { holder: other } if other != holder && !take_over => {
+            Controller::Local if take_over != TakeOver::Anyone => {
+                return Err(Refusal::Held(Controller::Local));
+            }
+            Controller::Leased { holder: other }
+                if other != holder && take_over == TakeOver::No =>
+            {
                 return Err(Refusal::Held(Controller::Leased { holder: other }));
             }
             // Nobody, a take-over, or the same holder asking again — after a reconnect, say.
@@ -354,7 +369,7 @@ mod tests {
     fn a_lease_is_had_by_asking_and_kept_by_renewing() {
         let mut control = Control::default();
         let t0 = Instant::now();
-        let lease = control.acquire("phone", false, t0).unwrap();
+        let lease = control.acquire("phone", TakeOver::No, t0).unwrap();
         assert_eq!(lease.ttl_ms, 30_000);
         assert_eq!(lease.renew_every_ms, 10_000);
         assert_eq!(
@@ -379,7 +394,10 @@ mod tests {
     fn input_is_written_once_in_order_and_never_after_a_gap() {
         let mut control = Control::default();
         let t0 = Instant::now();
-        let lease = control.acquire("phone", false, t0).unwrap().reference();
+        let lease = control
+            .acquire("phone", TakeOver::No, t0)
+            .unwrap()
+            .reference();
         assert_eq!(control.input(&lease, 1, t0), Ok(Delivery::Fresh));
         assert_eq!(control.input(&lease, 2, t0), Ok(Delivery::Fresh));
         assert_eq!(control.input(&lease, 2, t0), Ok(Delivery::Repeat));
@@ -443,7 +461,7 @@ mod tests {
     fn typing_here_takes_control_at_once_and_the_old_lease_types_no_more() {
         let mut control = Control::default();
         let t0 = Instant::now();
-        let lease = control.acquire("phone", false, t0).unwrap();
+        let lease = control.acquire("phone", TakeOver::No, t0).unwrap();
         assert!(control.local_input(t0), "it was taken from the lease");
         assert_eq!(control.controller(t0), Controller::Local);
         assert_eq!(control.input(&lease.reference(), 1, t0), Err(Refusal::Lost));
@@ -451,36 +469,63 @@ mod tests {
         assert!(!control.release(&lease.reference(), t0));
         // And nobody can lease it while the person here is typing, take-over or not.
         assert_eq!(
-            control.acquire("phone", true, later(t0, Duration::from_secs(29))),
+            control.acquire(
+                "phone",
+                TakeOver::Holder,
+                later(t0, Duration::from_secs(29))
+            ),
             Err(Refusal::Held(Controller::Local))
         );
         // Once they stop for long enough, it is free again.
         let free = later(t0, LOCAL_HOLD);
         assert_eq!(control.controller(free), Controller::Nobody);
-        let again = control.acquire("phone", false, free).unwrap();
+        let again = control.acquire("phone", TakeOver::No, free).unwrap();
         assert!(again.generation > lease.generation);
         assert!(!control.local_input(later(free, LEASE_TTL)), "lapsed first");
+    }
+
+    #[test]
+    fn who_may_take_it_from_anyone_takes_it_from_the_person_here_and_they_type_it_back() {
+        let mut control = Control::default();
+        let t0 = Instant::now();
+        control.local_input(t0);
+        let lease = control.acquire("laptop", TakeOver::Anyone, t0).unwrap();
+        assert_eq!(
+            control.input(&lease.reference(), 1, t0),
+            Ok(Delivery::Fresh)
+        );
+        assert!(control.local_input(t0), "typing here takes it back at once");
+        assert_eq!(control.input(&lease.reference(), 2, t0), Err(Refusal::Lost));
+        // From another lease holder as well.
+        control.acquire("phone", TakeOver::Anyone, t0).unwrap();
+        control.acquire("laptop", TakeOver::Anyone, t0).unwrap();
+        assert_eq!(
+            control.controller(t0),
+            Controller::Leased {
+                holder: "laptop".into()
+            }
+        );
     }
 
     #[test]
     fn another_holder_must_ask_to_take_over_and_then_the_first_is_out() {
         let mut control = Control::default();
         let t0 = Instant::now();
-        let first = control.acquire("phone", false, t0).unwrap();
+        let first = control.acquire("phone", TakeOver::No, t0).unwrap();
         assert_eq!(
-            control.acquire("tablet", false, t0),
+            control.acquire("tablet", TakeOver::No, t0),
             Err(Refusal::Held(Controller::Leased {
                 holder: "phone".into()
             }))
         );
-        let second = control.acquire("tablet", true, t0).unwrap();
+        let second = control.acquire("tablet", TakeOver::Holder, t0).unwrap();
         assert_eq!(control.input(&first.reference(), 1, t0), Err(Refusal::Lost));
         assert_eq!(
             control.input(&second.reference(), 1, t0),
             Ok(Delivery::Fresh)
         );
         // The same holder asking again gets a new lease, and its old one stops counting.
-        let third = control.acquire("tablet", false, t0).unwrap();
+        let third = control.acquire("tablet", TakeOver::No, t0).unwrap();
         assert_eq!(
             control.input(&second.reference(), 2, t0),
             Err(Refusal::Lost)
@@ -495,7 +540,10 @@ mod tests {
     fn a_released_lease_frees_the_session_and_a_stale_reference_does_nothing() {
         let mut control = Control::default();
         let t0 = Instant::now();
-        let lease = control.acquire("phone", false, t0).unwrap().reference();
+        let lease = control
+            .acquire("phone", TakeOver::No, t0)
+            .unwrap()
+            .reference();
         let forged = LeaseRef {
             id: lease.id.clone(),
             generation: lease.generation + 1,
@@ -513,7 +561,7 @@ mod tests {
         let t0 = Instant::now();
         for bad in ["", "a\nb", "\u{1b}[31m", &"x".repeat(MAX_HOLDER + 1)] {
             assert_eq!(
-                control.acquire(bad, false, t0),
+                control.acquire(bad, TakeOver::No, t0),
                 Err(Refusal::BadHolder),
                 "{bad:?}"
             );

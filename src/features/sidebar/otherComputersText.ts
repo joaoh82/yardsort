@@ -3,6 +3,8 @@ import type { OtherHost, OtherLink } from "@/lib/ipc";
 /** Where a pairing stands, in a few words, with the link when there is one. */
 export function pairingText(host: OtherHost): string {
   switch (host.pairing) {
+    case "notAsked":
+      return host.online === false ? "offline" : "not let in yet";
     case "waiting":
       return "waiting for its answer";
     case "refused":
@@ -12,7 +14,7 @@ export function pairingText(host: OtherHost): string {
     case "revoked":
       return "taken back";
     case "paired":
-      return host.link ? linkText(host.link) : "watches";
+      return host.link ? linkText(host.link) : "let in";
   }
 }
 

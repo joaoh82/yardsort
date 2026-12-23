@@ -105,8 +105,8 @@
             <p id="server-account" hidden></p>
             <form id="server-form" class="form" hidden>
               <p class="muted">
-                Sign this computer in as a host, so the devices you pair with it reach it. You sign
-                in at the server in a browser, as yourself.
+                Sign this computer in, and every device signed in to the same account can use it, to
+                watch and to type. You sign in at the server in a browser, as yourself.
               </p>
               <label>
                 Server
@@ -167,11 +167,14 @@
           </article>
 
           <article id="pair-card" class="card" hidden>
-            <h2>Pair a device</h2>
-            <p class="muted">
-              Let a phone, or the Yardsort app on another computer, reach this one. It asks with a
-              code; you say what it may do. Nothing is let in without your answer.
-            </p>
+            <h2>Devices</h2>
+            <div class="choices">
+              <label class="check">
+                <input id="ask-first" type="checkbox" />
+                Ask here before a new device gets in
+              </label>
+            </div>
+            <p id="ask-first-says" class="muted"></p>
             <div id="pair-view"></div>
             <p id="pair-error" class="error" role="alert" hidden></p>
           </article>

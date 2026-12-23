@@ -122,12 +122,21 @@ export default function Notifications() {
                   onPress={() => toggle({ agentFinished: !preferences.agentFinished })}
                 />
               )}
+              {preferences.device === undefined ? null : (
+                <Row
+                  title="New devices"
+                  checked={preferences.device}
+                  disabled={preferences.muted}
+                  onPress={() => toggle({ device: !preferences.device })}
+                />
+              )}
             </Group>
             <Body muted>
               A notification opens the item here. An agent that asks for a permission opens its
               terminal, where you can take control and answer. One that finished opens its
-              conversation, and is told of only when nobody looked at it within a few seconds. You
-              install an update on the computer.
+              conversation, and is told of only when nobody looked at it within a few seconds. One
+              about a device that signed in to your account opens your devices, where you can remove
+              it. You install an update on the computer.
             </Body>
           </Section>
         </>

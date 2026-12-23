@@ -198,8 +198,9 @@ It is modeled on tools like Conductor and Superset, with the requirement they do
   requests with what needs attention. `ys workspace delete` removes one when the work is
   done, keeping the branch. Every command takes `--json`.
 - **Remote, still under development.** Reach this computer's workspaces and terminals from your
-  phone, and start new ones there, through a Yardsort server you sign in to. It stays off, and connects to nothing, until you
-  turn it on, and a device gets in only if you say yes at this computer. The phone can be told
+  phone, and start new ones there, through a Yardsort server you sign in to. Sign in once on each
+  computer and phone, and each can use every computer on your account; a computer can also ask you
+  before a new device gets in. It connects to nothing until you sign in. The phone can be told
   about a task, a review, a failure, a desktop update, a workflow question or approval, an
   agent that needs you, or one that finished while nobody looked. The
   notification opens that item. You can answer or approve a workflow on the phone while this
@@ -226,9 +227,8 @@ It is modeled on tools like Conductor and Superset, with the requirement they do
   in to with a one-time link from a terminal there, reached over an SSH forward or a rustunnel
   tunnel you turn on. The app can serve the same page, and
   does not until you turn it on. The desktop app can
-  reach another computer the same way: its projects and workspaces in the sidebar under that
-  computer, opened like your own, with its terminals to watch and, once you have control, to type
-  into. New work starts there from the same composer, by choosing the computer in its title, and
+  reach another computer the same way: the sidebar lists your computers, this one first, each with
+  its projects and workspaces, opened like your own, with its terminals to watch and to type into. New work starts there from the same composer, by choosing the computer in its title, and
   an ended conversation can be resumed there. A workspace there shows its changes and files,
   read-only, and you can commit, push, and open or merge its pull request, which that computer
   does as itself. Turn on **Sync** for a project and your computers share it: its approved notes
@@ -532,8 +532,8 @@ doing and how its pull request stands, read a conversation as a chat at the phon
 Claude Code when it asks to run a command, let a waiting smoke test run, and start new work, away
 from your desk. A bell lists what needs you and what finished on every computer, and the phone is
 told when an agent finishes while nobody is looking. The agents run on the computer, so they keep going whatever happens to the
-connection. The phone gets in only through a server you sign in to, and only after you say yes at
-the computer.
+connection. Sign in on the phone and on each computer, to the same server and account, and the phone
+has them all; a computer can also ask you before a new device gets in.
 
 **The app is invite only for now, and will be in the app stores in a few weeks.**
 [Write to us](mailto:hello@yardsort.sh) if you would like to try it before then. It is part of

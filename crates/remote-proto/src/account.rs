@@ -180,6 +180,14 @@ pub enum DeviceKind {
     Other,
 }
 
+impl DeviceKind {
+    /// Whether agents can run on it, so that it may register as a host. A computer signs in
+    /// once, to reach and to be reached, whichever of the two it signed in for first.
+    pub fn is_computer(self) -> bool {
+        matches!(self, Self::Computer | Self::Host)
+    }
+}
+
 /// What a device holds after signing in or refreshing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

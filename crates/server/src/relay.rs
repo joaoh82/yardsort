@@ -380,6 +380,20 @@ impl Relay {
         }
     }
 
+    /// Tell every host of `account` with a link here that the account's devices changed.
+    pub fn tell_devices(&self, account: &AccountId) {
+        let links: Vec<_> = lock(&self.hub.hosts)
+            .values()
+            .filter(|link| link.account == *account)
+            .cloned()
+            .collect();
+        let text = serde_json::to_vec(&HostNotice::DevicesChanged).expect("serialises");
+        for link in links {
+            link.out
+                .push(link_message(&LinkFrame::Text(NOTICE_CHANNEL, &text)));
+        }
+    }
+
     /// Take `link` away, if it is still the host's current one, and close its devices.
     fn detach_host(&self, link: &HostLink) {
         {
@@ -546,7 +560,7 @@ impl<R: Records> ControlService<R> {
             .ok_or_else(RemoteError::not_found)?;
         let role = match request {
             TicketRequest::Host { protocol, .. } => {
-                if caller.kind != DeviceKind::Host || host.device != caller.device {
+                if !caller.kind.is_computer() || host.device != caller.device {
                     return Err(RemoteError::not_found());
                 }
                 self.records
@@ -564,12 +578,6 @@ impl<R: Records> ControlService<R> {
                 }
             }
             TicketRequest::Device { .. } => {
-                if caller.kind == DeviceKind::Host {
-                    return Err(RemoteError::new(
-                        ErrorCode::Forbidden,
-                        "A host token cannot open a device channel.",
-                    ));
-                }
                 let grant = self
                     .records
                     .grants(
@@ -633,6 +641,20 @@ impl<R: Records> ControlService<R> {
         Ok(place
             .filter(|p| now - p.seen_at <= PLACE_LAPSES_AFTER_MS && p.instance != hub.instance.0)
             .and_then(|p| Instance::new(p.instance).ok()))
+    }
+
+    /// Whether `host`'s link is open, on this instance or another that noted it lately.
+    pub(crate) async fn is_linked(&self, host: &HostId) -> Result<bool, RemoteError> {
+        if self.relay.connected(host) {
+            return Ok(true);
+        }
+        if self.relay.hub.routing == Routing::Single {
+            return Ok(false);
+        }
+        let place = self.records.link_place(host).await.map_err(unreadable)?;
+        Ok(place.is_some_and(|p| {
+            p.instance != self.relay.hub.instance.0 && now_ms() - p.seen_at <= PLACE_LAPSES_AFTER_MS
+        }))
     }
 
     /// Serve one relay socket, from its first message to its close.
@@ -1102,6 +1124,10 @@ pub(crate) fn start_rechecks<R: Records + 'static>(service: Arc<ControlService<R
                     }
                     Some(Ok(Signal::Synced(host))) => {
                         service.relay.tell_synced(&host);
+                        Vec::new()
+                    }
+                    Some(Ok(Signal::Devices(account))) => {
+                        service.relay.tell_devices(&account);
                         Vec::new()
                     }
                     // The journal's own task hears it (`crate::journal`).

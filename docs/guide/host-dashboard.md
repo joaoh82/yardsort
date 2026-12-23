@@ -100,7 +100,7 @@ under your home and your workspaces are. Below, the projects there.
 
 ### Remote
 
-![The dashboard's Remote tab: the host signed in to a server with a button to sign it out, and a phone asking to watch and type, with whether to let it type, the projects it may reach, and Let it in or Turn it away](../images/host-dashboard-remote.png)
+![The dashboard's Remote tab: the host signed in to a server with its account and a button to sign it out, asking first before a new device gets in, and a phone asking to watch and type, with whether to let it type, the projects it may reach, and Let it in or Turn it away](../images/host-dashboard-remote.png)
 
 On a computer with no screen, what `yardsort-host sign-in`, `sign-out` and `pair` do at a
 terminal. In the app it only says to use the window: **Settings → Remote** does all of it there.
@@ -117,14 +117,20 @@ browser. Once the address is taken, the sign-in is finished rather than stopped 
 takes a moment, and **Cancel** says so: sign out afterwards if it was not wanted.
 
 Signed in, it says as whom and how the link is, and **Account:**, the email the computer signed
-in as. A device must be signed in to the same account to pair with it; a computer signed in before
+in as. Only a device signed in to the same account can reach it; a computer signed in before
 the account was kept says it is not known, until its next sign-in. **Sign out of the server**
 removes the computer at the server, after asking. Every device paired with it loses it; what runs there keeps
 running.
 
+**Devices.** Every device signed in to that account can use the computer, to watch and to type,
+unless **Ask here before a new device gets in** is ticked. Turning it off asks you to confirm, and
+lets in a device waiting at that moment. It is what
+[`yardsort-host ask-first`](headless-host.md#asking-first) sets.
+
 **Pairing a device.** **Show a pairing code** shows a QR code and the code to type, good once for
 five minutes, as `pair` does. Scan it or type it on the phone, or in the app on another computer.
-When the device asks, the page says its name and what it asks for. Tick **Let it type** if it
+The page says when it was let in. A device already waiting for an answer, which it can do with no
+code, shows as soon as you press the button. When the computer asks first, the page says its name and what it asks for. Tick **Let it type** if it
 asked to type and you want it to, **Let it approve or answer workflows** if it asked for that,
 and, with more than one project, the projects it may reach. Then **Let it in** or **Turn it
 away**. Nothing is let in without that answer. **Stop** takes the code back. A device you do

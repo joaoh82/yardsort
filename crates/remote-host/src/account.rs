@@ -7,9 +7,11 @@
 //! signs the host out (docs/design/27-remote-r2.md §3). So whatever approves, revokes or pairs has
 //! to go through the process that holds [`Remote`], never hold a copy of the credential.
 //!
-//! **Nothing here decides by itself.** [`answer`] carries a person's answer to the server; what
-//! calls it is the window, or the operator at a headless host's own terminal. Nothing an agent is
-//! given reaches it.
+//! **Who lets a device in is this computer's setting** ([`asks_first`]). Asking first, a person
+//! does: [`answer`] carries their answer to the server, and what calls it is the window, or the
+//! operator at a headless host's own terminal. Otherwise a device of this account that asks is
+//! let in here, with everything, and the person is told ([`Home::let_in`]). Nothing an agent is
+//! given answers a device or changes the setting.
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
@@ -52,6 +54,11 @@ pub trait Home: Send + Sync + 'static {
     /// A device asks to be let in, and the server has it waiting: tell the person here. Never
     /// answers it.
     fn asked(&self, request: Request);
+    /// A device of this account was let in without asking: tell the person here, which is how
+    /// one that is not theirs is seen.
+    fn let_in(&self, _device: LetIn) {}
+    /// A device joined the account, left it, or was signed out.
+    fn devices_changed(&self) {}
     /// Sync changed something a person sees here: a project stopped syncing, an op was refused,
     /// a pass failed or recovered.
     fn synced(&self) {}
@@ -60,7 +67,7 @@ pub trait Home: Send + Sync + 'static {
 /// The host's session with its server, and the link to the server's relay.
 #[derive(Default)]
 pub struct Remote {
-    session: tokio::sync::Mutex<Option<Session>>,
+    pub(crate) session: tokio::sync::Mutex<Option<Session>>,
     connector: Mutex<Option<Connector>>,
     /// Hands queued phone notices to the server. One for the life of the process.
     notices: Mutex<Option<tokio::task::JoinHandle<()>>>,
@@ -69,6 +76,10 @@ pub struct Remote {
     /// Held by a sync pass, and by linking and stopping, so that one never runs while another
     /// has a request out: a stop must not forget a project whose create is on its way.
     sync_turn: tokio::sync::Mutex<()>,
+    /// Held while a device is answered and kept here, and while the devices here are brought in
+    /// line with the server's list: a list from before the answer would take the device off
+    /// again. A device that signs in brings both at once.
+    grants_turn: tokio::sync::Mutex<()>,
 }
 
 impl Remote {
@@ -145,6 +156,14 @@ pub struct Request {
     pub expires_in_ms: u32,
 }
 
+/// A device this host let in by itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LetIn {
+    pub grant_id: String,
+    pub device_id: String,
+    pub device_name: String,
+}
+
 /// The host's person's answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answer {
@@ -212,7 +231,7 @@ fn store_failed(error: impl std::fmt::Display) -> Failure {
     Failure::new("remote_store", error.to_string())
 }
 
-fn keep_refresh(
+pub(crate) fn keep_refresh(
     home: &impl Home,
     device: &str,
     refresh: &Secret,
@@ -222,14 +241,14 @@ fn keep_refresh(
         .set(&refresh_entry(device), refresh)
 }
 
-fn forget_refresh(home: &impl Home, device: &str) -> std::result::Result<(), String> {
+pub(crate) fn forget_refresh(home: &impl Home, device: &str) -> std::result::Result<(), String> {
     home.credentials()
         .map_err(|e| e.message)?
         .delete(&refresh_entry(device))
 }
 
 /// An access credential, keeping any new refresh credential under the session's device.
-async fn access(home: &impl Home, session: &mut Session) -> Result<Secret> {
+pub(crate) async fn access(home: &impl Home, session: &mut Session) -> Result<Secret> {
     let device = session.device.clone();
     session
         .access(|refresh| keep_refresh(home, device.as_str(), refresh))
@@ -449,35 +468,148 @@ impl<H: Home> Serving for HomeServing<H> {
         self.0.serve(f);
     }
 
-    fn told(&self, notice: HostNotice) {
-        if notice == HostNotice::SyncChanged {
-            crate::sync::wake(self.0.as_ref());
-            return;
-        }
-        let HostNotice::PairingRequested { grant } = notice else {
-            return;
-        };
+    fn linked(&self) {
         let home = self.0.clone();
-        // On the link's own task, which must not wait on the server.
         tokio::spawn(async move {
-            if let Err(error) = asked(home.as_ref(), &grant).await {
-                crate::log::note(&format!("remote: a pairing request: {}", error.message));
+            if let Err(error) = catch_up(home.as_ref()).await {
+                crate::log::note(&format!("remote: who asked meanwhile: {}", error.message));
             }
         });
     }
+
+    fn told(&self, notice: HostNotice) {
+        let home = self.0.clone();
+        // On the link's own task, which must not wait on the server.
+        match notice {
+            HostNotice::SyncChanged => crate::sync::wake(home.as_ref()),
+            HostNotice::PairingRequested { grant } => {
+                tokio::spawn(async move {
+                    if let Err(error) = hear(home.as_ref(), &grant).await {
+                        crate::log::note(&format!("remote: a pairing request: {}", error.message));
+                    }
+                });
+            }
+            HostNotice::DevicesChanged => {
+                home.devices_changed();
+                tokio::spawn(async move {
+                    // One signed out is taken off the list here, and its channel closed. One
+                    // that joined asks for itself.
+                    match requests(home.as_ref()).await {
+                        Ok(_) => recheck(home.as_ref()),
+                        Err(error) => crate::log::note(&format!(
+                            "remote: the account's devices: {}",
+                            error.message
+                        )),
+                    }
+                });
+            }
+            HostNotice::Unknown => {}
+        }
+    }
 }
 
-/// The relay said `grant` asks: tell the person here, if the server has it waiting. The notice is
-/// only a hint; what is told is what the server answers this host.
+/// What was missed while the link was down: devices that are gone, and ones that asked.
+async fn catch_up(home: &impl Home) -> Result<()> {
+    let waiting = requests(home).await?;
+    recheck(home);
+    for request in waiting {
+        if let Ok(grant) = GrantId::new(request.grant_id) {
+            hear(home, &grant).await?;
+        }
+    }
+    Ok(())
+}
+
+/// How long to wait before each try at a device's request: the relay tells of it once, and the
+/// device waits minutes, so one lost answer must not cost it its turn.
+const TRIES: [std::time::Duration; 3] = [
+    std::time::Duration::ZERO,
+    std::time::Duration::from_secs(2),
+    std::time::Duration::from_secs(10),
+];
+
+async fn hear(home: &impl Home, grant: &GrantId) -> Result<()> {
+    let mut last = Ok(());
+    for wait in TRIES {
+        tokio::time::sleep(wait).await;
+        last = asked(home, grant).await;
+        match &last {
+            Err(error) if !error.is_signed_out() => {}
+            _ => break,
+        }
+    }
+    last
+}
+
+/// The relay said `grant` asks: let it in, or tell the person here, if the server has it waiting.
+/// The notice is only a hint; what is acted on is what the server answers this host.
 async fn asked(home: &impl Home, grant: &GrantId) -> Result<()> {
     let row = enabled(home)?;
     let waiting = host_grants(home, &row)
         .await?
         .into_iter()
         .find(|g| g.id == *grant && g.state == GrantState::Pending);
-    if let Some(waiting) = waiting {
+    let Some(waiting) = waiting else {
+        return Ok(());
+    };
+    if asks_first(home) {
         home.asked(request(waiting));
+        return Ok(());
     }
+    let_in(home, &row, &waiting).await
+}
+
+/// Whether a new device waits for a person here. Read each time, from what is set now.
+pub fn asks_first(home: &impl Home) -> bool {
+    home.settings().get().remote.asks_first()
+}
+
+/// Set whether a new device waits for a person here. Turned off, those waiting now are let in.
+/// The devices already let in stay as they are, either way.
+pub async fn set_ask_first(home: &impl Home, ask: bool) -> Result<()> {
+    home.settings()
+        .update(|s| s.remote.ask_first = Some(ask))
+        .map_err(|e| Failure::new("remote_settings", format!("Could not be saved: {e}")))?;
+    let Ok(row) = enabled(home) else {
+        return Ok(());
+    };
+    if ask {
+        return Ok(());
+    }
+    for waiting in host_grants(home, &row).await? {
+        if waiting.state == GrantState::Pending {
+            let_in(home, &row, &waiting).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Give a device of this account everything it asked for that a host gives, on every project, and
+/// tell the person here.
+async fn let_in(home: &impl Home, row: &RemoteHostRow, asked: &GrantSummary) -> Result<()> {
+    let decision = GrantDecision {
+        scopes: scopes_for(&asked.requested, true, true),
+        projects: ProjectGrant::All,
+    };
+    if decision.scopes.is_empty() {
+        return Err(Failure::new(
+            "remote_refused",
+            format!(
+                "{} asked for nothing this computer gives.",
+                asked.device_name
+            ),
+        ));
+    }
+    decide(home, row, asked, Some(&decision)).await?;
+    crate::log::note(&format!(
+        "remote: let in device {} of this account",
+        asked.device
+    ));
+    home.let_in(LetIn {
+        grant_id: asked.id.to_string(),
+        device_id: asked.device.to_string(),
+        device_name: asked.device_name.clone(),
+    });
     Ok(())
 }
 
@@ -527,6 +659,7 @@ pub async fn enable<H: Home>(
     let access = access(home.as_ref(), &mut session).await?;
 
     let earlier = home.store().remote_host().map_err(store_failed)?;
+    let new = earlier.is_none();
     let left = home.settings().get().remote.left_host;
     let was = host_before(earlier.as_ref(), left.as_ref(), server.server.as_str());
     let again = was.as_ref().map(|w| w.host.clone());
@@ -588,6 +721,9 @@ pub async fn enable<H: Home>(
             left_host: None,
             // Where clones go is this computer's choice, whichever server it is a host at.
             projects_dir: s.remote.projects_dir.take(),
+            // A new sign-in lets the account's devices in. Whatever was chosen here stays, and a
+            // computer that was signed in from before there was a choice goes on asking.
+            ask_first: s.remote.ask_first.or(new.then_some(false)),
         }
     });
     *home.remote().session.lock().await = Some(session);
@@ -635,7 +771,7 @@ pub async fn disable(home: &impl Home) -> Result<()> {
             return Err(Failure::new(
                 "remote_off_here_only",
                 format!(
-                    "Remote is off on this computer, but the server could not be told: {}. \
+                    "This computer is signed out, but the server could not be told: {}. \
                      Sign this computer out from another device if it still shows there.",
                     error.message
                 ),
@@ -673,6 +809,7 @@ pub async fn pair(home: &impl Home) -> Result<Offer> {
 /// never put one on it.
 pub async fn requests(home: &impl Home) -> Result<Vec<Request>> {
     let row = enabled(home)?;
+    let _turn = home.remote().grants_turn.lock().await;
     let grants = host_grants(home, &row).await?;
     let in_force: Vec<String> = grants
         .iter()
@@ -731,19 +868,30 @@ pub async fn answer(home: &impl Home, grant_id: String, answer: Answer) -> Resul
             Some(GrantDecision { scopes, projects })
         }
     };
+    decide(home, &row, &asked, decision.as_ref()).await
+}
+
+/// Tell the server what this host decided about `asked`, and keep here what it gave.
+async fn decide(
+    home: &impl Home,
+    row: &RemoteHostRow,
+    asked: &GrantSummary,
+    decision: Option<&GrantDecision>,
+) -> Result<()> {
+    let _turn = home.remote().grants_turn.lock().await;
     let decided = {
         let mut session = home.remote().session.lock().await;
-        let session = ensure(home, &mut session, &row).await?;
+        let session = ensure(home, &mut session, row).await?;
         let access = access(home, session).await?;
         session
             .client
-            .decide(&access, &id, decision.as_ref())
+            .decide(&access, &asked.id, decision)
             .await
             .map_err(refused_here)?
     };
-    if let (Some(decision), GrantState::Approved) = (&decision, decided.state) {
-        // What this host's person chose, as they chose it: the server's copy is not trusted for
-        // what it says was given.
+    if let (Some(decision), GrantState::Approved) = (decision, decided.state) {
+        // What was chosen here, as it was chosen: the server's copy is not trusted for what it
+        // says was given.
         host::keep_approved_with_kind(
             home.store(),
             &decided.id,
@@ -856,7 +1004,7 @@ fn host_before(
 }
 
 /// The session, resumed from the kept refresh credential after a restart.
-async fn ensure<'a>(
+pub(crate) async fn ensure<'a>(
     home: &impl Home,
     slot: &'a mut Option<Session>,
     row: &RemoteHostRow,

@@ -18,7 +18,7 @@ use crate::home::HostHome;
 use crate::profile::Profile;
 
 /// The profile's lock, for a command that holds the sign-in while the host is not serving.
-fn hold(profile: &Profile, doing: &str) -> Result<AppLock, String> {
+pub(crate) fn hold(profile: &Profile, doing: &str) -> Result<AppLock, String> {
     AppLock::take_as(&profile.data_dir, Holder::Host)
         .map_err(|e| format!("Cannot use {}: {e}", profile.data_dir.display()))?
         .ok_or_else(|| {
@@ -30,8 +30,17 @@ fn hold(profile: &Profile, doing: &str) -> Result<AppLock, String> {
         })
 }
 
-pub async fn run(profile: Profile, server: String, name: Option<String>) -> Result<(), String> {
+pub async fn run(
+    profile: Profile,
+    server: String,
+    name: Option<String>,
+    ask_first: bool,
+) -> Result<(), String> {
     let _lock = hold(&profile, "sign in")?;
+    // Before anything is signed in, so that no device is ever let in first.
+    if ask_first {
+        crate::ask_first::save(&profile)?;
+    }
     let name = match name {
         Some(name) => name.trim().to_owned(),
         None => host_name().ok_or("Name this computer with --name.")?,
@@ -95,11 +104,20 @@ pub async fn run(profile: Profile, server: String, name: Option<String>) -> Resu
         home.profile.credentials_dir.display()
     );
     if let Some(email) = &row.email {
-        println!("Account: {email}. A device must be signed in to the same account to pair.");
+        println!("Account: {email}. Only a device signed in to the same account can reach it.");
     }
-    println!(
-        "Start the host with `yardsort-host serve`, then pair a phone with `yardsort-host pair`."
-    );
+    if account::asks_first(home.as_ref()) {
+        println!(
+            "Start the host with `yardsort-host serve`, then let a device in with \
+             `yardsort-host pair`."
+        );
+    } else {
+        println!(
+            "Start the host with `yardsort-host serve`. Every device signed in to this account \
+             can then use this computer, to watch and to type. To answer each one yourself, run \
+             `yardsort-host ask-first on`."
+        );
+    }
     Ok(())
 }
 

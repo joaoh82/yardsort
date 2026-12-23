@@ -1,14 +1,15 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { RemoteLink, RemoteStatus } from "@/lib/ipc";
+import type { OtherComputers, RemoteAccountDevice, RemoteLink, RemoteStatus } from "@/lib/ipc";
 
 const core = vi.hoisted(() => ({
   remoteStatus: vi.fn(),
   remoteReplaceDaemon: vi.fn(),
-  remoteEnable: vi.fn(),
+  remoteSignIn: vi.fn(),
   remoteCancel: vi.fn(),
-  remoteDisable: vi.fn(),
+  remoteSignOut: vi.fn(),
+  remoteSetAskFirst: vi.fn(),
   remotePair: vi.fn(),
   remoteRequests: vi.fn(),
   remoteAnswer: vi.fn(),
@@ -19,6 +20,14 @@ const core = vi.hoisted(() => ({
   dashboardStatus: vi.fn(),
   remoteExport: vi.fn(),
   remoteDeleteAccount: vi.fn(),
+  remoteShare: vi.fn(),
+  remoteKeep: vi.fn(),
+  remoteToldOpened: vi.fn(),
+  remoteDevices: vi.fn(),
+  remoteRemoveDevice: vi.fn(),
+  otherComputers: vi.fn(),
+  otherComputersPair: vi.fn(),
+  otherComputersAsk: vi.fn(),
 }));
 vi.mock("@/lib/ipc", async (original) => ({
   ...(await original<typeof import("@/lib/ipc")>()),
@@ -27,25 +36,37 @@ vi.mock("@/lib/ipc", async (original) => ({
 const native = vi.hoisted(() => ({
   pickSaveFile: vi.fn(),
   revealInFileManager: vi.fn(),
+  confirm: vi.fn(),
 }));
 vi.mock("@/lib/native", () => ({ native }));
 
+import { useOtherComputersStore } from "@/stores/otherComputers";
 import { useProjectsStore } from "@/stores/projects";
 import { useRemoteStore } from "@/stores/remote";
 import { useTerminalStore } from "@/stores/terminals";
 import { RemoteSettings } from "./RemoteSettings";
 
 const off: RemoteStatus = {
+  account: null,
+  two: null,
+  opened: false,
   host: null,
   devices: [],
   signingIn: false,
+  askFirst: false,
   credentials: "in this computer's credential store",
   earlierDaemon: null,
   lastServerUrl: null,
   lastName: null,
 };
+const account = {
+  serverUrl: "https://remote.example.com",
+  name: "Workstation",
+  email: "ana@example.com",
+};
 const on: RemoteStatus = {
   ...off,
+  account,
   host: {
     serverUrl: "https://remote.example.com",
     name: "Workstation",
@@ -53,6 +74,48 @@ const on: RemoteStatus = {
     email: "ana@example.com",
     link: { kind: "connected", devices: 0 },
   },
+};
+/** Signed in, and used by none of the account's other devices. */
+const alone: RemoteStatus = { ...off, account };
+const device = (over: Partial<RemoteAccountDevice>): RemoteAccountDevice => ({
+  id: "d-1",
+  name: "Workstation",
+  computer: true,
+  current: false,
+  lastSeenAt: null,
+  hostId: null,
+  online: null,
+  ...over,
+});
+const here = device({ current: true, hostId: "h-0", online: true });
+const box = device({ id: "d-2", name: "Build box", hostId: "h-1", online: true });
+const anasPhone = device({
+  id: "d-3",
+  name: "Ana's phone",
+  computer: false,
+  lastSeenAt: Date.now() - 5 * 60_000,
+});
+const others: OtherComputers = {
+  signedIn: true,
+  name: "Desk",
+  hosts: [],
+  problem: null,
+  signedOut: false,
+};
+const boxThere = {
+  hostId: "h-1",
+  name: "Build box",
+  pairing: "paired" as const,
+  link: { kind: "online" as const },
+  online: true,
+};
+const letIn = {
+  grantId: "g-1",
+  deviceId: "d-3",
+  name: "Ana's phone",
+  control: true,
+  projects: null,
+  approvedAt: 2,
 };
 const phone = {
   grantId: "g-1",
@@ -75,7 +138,10 @@ beforeEach(() => {
     signedIn: 0,
     problem: null,
   });
-  useRemoteStore.setState({ asking: [] });
+  core.remoteDevices.mockResolvedValue([here]);
+  core.otherComputers.mockResolvedValue(others);
+  useRemoteStore.setState({ asking: [], joined: [] });
+  useOtherComputersStore.setState({ status: null, views: {}, error: null });
   useProjectsStore.setState({
     projects: [
       { id: "p-1", name: "api", rootPath: "/repos/api", workspaces: [] },
@@ -85,18 +151,19 @@ beforeEach(() => {
   useTerminalStore.setState({ tabs: [] });
 });
 
-it("says it is under development, and turns on only when asked", async () => {
+it("says it is under development, and signs in only when asked", async () => {
   render(<RemoteSettings />);
   expect(await screen.findByRole("note")).toHaveTextContent("still under development");
-  expect(screen.getByRole("button", { name: "Turn on and sign in" })).toBeInTheDocument();
-  expect(core.remoteEnable).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  expect(core.remoteSignIn).not.toHaveBeenCalled();
 });
 
-it("turns on with the server and name given, then shows this computer", async () => {
-  core.remoteEnable.mockResolvedValue(on);
+it("signs in once with the server and name given, for both reaching and being reached", async () => {
+  core.remoteSignIn.mockResolvedValue(on);
   render(<RemoteSettings />);
-  const button = await screen.findByRole("button", { name: "Turn on and sign in" });
+  const button = await screen.findByRole("button", { name: "Sign in" });
   expect(button).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "Use another server…" }));
   await userEvent.clear(screen.getByRole("textbox", { name: "Server" }));
   await userEvent.type(
     screen.getByRole("textbox", { name: "Server" }),
@@ -104,65 +171,270 @@ it("turns on with the server and name given, then shows this computer", async ()
   );
   await userEvent.type(screen.getByRole("textbox", { name: "Name this computer" }), "Workstation");
   await userEvent.click(button);
-  expect(core.remoteEnable).toHaveBeenCalledWith("https://remote.example.com", "Workstation");
-  expect(await screen.findByText("Workstation")).toBeInTheDocument();
-  expect(screen.getByText("https://remote.example.com")).toBeInTheDocument();
-  expect(screen.getByText(/kept in this computer's credential store/)).toBeInTheDocument();
+  expect(core.remoteSignIn).toHaveBeenCalledWith("https://remote.example.com", "Workstation");
+  const signIn = await screen.findByRole("region", { name: "Your sign-in" });
+  expect(signIn).toHaveTextContent("Signed in as ana@example.com");
+  expect(signIn).toHaveTextContent(
+    "This computer is Workstation. Every device signed in to this account can use it.",
+  );
+  expect(signIn).toHaveTextContent("https://remote.example.com");
+  expect(signIn).toHaveTextContent("kept in this computer's credential store");
+  // There is no second sign-in, for the other way round.
+  expect(screen.queryByRole("button", { name: /^Sign in/ })).toBeNull();
 });
 
-it("says which account the host signed in to", async () => {
-  core.remoteStatus.mockResolvedValue(on);
+it("asks before a new device gets in only when that is chosen, on or off", async () => {
+  core.remoteSetAskFirst.mockImplementation((askFirst: boolean) =>
+    Promise.resolve({ ...off, askFirst }),
+  );
   render(<RemoteSettings />);
-  expect(await screen.findByText(/^Account:/)).toHaveTextContent("Account: ana@example.com");
+  const box = await screen.findByRole("switch", { name: /Ask here before a new device/ });
+  expect(box).not.toBeChecked();
+  expect(screen.getByText(/For an account you share/)).toBeInTheDocument();
+  await userEvent.click(box);
+  expect(core.remoteSetAskFirst).toHaveBeenLastCalledWith(true);
+  await waitFor(() => expect(box).toBeChecked());
+  expect(screen.getByText(/waits for your answer/)).toBeInTheDocument();
+  await userEvent.click(box);
+  expect(core.remoteSetAskFirst).toHaveBeenLastCalledWith(false);
 });
 
-it("says the account is not known for a host signed in before it was kept", async () => {
-  // Signed in before the account was kept: said, rather than shown as nobody's.
-  const earlier = { ...on, host: { ...on.host!, email: null } };
-  core.remoteStatus.mockResolvedValue(earlier);
-  // The section asks who is waiting too, and that answer carries the status as well.
-  core.remoteRequests.mockResolvedValue({ requests: [], status: earlier });
-  render(<RemoteSettings />);
-  expect(await screen.findByText(/The account it signed in to is not known here/)).toBeTruthy();
-  // Other computers, below, is a sign-in of its own with its own line: only this one counts.
-  const host = screen.getByRole("region", { name: "This computer" });
-  expect(within(host).queryByText(/^Account:/)).toBeNull();
+describe("the devices on the account", () => {
+  const shown = async (name: string) =>
+    within(await screen.findByRole("region", { name })).getAllByRole("listitem");
+
+  it("lists the computers and the phones, and what each is doing", async () => {
+    core.remoteStatus.mockResolvedValue(on);
+    core.remoteDevices.mockResolvedValue([
+      here,
+      box,
+      device({
+        id: "d-4",
+        name: "Mac mini",
+        hostId: "h-2",
+        online: false,
+        lastSeenAt: Date.now() - 2 * 3_600_000,
+      }),
+      device({ id: "d-5", name: "Old laptop" }),
+      anasPhone,
+    ]);
+    render(<RemoteSettings />);
+    const computers = await shown("Computers");
+    expect(computers.map((row) => row.textContent)).toEqual([
+      "Workstationonline · this computer",
+      "Build boxonlineRemove",
+      "Mac minioffline · 2 hRemove",
+      "Old laptopdoes not let other devices use itRemove",
+    ]);
+    const phones = await shown("Phones");
+    expect(phones.map((row) => row.textContent)).toEqual(["Ana's phonelast used 5 min agoRemove"]);
+  });
+
+  it("removes a device once its person said yes to what that stops, and not on a no", async () => {
+    core.remoteStatus.mockResolvedValue(on);
+    core.remoteDevices.mockResolvedValue([here, box, anasPhone]);
+    core.remoteRemoveDevice.mockResolvedValue([here, anasPhone]);
+    native.confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(<RemoteSettings />);
+    const remove = await screen.findByRole("button", { name: "Remove Build box" });
+    await userEvent.click(remove);
+    expect(native.confirm).toHaveBeenCalledWith(
+      expect.stringMatching(/signed out of your account.*Agents running on it carry on/),
+      { title: "Remove Build box?", okLabel: "Remove" },
+    );
+    expect(core.remoteRemoveDevice).not.toHaveBeenCalled();
+    expect(screen.getByText("Build box")).toBeInTheDocument();
+    core.remoteDevices.mockResolvedValue([here, anasPhone]);
+    await userEvent.click(remove);
+    expect(core.remoteRemoveDevice).toHaveBeenCalledWith("d-2");
+    await waitFor(() => expect(screen.queryByText("Build box")).toBeNull());
+  });
+
+  it("says why a computer cannot be used yet, and asks again only where nobody answered", async () => {
+    core.remoteStatus.mockResolvedValue(on);
+    core.remoteDevices.mockResolvedValue([here, box]);
+    const standing = (pairing: OtherComputers["hosts"][number]["pairing"]) => ({
+      ...others,
+      hosts: [{ ...boxThere, pairing, link: null }],
+    });
+    core.otherComputers.mockResolvedValue(standing("refused"));
+    const { unmount } = render(<RemoteSettings />);
+    expect(await screen.findByText(/It said no to this computer. Pair with a code/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Ask again" })).toBeNull();
+    unmount();
+
+    core.otherComputers.mockResolvedValue(standing("lapsed"));
+    core.otherComputersAsk.mockResolvedValue(standing("waiting"));
+    render(<RemoteSettings />);
+    await userEvent.click(await screen.findByRole("button", { name: "Ask again" }));
+    expect(core.otherComputersAsk).toHaveBeenCalledWith("h-1");
+    expect(await screen.findByText("It asks first. Say yes on that computer.")).toBeVisible();
+  });
+
+  it("falls back on the devices let in here when the server cannot be asked", async () => {
+    const status = { ...on, devices: [{ ...letIn, projects: ["p-1"] }] };
+    core.remoteStatus.mockResolvedValue(status);
+    core.remoteRequests.mockResolvedValue({ requests: [], status });
+    core.remoteDevices.mockRejectedValue({ code: "remote_unreachable", message: "No network." });
+    core.remoteRevoke.mockResolvedValue(on);
+    render(<RemoteSettings />);
+    const list = await screen.findByRole("list", { name: "Let in here" });
+    expect(list).toHaveTextContent("Ana's phonewatches and types, in 1 project");
+    expect(screen.getByText(/could not be asked for them: No network./)).toBeVisible();
+    await userEvent.click(
+      within(list).getByRole("button", { name: "Take back Ana's phone's access" }),
+    );
+    expect(core.remoteRevoke).toHaveBeenCalledWith("g-1");
+  });
+
+  it("offers taking back access here only for a computer that asks, or a device with limits", async () => {
+    const taking = { name: "Take back Ana's phone's access" };
+    const status = { ...on, devices: [letIn] };
+    core.remoteStatus.mockResolvedValue(status);
+    core.remoteRequests.mockResolvedValue({ requests: [], status });
+    core.remoteDevices.mockResolvedValue([here, anasPhone]);
+    const { unmount } = render(<RemoteSettings />);
+    await screen.findByRole("button", { name: "Remove Ana's phone" });
+    expect(screen.queryByRole("button", taking)).toBeNull();
+    unmount();
+
+    const limited = { ...on, devices: [{ ...letIn, control: false }] };
+    core.remoteStatus.mockResolvedValue(limited);
+    core.remoteRequests.mockResolvedValue({ requests: [], status: limited });
+    const second = render(<RemoteSettings />);
+    expect(await screen.findByRole("button", taking)).toBeEnabled();
+    expect(screen.getByText(/Here it only watches, as you chose/)).toBeVisible();
+    second.unmount();
+
+    const asks = { ...status, askFirst: true };
+    core.remoteStatus.mockResolvedValue(asks);
+    core.remoteRequests.mockResolvedValue({ requests: [], status: asks });
+    render(<RemoteSettings />);
+    expect(await screen.findByRole("button", taking)).toBeEnabled();
+  });
 });
 
-it("offers the server and name it was last turned on with", async () => {
+describe("letting other devices use this computer", () => {
+  const share = { name: /Let my other devices use this computer/ };
+
+  it("stops only on a yes, and says that syncing stops with it", async () => {
+    core.remoteStatus.mockResolvedValue(on);
+    core.remoteShare.mockResolvedValue(alone);
+    native.confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(<RemoteSettings />);
+    const box = await screen.findByRole("switch", share);
+    expect(box).toBeChecked();
+    await userEvent.click(box);
+    expect(native.confirm.mock.calls[0]?.[0]).toMatch(/projects stop syncing/);
+    expect(core.remoteShare).not.toHaveBeenCalled();
+    await userEvent.click(box);
+    expect(core.remoteShare).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(box).not.toBeChecked());
+    expect(screen.getByRole("region", { name: "Your sign-in" })).toHaveTextContent(
+      "It uses your other computers, and none of your devices can use it.",
+    );
+    // Still signed in, with everything that needs only that.
+    expect(screen.getByRole("region", { name: "Your account" })).toBeInTheDocument();
+  });
+
+  it("starts without a new sign-in", async () => {
+    core.remoteStatus.mockResolvedValue(alone);
+    core.remoteShare.mockResolvedValue(on);
+    render(<RemoteSettings />);
+    const box = await screen.findByRole("switch", share);
+    expect(box).not.toBeChecked();
+    await userEvent.click(box);
+    expect(core.remoteShare).toHaveBeenCalledWith(true);
+    await waitFor(() => expect(box).toBeChecked());
+    expect(native.confirm).not.toHaveBeenCalled();
+    expect(core.remoteSignIn).not.toHaveBeenCalled();
+  });
+});
+
+describe("coming from two sign-ins", () => {
+  it("asks which of two accounts to keep, and changes nothing before", async () => {
+    const other = { ...account, email: "bob@example.com", name: "Desk" };
+    const both: RemoteStatus = { ...on, two: { kind: "accounts", host: account, computer: other } };
+    core.remoteStatus.mockResolvedValue(both);
+    core.remoteRequests.mockResolvedValue({ requests: [], status: both });
+    core.remoteKeep.mockResolvedValue({ ...on, account: other });
+    render(<RemoteSettings />);
+    const ask = await screen.findByRole("region", { name: "Which account to keep" });
+    expect(ask).toHaveTextContent("signed in to two accounts");
+    expect(screen.queryByRole("region", { name: "Computers" })).toBeNull();
+    expect(core.remoteKeep).not.toHaveBeenCalled();
+    core.remoteRequests.mockResolvedValue({ requests: [], status: { ...on, account: other } });
+    await userEvent.click(within(ask).getByRole("button", { name: "Keep bob@example.com" }));
+    expect(core.remoteKeep).toHaveBeenCalledWith("computer");
+    expect(await screen.findByText("bob@example.com")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Which account to keep" })).toBeNull();
+  });
+
+  it("says an older server has to be updated, and does not offer what it cannot do", async () => {
+    const old: RemoteStatus = { ...on, two: { kind: "oldServer" } };
+    core.remoteStatus.mockResolvedValue(old);
+    core.remoteRequests.mockResolvedValue({ requests: [], status: old });
+    render(<RemoteSettings />);
+    expect(await screen.findByText(/Your server has to be updated/)).toBeVisible();
+    expect(screen.getByRole("switch", { name: /Let my other devices/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Pair with a code…" })).toBeEnabled();
+  });
+
+  it("says once that every device can now get in, with asking first beside it", async () => {
+    const opened: RemoteStatus = { ...on, opened: true };
+    core.remoteStatus.mockResolvedValue(opened);
+    core.remoteRequests.mockResolvedValue({ requests: [], status: opened });
+    core.remoteSetAskFirst.mockResolvedValue({ ...opened, askFirst: true });
+    core.remoteToldOpened.mockResolvedValue({ ...on, askFirst: true });
+    render(<RemoteSettings />);
+    const told = await screen.findByRole("region", { name: "Your devices can use this computer" });
+    await userEvent.click(within(told).getByRole("button", { name: "Ask me first" }));
+    expect(core.remoteSetAskFirst).toHaveBeenCalledWith(true);
+    await waitFor(() => expect(core.remoteToldOpened).toHaveBeenCalled());
+    expect(screen.queryByRole("region", { name: "Your devices can use this computer" })).toBeNull();
+  });
+});
+
+it("offers the server and name it last signed in with", async () => {
   core.remoteStatus.mockResolvedValue({
     ...off,
     lastServerUrl: "https://remote.example.com",
     lastName: "Workstation",
   });
-  core.remoteEnable.mockResolvedValue(on);
+  core.remoteSignIn.mockRejectedValue({ code: "remote_cancelled", message: "Cancelled." });
   render(<RemoteSettings />);
-  const button = await screen.findByRole("button", { name: "Turn on and sign in" });
-  expect(screen.getByRole("textbox", { name: "Server" })).toHaveValue("https://remote.example.com");
+  const button = await screen.findByRole("button", { name: "Sign in" });
+  // The server is only said: another one is behind a link.
+  expect(screen.queryByRole("textbox", { name: "Server" })).toBeNull();
+  expect(screen.getByText("https://remote.example.com")).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Name this computer" })).toHaveValue("Workstation");
   await userEvent.click(button);
-  expect(core.remoteEnable).toHaveBeenCalledWith("https://remote.example.com", "Workstation");
+  expect(core.remoteSignIn).toHaveBeenCalledWith("https://remote.example.com", "Workstation");
+  await userEvent.click(await screen.findByRole("button", { name: "Use another server…" }));
+  expect(screen.getByRole("textbox", { name: "Server" })).toHaveValue("https://remote.example.com");
 });
 
-it("starts with Yardsort's own server when Remote was never on", async () => {
+it("signs in at Yardsort's own server when it never signed in before", async () => {
+  core.remoteSignIn.mockResolvedValue(on);
   render(<RemoteSettings />);
-  await waitFor(() =>
-    expect(screen.getByRole("textbox", { name: "Server" })).toHaveValue(
-      "https://remote.yardsort.sh",
-    ),
-  );
+  expect(await screen.findByText("https://remote.yardsort.sh")).toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "Server" })).toBeNull();
+  await userEvent.type(screen.getByRole("textbox", { name: "Name this computer" }), "Workstation");
+  await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(core.remoteSignIn).toHaveBeenCalledWith("https://remote.yardsort.sh", "Workstation");
 });
 
-it("says why turning on failed", async () => {
-  core.remoteEnable.mockRejectedValue({
+it("says why signing in failed", async () => {
+  core.remoteSignIn.mockRejectedValue({
     code: "remote_address",
     message: "A server's address starts with https://",
   });
   render(<RemoteSettings />);
-  await userEvent.clear(await screen.findByRole("textbox", { name: "Server" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Use another server…" }));
+  await userEvent.clear(screen.getByRole("textbox", { name: "Server" }));
   await userEvent.type(screen.getByRole("textbox", { name: "Server" }), "http://x");
   await userEvent.type(screen.getByRole("textbox", { name: "Name this computer" }), "W");
-  await userEvent.click(screen.getByRole("button", { name: "Turn on and sign in" }));
+  await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("starts with https://");
 });
 
@@ -184,7 +456,9 @@ it("asks who is waiting as soon as a device asks, and keeps the window's list to
     core.remoteRequests.mockResolvedValue({ requests: [phone], status: on });
     told();
     // Well before the next look.
-    expect(await screen.findByText("Ana's phone")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("group", { name: "Ana's phone asks to be let in" }),
+    ).toBeInTheDocument();
     expect(core.remoteRequests).toHaveBeenCalledTimes(2);
     expect(useRemoteStore.getState().asking).toEqual([phone]);
   } finally {
@@ -214,9 +488,8 @@ it("shows where this computer stands when the server refuses it, and nothing fro
     host: { ...on.host!, link },
     devices,
   });
-  const phoneLetIn = [
-    { grantId: "g-1", name: "Ana's phone", control: false, projects: null, approvedAt: 2 },
-  ];
+  const phoneLetIn = [letIn];
+  core.remoteDevices.mockResolvedValue([here, anasPhone]);
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
     core.remoteStatus.mockResolvedValue(linked({ kind: "connected", devices: 1 }, phoneLetIn));
@@ -225,7 +498,7 @@ it("shows where this computer stands when the server refuses it, and nothing fro
       status: linked({ kind: "connected", devices: 1 }, phoneLetIn),
     });
     render(<RemoteSettings />);
-    expect(await screen.findByText("watches, all projects")).toBeInTheDocument();
+    expect(await screen.findByText("Ana's phone")).toBeInTheDocument();
 
     // Signed out at the server: the poll is refused, and the link has not given up yet.
     const refused = {
@@ -256,9 +529,9 @@ it("shows where this computer stands when the server refuses it, and nothing fro
       "Not connected to the relay: This computer was signed out at the server.",
     );
     expect(screen.queryByText("Ana's phone")).toBeNull();
-    expect(screen.getByText("None can reach this computer now.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Pair a device" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Turn off" })).toBeEnabled();
+    expect(screen.getByText(/It reaches none of your devices, and none/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pair with a code…" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
   } finally {
     vi.useRealTimers();
   }
@@ -272,7 +545,8 @@ it("shows a code to pair with until it is done", async () => {
     expiresInMs: 300_000,
   });
   render(<RemoteSettings />);
-  await userEvent.click(await screen.findByRole("button", { name: "Pair a device" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Pair with a code…" }));
+  await userEvent.click(screen.getByRole("button", { name: "Show a code for another device" }));
   const pairing = await screen.findByRole("region", { name: "Pair a device" });
   expect(within(pairing).getByLabelText("Pairing code")).toHaveTextContent("7KQ2-M9XD");
   expect(within(pairing).getByRole("img", { name: "QR code for pairing" })).toHaveAttribute(
@@ -289,10 +563,9 @@ it("lets a waiting device watch, on all projects", async () => {
   core.remoteRequests.mockResolvedValue({ requests: [phone], status: on });
   core.remoteAnswer.mockResolvedValue({
     ...on,
-    devices: [
-      { grantId: "g-1", name: "Ana's phone", control: false, projects: null, approvedAt: 2 },
-    ],
+    devices: [{ ...letIn, control: false }],
   });
+  core.remoteDevices.mockResolvedValue([here, anasPhone]);
   render(<RemoteSettings />);
   const asking = await screen.findByRole("group", { name: "Ana's phone asks to be let in" });
   expect(asking).toHaveTextContent("watch and type into");
@@ -303,8 +576,8 @@ it("lets a waiting device watch, on all projects", async () => {
     workflows: false,
     projects: null,
   });
-  const devices = await screen.findByRole("region", { name: "Devices let in" });
-  expect(within(devices).getByText("watches, all projects")).toBeInTheDocument();
+  const phones = await screen.findByRole("region", { name: "Phones" });
+  expect(await within(phones).findByText(/Here it only watches, as you chose/)).toBeInTheDocument();
 });
 
 it("lets a device watch and type on the projects chosen, and only once one is", async () => {
@@ -377,29 +650,36 @@ it("offers no typing to a device that asked only to watch, and can refuse", asyn
   );
 });
 
-it("revokes a device let in, and turns off", async () => {
-  const withPhone = {
-    ...on,
-    devices: [
-      { grantId: "g-1", name: "Ana's phone", control: true, projects: ["p-1"], approvedAt: 2 },
-    ],
-  };
-  core.remoteStatus.mockResolvedValue(withPhone);
-  core.remoteRequests.mockResolvedValue({ requests: [], status: withPhone });
-  core.remoteRevoke.mockResolvedValue(on);
-  core.remoteDisable.mockResolvedValue({
+it("pairs by the code another computer shows, and says why when it is wrong", async () => {
+  core.remoteStatus.mockResolvedValue(on);
+  core.otherComputersPair
+    .mockRejectedValueOnce({
+      code: "remote_code",
+      message: "No computer is showing that code. Check it, or show a new one there.",
+    })
+    .mockResolvedValueOnce(others);
+  render(<RemoteSettings />);
+  await userEvent.click(await screen.findByRole("button", { name: "Pair with a code…" }));
+  const code = screen.getByRole("textbox", { name: "A code another computer shows" });
+  await userEvent.type(code, "abcd-efgh");
+  await userEvent.click(screen.getByRole("button", { name: "Pair" }));
+  expect(core.otherComputersPair).toHaveBeenCalledWith("abcd-efgh");
+  expect(await screen.findByRole("alert")).toHaveTextContent("No computer is showing that code.");
+  await userEvent.click(screen.getByRole("button", { name: "Pair" }));
+  await waitFor(() => expect(code).toHaveValue(""));
+});
+
+it("signs out, and offers to sign in again as it was", async () => {
+  core.remoteStatus.mockResolvedValue(on);
+  core.remoteSignOut.mockResolvedValue({
     ...off,
     lastServerUrl: "https://remote.example.com",
     lastName: "Workstation",
   });
   render(<RemoteSettings />);
-  expect(await screen.findByText("watches and types, 1 project")).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Revoke Ana's phone" }));
-  expect(core.remoteRevoke).toHaveBeenCalledWith("g-1");
-  await userEvent.click(screen.getByRole("button", { name: "Turn off" }));
-  expect(core.remoteDisable).toHaveBeenCalled();
-  expect(await screen.findByRole("button", { name: "Turn on and sign in" })).toBeEnabled();
-  expect(screen.getByRole("textbox", { name: "Server" })).toHaveValue("https://remote.example.com");
+  await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+  expect(core.remoteSignOut).toHaveBeenCalled();
+  expect(await screen.findByRole("button", { name: "Sign in" })).toBeEnabled();
   expect(screen.getByRole("textbox", { name: "Name this computer" })).toHaveValue("Workstation");
 });
 
@@ -448,7 +728,7 @@ describe("terminals in a daemon that cannot share them", () => {
 
   it("says nothing of it when they can be shared", async () => {
     render(<RemoteSettings />);
-    await screen.findByRole("button", { name: "Turn on and sign in" });
+    await screen.findByRole("button", { name: "Sign in" });
     expect(screen.queryByRole("region", { name: /cannot be shared/ })).toBeNull();
   });
 
@@ -538,18 +818,26 @@ it("signed out at the server, signs in again as this computer rather than off an
   };
   core.remoteStatus.mockResolvedValue(signedOut);
   core.remoteRequests.mockResolvedValue({ requests: [], status: signedOut });
-  core.remoteEnable.mockResolvedValue(on);
+  core.remoteSignIn.mockResolvedValue(on);
   render(<RemoteSettings />);
   await userEvent.click(await screen.findByRole("button", { name: "Sign in again" }));
-  expect(core.remoteEnable).toHaveBeenCalledWith("https://remote.example.com", "Workstation");
-  expect(core.remoteDisable).not.toHaveBeenCalled();
-  expect(screen.queryByText(/Turn Remote off/)).toBeNull();
+  expect(core.remoteSignIn).toHaveBeenCalledWith("https://remote.example.com", "Workstation");
+  expect(core.remoteSignOut).not.toHaveBeenCalled();
+});
+
+it("signed out at the server as one that only reaches, signs in again as that", async () => {
+  core.remoteStatus.mockResolvedValue(alone);
+  core.otherComputers.mockResolvedValue({ ...others, signedOut: true });
+  core.remoteSignIn.mockResolvedValue(alone);
+  render(<RemoteSettings />);
+  await userEvent.click(await screen.findByRole("button", { name: "Sign in again" }));
+  expect(core.remoteSignIn).toHaveBeenCalledWith("https://remote.example.com", "Workstation");
 });
 
 it("offers signing in again only when it has to", async () => {
   core.remoteStatus.mockResolvedValue(on);
   render(<RemoteSettings />);
-  await screen.findByRole("button", { name: "Pair a device" });
+  await screen.findByRole("button", { name: "Pair with a code…" });
   expect(screen.queryByRole("button", { name: "Sign in again" })).toBeNull();
 });
 
@@ -680,7 +968,7 @@ describe("deleting the account", () => {
     expect(core.remoteDeleteAccount).not.toHaveBeenCalled();
   });
 
-  it("waits for the browser, can be cancelled, and once deleted says so with Remote off", async () => {
+  it("waits for the browser, can be cancelled, and once deleted says so, signed out", async () => {
     core.remoteStatus.mockResolvedValue(on);
     let cancelled: (reason: unknown) => void = () => {};
     core.remoteDeleteAccount.mockImplementationOnce(
@@ -710,8 +998,8 @@ describe("deleting the account", () => {
     expect(told).toHaveTextContent(
       "with 3 devices, 1 computer and 42 synced records. Every device was signed out.",
     );
-    expect(told).toHaveTextContent("everything on it is still here");
-    expect(await screen.findByRole("button", { name: "Turn on and sign in" })).toBeVisible();
+    expect(told).toHaveTextContent("Everything on this computer is still here");
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeVisible();
     expect(core.remoteDeleteAccount).toHaveBeenCalledTimes(2);
   });
 });

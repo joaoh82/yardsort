@@ -87,10 +87,10 @@ async function paired(server = new FakeServer()) {
   await fireEvent.changeText(await screen.findByLabelText("Name this phone"), "Ana’s phone");
   await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
   await screen.findByText("Signed in to Example Remote as Ana’s phone.");
-  await fireEvent.press(await screen.findByRole("button", { name: "Pair a computer" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Pair with a code" }));
   await fireEvent.changeText(await screen.findByLabelText("Pairing code"), "ABCD2345");
   await fireEvent.press(screen.getByRole("button", { name: "Pair with ABCD-2345" }));
-  await screen.findByText("Say yes at Workstation");
+  await screen.findByText("Asking Workstation");
   server.answer("approved");
   await fireEvent.press(await screen.findByRole("button", { name: "Done" }, ANSWER));
   await screen.findByRole("button", { name: /^Workstation, / });
@@ -462,5 +462,21 @@ describe("Choosing what reaches this phone", () => {
     // It would refuse a field it does not know.
     expect(server.savedPreferences[0]).not.toHaveProperty("agentFinished");
     expect(server.savedPreferences[0]).toMatchObject({ agent: false });
+  });
+
+  test("a device that signs in has a switch of its own, where the server knows it", async () => {
+    const server = new FakeServer();
+    server.preferences = { ...server.preferences, device: true };
+    await paired(server);
+    await open();
+    await fireEvent.press(switchFor("New devices"));
+    await waitFor(() => expect(server.savedPreferences).toHaveLength(1));
+    expect(server.savedPreferences[0]).toMatchObject({ agent: true, device: false });
+  });
+
+  test("a server from before it shows no such switch", async () => {
+    await paired();
+    await open();
+    expect(screen.queryByRole("radio", { name: "New devices" })).toBeNull();
   });
 });

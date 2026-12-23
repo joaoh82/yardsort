@@ -17,6 +17,7 @@ import {
   type Credentials,
   credentials,
   type DevicePage,
+  type AccessRequest,
   devicePage,
   type GrantPage,
   grantPage,
@@ -29,6 +30,7 @@ import {
   type ServerDescription,
   serverDescription,
   type TokenRequest,
+  validateAccessRequest,
   validatePairingRequest,
   validateTokenRequest,
   validRedirect,
@@ -280,6 +282,13 @@ export class Client {
     const invalid = validatePairingRequest(request);
     if (invalid) return Promise.reject(new ClientError("invalid", invalid));
     return this.#send("POST", "v1/pairings", grantSummary, { access, body: request });
+  }
+
+  /** `POST /v1/hosts/{host}/access`: ask a computer of this account for access, with no code. */
+  askAccess(access: Secret, host: HostId, request: AccessRequest): Promise<GrantSummary> {
+    const invalid = validateAccessRequest(request);
+    if (invalid) return Promise.reject(new ClientError("invalid", invalid));
+    return this.#send("POST", `v1/hosts/${host}/access`, grantSummary, { access, body: request });
   }
 
   /** `GET /v1/grants/{grant}`. */

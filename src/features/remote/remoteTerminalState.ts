@@ -5,8 +5,6 @@ export interface RemoteState {
   controller: RemoteController | null;
   /** This computer has control: the view fits it, and typing goes there. */
   held: boolean;
-  /** Control was asked for, and that computer has not answered. */
-  asking: boolean;
   /** What the person should know about the last thing that happened to control. */
   notice: string | null;
   /** Not reached just now, and why. */
@@ -19,7 +17,6 @@ export interface RemoteState {
 export const WATCHING: RemoteState = {
   controller: null,
   held: false,
-  asking: false,
   notice: null,
   away: null,
   gone: null,
@@ -37,28 +34,25 @@ export function seenBy(state: RemoteState, seen: RemoteTerminalSeen): RemoteStat
     case "exited":
       return { ...state, exit: { code: seen.code, success: seen.success } };
     case "held":
-      return { ...state, held: true, asking: false, notice: null };
+      return { ...state, held: true, notice: null };
     case "notHeld":
-      return { ...state, held: false, asking: false, notice: seen.why };
+      return { ...state, held: false, notice: seen.why };
     case "away":
       return { ...state, away: seen.why };
     case "gone":
-      return { ...state, held: false, asking: false, gone: seen.why };
+      return { ...state, held: false, gone: seen.why };
   }
 }
 
-/** Who has control, in words, as this computer sees it. */
-export function controllerText(state: RemoteState): string {
-  if (state.held) return "This computer has control.";
-  const controller = state.controller;
-  switch (controller?.kind) {
-    case undefined:
-      return "";
-    case "nobody":
-      return "Nobody has control.";
+/** Who else is typing there, in words: nothing while it is this computer, or nobody. */
+export function typingText(state: RemoteState, hostName: string): string {
+  if (state.held) return "";
+  switch (state.controller?.kind) {
     case "local":
-      return "The person at that computer has control.";
+      return `Somebody is typing at ${hostName}.`;
     case "device":
-      return `${controller.name || "Another device"} has control.`;
+      return `${state.controller.name || "Another device"} is typing.`;
+    default:
+      return "";
   }
 }

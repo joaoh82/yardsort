@@ -118,6 +118,11 @@ const MIGRATIONS: &[(i32, &str, &str)] = &[
         "handoff_email",
         include_str!("../migrations/0015_handoff_email.sql"),
     ),
+    (
+        16,
+        "device_notices",
+        include_str!("../migrations/0016_device_notices.sql"),
+    ),
 ];
 
 /// Held while migrating, so instances starting together take turns. Any constant will do, as
@@ -1470,6 +1475,7 @@ impl Records for PgRecords {
         device: &DeviceId,
         platform: &str,
         token: &str,
+        minor: u16,
         now: i64,
     ) -> Result<bool> {
         let phone = spelled(&DeviceKind::Phone)?;
@@ -1477,13 +1483,14 @@ impl Records for PgRecords {
             .client()
             .await?
             .query_opt(
-                "INSERT INTO push_tokens (device, account, platform, token, updated_at)
-                 SELECT id, account, $3, $4, $5 FROM devices
+                "INSERT INTO push_tokens (device, account, platform, token, updated_at, minor)
+                 SELECT id, account, $3, $4, $5, $7 FROM devices
                  WHERE id = $1 AND account = $2 AND kind = $6 AND revoked_at IS NULL
                  ON CONFLICT (device) DO UPDATE SET
                      platform = EXCLUDED.platform,
                      token = EXCLUDED.token,
                      updated_at = EXCLUDED.updated_at,
+                     minor = EXCLUDED.minor,
                      account = EXCLUDED.account
                  RETURNING device",
                 &[
@@ -1493,6 +1500,7 @@ impl Records for PgRecords {
                     &token,
                     &now,
                     &phone,
+                    &i32::from(minor),
                 ],
             )
             .await
@@ -1509,7 +1517,7 @@ impl Records for PgRecords {
             .await?
             .query_opt(
                 "SELECT muted, task, review, failure, desktop_update, workflow, agent,
-                        agent_finished
+                        agent_finished, new_device
                  FROM notification_preferences WHERE account = $1",
                 &[&account.0],
             )
@@ -1525,6 +1533,7 @@ impl Records for PgRecords {
                 workflow: row.get(5),
                 agent: Some(row.get(6)),
                 agent_finished: Some(row.get(7)),
+                device: Some(row.get(8)),
             },
             None => NotificationPreferences::default(),
         })
@@ -1540,8 +1549,9 @@ impl Records for PgRecords {
             .execute(
                 "INSERT INTO notification_preferences
                      (account, muted, task, review, failure, desktop_update, workflow, agent,
-                      agent_finished)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, TRUE), COALESCE($9, TRUE))
+                      agent_finished, new_device)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, TRUE), COALESCE($9, TRUE),
+                         COALESCE($10, TRUE))
                  ON CONFLICT (account) DO UPDATE SET
                      muted = EXCLUDED.muted,
                      task = EXCLUDED.task,
@@ -1550,7 +1560,8 @@ impl Records for PgRecords {
                      desktop_update = EXCLUDED.desktop_update,
                      workflow = EXCLUDED.workflow,
                      agent = COALESCE($8, notification_preferences.agent),
-                     agent_finished = COALESCE($9, notification_preferences.agent_finished)",
+                     agent_finished = COALESCE($9, notification_preferences.agent_finished),
+                     new_device = COALESCE($10, notification_preferences.new_device)",
                 &[
                     &account.0,
                     &preferences.muted,
@@ -1561,6 +1572,7 @@ impl Records for PgRecords {
                     &preferences.workflow,
                     &preferences.agent,
                     &preferences.agent_finished,
+                    &preferences.device,
                 ],
             )
             .await
@@ -1648,9 +1660,18 @@ impl Records for PgRecords {
         if !row.get::<_, bool>(1) {
             tx.execute(
                 "INSERT INTO mobile_notice_deliveries (notice, device, state, queued_at, expires_at)
-                 SELECT $1, id, 'queued', $2, $3 FROM devices
-                 WHERE account = $4 AND kind = $5 AND revoked_at IS NULL",
-                &[&notice.id, &now, &notice.expires_at, &account.0, &phone],
+                 SELECT $1, d.id, 'queued', $2, $3 FROM devices d
+                 WHERE d.account = $4 AND d.kind = $5 AND d.revoked_at IS NULL
+                   AND ($6 = 0 OR EXISTS (SELECT 1 FROM push_tokens t
+                                          WHERE t.device = d.id AND t.minor >= $6))",
+                &[
+                    &notice.id,
+                    &now,
+                    &notice.expires_at,
+                    &account.0,
+                    &phone,
+                    &i32::from(notice.since),
+                ],
             )
             .await
             .map_err(failed)?;

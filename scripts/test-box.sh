@@ -175,7 +175,7 @@ Left to you, there:
   yardsort-host sign-in $server --name "Build box"
   tmux new -s yardsort, then: yardsort-host serve
   ys project add ~/src/demo
-  yardsort-host pair                        # from your own SSH login, then the phone
+  yardsort-host pair                        # from your own SSH login; type its code on the phone
 EOF
 }
 

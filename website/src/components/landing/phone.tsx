@@ -44,7 +44,7 @@ export function Phone() {
       <p className="mt-4 max-w-[720px] text-[17px] text-muted">
         Yardsort&apos;s phone app reaches the agents on your computer through a server you sign in
         to. They run on the computer, so they keep going whatever happens to the connection, and a
-        phone gets in only after you say yes at the computer.
+        phone gets in by signing in to the same account as the computer.
       </p>
       <p className="mt-4 max-w-[720px] rounded-[10px] border border-line bg-surface px-4 py-3 text-[15px]">
         <span className="font-medium">Invite only for now.</span>{" "}

@@ -90,6 +90,8 @@ fn category_name(category: NoticeCategory) -> &'static str {
         NoticeCategory::DesktopUpdate => "desktopUpdate",
         NoticeCategory::Workflow => "workflow",
         NoticeCategory::Agent => "agent",
+        // The server's own, which no computer queues.
+        NoticeCategory::Device => "device",
     }
 }
 

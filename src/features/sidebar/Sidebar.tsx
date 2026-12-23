@@ -5,12 +5,13 @@ import { hasCore, ipc } from "@/lib/ipc";
 import { useShortcutLabel } from "@/stores/preferences";
 import { useAppStore } from "@/stores/app";
 import { useLayoutStore } from "@/stores/layout";
+import { useSeveralComputers } from "@/stores/otherComputers";
 import { useProjectsStore } from "@/stores/projects";
 import { useUpdatesStore } from "@/stores/updates";
 import { reviewVanishedWorkspaces } from "./actions";
 import { AddProjectDialog } from "./AddProjectDialog";
 import { ProjectTree } from "./ProjectTree";
-import { OtherComputersTree } from "./OtherComputersTree";
+import { ComputersTree } from "./ComputersTree";
 import { WorkflowsRow } from "@/features/workflows/WorkflowsRow";
 import { NotificationsRow } from "@/features/notifications/NotificationsRow";
 import { PullRequestsRow } from "@/features/pull-requests/PullRequestsRow";
@@ -21,7 +22,10 @@ import { TestsRow } from "@/features/tests/TestsRow";
 import { SchedulesRow } from "@/features/schedules/SchedulesRow";
 import { TriggersRow } from "@/features/triggers/TriggersRow";
 
-/** Left panel: projects and their workspaces. */
+/**
+ * Left panel: projects and their workspaces, and once the account has a second computer, every
+ * computer with its own.
+ */
 export function Sidebar() {
   const openKey = useShortcutLabel("openProject");
   const settingsKey = useShortcutLabel("settings");
@@ -44,6 +48,7 @@ export function Sidebar() {
   useEffect(() => {
     if (searching) searchInput.current?.focus();
   }, [searching]);
+  const several = useSeveralComputers();
   usePullRequestPolling();
   useTaskPolling();
 
@@ -80,7 +85,7 @@ export function Sidebar() {
       <SchedulesRow />
       <TriggersRow />
       <PanelHeader
-        title="Projects"
+        title={several ? "Computers" : "Projects"}
         search={
           searching ? (
             <div className="mr-2 flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-raised px-2 focus-within:ring-1 focus-within:ring-accent">
@@ -146,7 +151,9 @@ export function Sidebar() {
         </div>
       </PanelHeader>
 
-      {loaded && empty ? (
+      {several ? (
+        <ComputersTree query={query} />
+      ) : loaded && empty ? (
         <div className="p-3 text-ink-faint">
           <p>No projects yet.</p>
           <button
@@ -160,7 +167,6 @@ export function Sidebar() {
       ) : (
         <ProjectTree query={query} />
       )}
-      <OtherComputersTree query={query} />
 
       {pendingClones.map((request) => (
         <p key={request.id} role="status" className="px-3 py-2 text-ink-muted">

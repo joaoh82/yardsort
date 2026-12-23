@@ -61,7 +61,7 @@ export function ProjectSyncSection({
       <legend className="font-semibold">Sync</legend>
       {sync?.state === "remoteOff" && (
         <p className="text-ink-muted">
-          Sync needs Remote. Turn it on in{" "}
+          Sync needs this computer signed in, and letting your other devices use it. See{" "}
           <button
             type="button"
             onClick={() => {

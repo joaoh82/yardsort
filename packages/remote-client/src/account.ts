@@ -233,10 +233,14 @@ export interface HostSummary {
   id: HostId;
   name: string;
   createdAt: number;
-  /** History, not presence: a computer is online while a channel to it is open. */
+  /** History, not presence: `online` says that. */
   lastSeenAt: number | null;
   /** The device asking is this host. */
   current: boolean;
+  /** The device it is signed in as. Absent from a server before minor 17. */
+  device?: DeviceId | undefined;
+  /** Its link to the relay is open. Absent from a server before minor 17. */
+  online?: boolean | undefined;
 }
 
 /** `GET /v1/hosts`: the account's computers, newest first. Removed ones are not listed. */
@@ -252,6 +256,8 @@ export const hostPage: Decoder<HostPage> = object({
       createdAt: i64,
       lastSeenAt: nullable(i64),
       current: bool,
+      device: optional(id<DeviceId>()),
+      online: optional(bool),
     }),
   ),
 });
@@ -288,6 +294,21 @@ export function validatePairingRequest(request: PairingRequest): string | null {
     return "A pairing code is eight letters and digits, like ABCD-EFGH.";
   }
   return request.scopes.length === 0 ? "A pairing asks for at least one scope." : null;
+}
+
+/**
+ * `POST /v1/hosts/{host}/access`: ask a computer of this account for access, with no code. It
+ * lets this device in by itself, or its person answers, as for a pairing.
+ */
+export interface AccessRequest {
+  /** What the device asks for. The computer may give less, never more. */
+  scopes: Scope[];
+}
+
+export const accessRequest: Decoder<AccessRequest> = object({ scopes });
+
+export function validateAccessRequest(request: AccessRequest): string | null {
+  return request.scopes.length === 0 ? "A request for access asks for at least one scope." : null;
 }
 
 /** `POST /v1/grants/{grant}/approve`, as the computer's person chose. */

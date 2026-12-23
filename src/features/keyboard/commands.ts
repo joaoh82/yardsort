@@ -33,7 +33,7 @@ export function selectWorkspace(id: string) {
 /** The workspaces on other computers that can be opened, in their tree's order. */
 export function workspacesThere(): RemoteSelection[] {
   const others = useOtherComputersStore.getState();
-  const hosts = others.status?.client
+  const hosts = others.status?.signedIn
     ? others.status.hosts.filter((host) => host.pairing === "paired")
     : [];
   return hosts.flatMap((host) =>

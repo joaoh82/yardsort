@@ -1627,6 +1627,7 @@ fn signals_travel_as_a_few_words_and_nothing_else_reads_as_one() {
         Signal::Pairing(host.clone(), grant),
         Signal::Linked(host.clone()),
         Signal::Synced(host),
+        Signal::Devices(AccountId("9b2f6c1e-account".into())),
     ] {
         assert_eq!(Signal::decode(&signal.encode()), Some(signal));
     }
@@ -1641,6 +1642,8 @@ fn signals_travel_as_a_few_words_and_nothing_else_reads_as_one() {
         "linked",
         "linked h x",
         "synced",
+        "devices",
+        "devices ",
         // A listening connection's probe of itself.
         "probe 0b5c3f9e-8f7a-4f1e-9d55-2f3c8f4c1a7e",
     ] {
@@ -2622,11 +2625,11 @@ async fn an_export_reads_one_account_and_only_what_has_a_body(records: Arc<impl 
     let phone = enroll(&*records, &alice, "export-phone", T).await;
     let bobs_phone = enroll(&*records, &bob, "export-bobs-phone", T).await;
     assert!(records
-        .save_push_token(&alice, &phone.id, "apns", "a-token", T + 7)
+        .save_push_token(&alice, &phone.id, "apns", "a-token", 0, T + 7)
         .await
         .unwrap());
     assert!(records
-        .save_push_token(&bob, &bobs_phone.id, "fcm", "b-token", T)
+        .save_push_token(&bob, &bobs_phone.id, "fcm", "b-token", 0, T)
         .await
         .unwrap());
     let routes = records.push_routes(&alice).await.unwrap();
@@ -2814,7 +2817,7 @@ async fn a_confirming_sign_in_and_its_handoff_say_so(records: Arc<impl Records>)
 async fn furnish(records: &impl Records, account: &AccountId, name: &str) -> (Device, HostId) {
     let phone = enroll(records, account, &format!("{name}-phone"), T).await;
     assert!(records
-        .save_push_token(account, &phone.id, "apns", &format!("{name}-token"), T)
+        .save_push_token(account, &phone.id, "apns", &format!("{name}-token"), 0, T)
         .await
         .unwrap());
     let here = sync_host(records, account, &format!("{name}-host")).await;
@@ -2845,6 +2848,7 @@ async fn furnish(records: &impl Records, account: &AccountId, name: &str) -> (De
                 workflow: true,
                 agent: Some(false),
                 agent_finished: Some(false),
+                device: Some(false),
             },
         )
         .await

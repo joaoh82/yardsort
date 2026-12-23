@@ -48,5 +48,5 @@ appId: ${APP_ID}
     commands:
       - tapOn: "Continue"
 - extendedWaitUntil:
-    visible: "Pair a computer"
+    visible: "Pair with a code"
     timeout: 60000

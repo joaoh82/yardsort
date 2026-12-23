@@ -12,7 +12,7 @@ import {
 } from "@/lib/ipc";
 
 interface OtherComputersState {
-  /** This computer as a client of other hosts, and the hosts it asked to reach. */
+  /** The account's other computers, and this one's access to each. */
   status: OtherComputers | null;
   /** What each paired host showed when last read, by its id. */
   views: Record<string, OtherHostView | null>;
@@ -50,9 +50,8 @@ interface OtherComputersState {
 export const thereKey = (hostId: string, id: string) => `${hostId}/${id}`;
 
 /**
- * Remote the other way round: the hosts this computer reaches as a client, which the sidebar lists
- * as a tree and Settings → Remote manages. The core keeps the links and reads each host; this
- * mirrors it, and holds what only the window knows: which terminal there is in front.
+ * The account's other computers, which the sidebar lists after this one and Settings → Remote
+ * manages. The core keeps the links and reads each host; this mirrors it, and holds what only the window knows: which terminal there is in front.
  */
 export const useOtherComputersStore = create<OtherComputersState>((set, get) => ({
   status: null,
@@ -68,7 +67,7 @@ export const useOtherComputersStore = create<OtherComputersState>((set, get) => 
     try {
       const status = await ipc.otherComputers();
       set({ status, error: null });
-      const letIn = status.client ? status.hosts.filter((h) => h.pairing === "paired") : [];
+      const letIn = status.signedIn ? status.hosts.filter((h) => h.pairing === "paired") : [];
       // A host no longer paired with is not shown as it last was.
       set((state) => ({
         views: Object.fromEntries(
@@ -149,6 +148,11 @@ export const useOtherComputersStore = create<OtherComputersState>((set, get) => 
     }
   },
 }));
+
+/** Whether the account has a second computer: the sidebar then lists computers, not projects. */
+export function useSeveralComputers(): boolean {
+  return useOtherComputersStore((s) => !!s.status?.signedIn && s.status.hosts.length > 0);
+}
 
 /**
  * How long after a start a reading may still have been taken before it. A reading newer than this

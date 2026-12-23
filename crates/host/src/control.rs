@@ -38,6 +38,11 @@ pub enum Ask {
         /// Only these projects, by id; all of them when absent.
         projects: Option<Vec<String>>,
     },
+    /// Whether a new device of the account waits here for an answer. Letting them in without one
+    /// is refused unless a person at a terminal asked; asking first again needs no check.
+    NewDevices {
+        ask_first: bool,
+    },
     SignOut,
     /// How sync stands, and the synced projects that could be linked here.
     SyncStatus,
@@ -151,6 +156,10 @@ impl Ask {
                 },
             ),
             Ask::Pair => ("Pairing", "pair"),
+            Ask::NewDevices { ask_first: false } => (
+                "Letting the account's devices in without asking",
+                "ask-first off",
+            ),
             Ask::SyncOn { .. } => ("Turning sync on", "sync on"),
             Ask::SyncLink { .. } => ("Linking a project", "sync link"),
             Ask::SyncStop { .. } => ("Stopping sync", "sync stop"),
@@ -190,6 +199,13 @@ pub enum Reply {
         /// The projects a device could be let in to. Absent from an older host.
         #[serde(default)]
         projects: Vec<Project>,
+        /// The device is answered here. Otherwise it is let in as it asks.
+        #[serde(default = "yes")]
+        asks_first: bool,
+    },
+    /// A device of the account was let in without asking.
+    LetIn {
+        device: String,
     },
     /// A device asks to be let in.
     Asked {
@@ -363,6 +379,14 @@ pub struct RemoteStatus {
     /// The link to the relay, in words.
     pub link: String,
     pub devices: usize,
+    /// A new device of the account waits for an answer here.
+    #[serde(default = "yes")]
+    pub asks_first: bool,
+}
+
+/// What a host that does not say does: it asks.
+fn yes() -> bool {
+    true
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -532,6 +556,17 @@ mod tests {
         for ask in [Ask::SyncStatus, Ask::SyncPreview { project: project() }] {
             assert!(!ask.guarded(), "{ask:?}");
         }
+    }
+
+    #[test]
+    fn letting_devices_in_without_asking_is_guarded_and_asking_again_never_is() {
+        assert!(Ask::NewDevices { ask_first: false }.guarded());
+        assert!(!Ask::NewDevices { ask_first: true }.guarded());
+        // A host that does not say asks.
+        let status: RemoteStatus =
+            serde_json::from_str(r#"{"server_url":"s","name":"n","link":"l","devices":0}"#)
+                .unwrap();
+        assert!(status.asks_first);
     }
 
     #[test]

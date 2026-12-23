@@ -15,7 +15,7 @@ import {
   trackedOf,
   worktree,
 } from "@/test/fixtures";
-import type { ResolvedLink } from "@/lib/ipc";
+import type { OtherComputers, ResolvedLink } from "@/lib/ipc";
 
 const core = vi.hoisted(() => ({
   uiStateLoad: vi.fn(),
@@ -86,6 +86,7 @@ import { useSessionsStore } from "@/stores/sessions";
 import { useTerminalStore } from "@/stores/terminals";
 import { useUpdatesStore } from "@/stores/updates";
 import { useNotificationsStore } from "@/stores/notifications";
+import { useOtherComputersStore } from "@/stores/otherComputers";
 import { useMemoryStore } from "@/stores/memory";
 import { useOutcomesStore } from "@/stores/outcomes";
 import { useSmokeTestsStore } from "@/stores/smokeTests";
@@ -1020,6 +1021,32 @@ describe("Sidebar", () => {
     const local = within(alpha).getByRole("treeitem", { name: "local" });
     expect(local).toHaveTextContent("main");
     expect(local).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("lists computers in place of projects once the account has a second one", async () => {
+    await renderSidebar("alpha");
+    const box = { hostId: "h-1", name: "Build box", pairing: "paired", link: null, online: true };
+    const status = { signedIn: true, name: "Desk", hosts: [], problem: null, signedOut: false };
+    // Signed in, and the only computer: nothing changes.
+    act(() => useOtherComputersStore.setState({ status }));
+    expect(screen.getByRole("heading", { name: "Projects" })).toBeInTheDocument();
+    expect(screen.getByRole("tree", { name: "Projects" })).toBeInTheDocument();
+    expect(screen.queryByText("this computer")).toBeNull();
+
+    act(() =>
+      useOtherComputersStore.setState({
+        status: { ...status, hosts: [box as OtherComputers["hosts"][number]] },
+      }),
+    );
+    expect(screen.getByRole("heading", { name: "Computers" })).toBeInTheDocument();
+    expect(screen.queryByRole("tree", { name: "Projects" })).toBeNull();
+    // This computer's own rows are the ones it had, under its name.
+    const desk = screen.getByRole("treeitem", { name: "Desk" });
+    const alpha = within(desk).getByRole("treeitem", { name: "alpha" });
+    expect(within(alpha).getByRole("treeitem", { name: "local" })).toHaveTextContent("main");
+    expect(within(alpha).getByRole("button", { name: "More actions for alpha" })).toBeVisible();
+    expect(screen.getByRole("treeitem", { name: "Build box" })).toBeInTheDocument();
+    act(() => useOtherComputersStore.setState({ status: null }));
   });
 
   it("says on the row whether an agent is waiting, working or done", async () => {

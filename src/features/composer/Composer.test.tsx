@@ -182,7 +182,6 @@ describe("Composer", () => {
       activity: [],
     });
     const host = (hostId: string, name: string, link: object) => ({
-      grantId: `g-${hostId}`,
       hostId,
       name,
       pairing: "paired" as const,
@@ -190,13 +189,7 @@ describe("Composer", () => {
     });
     useOtherComputersStore.setState({
       status: {
-        client: {
-          serverUrl: "https://remote.example.com",
-          name: "Workstation",
-          since: 1,
-          email: null,
-        },
-        signingIn: false,
+        signedIn: true,
         hosts: [
           host("h-1", "Build box", { kind: "online" }),
           host("h-2", "Mac mini", { kind: "offline", since: null, why: "It is not connected" }),
@@ -204,8 +197,6 @@ describe("Composer", () => {
         ],
         problem: null,
         signedOut: false,
-        suggestedServerUrl: "",
-        suggestedName: "",
       } as never,
       views: {
         "h-1": there("h-1", "Build box", true),

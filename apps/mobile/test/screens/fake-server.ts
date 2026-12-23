@@ -69,6 +69,13 @@ export class FakeServer {
   refuseAccess = false;
   /** When set, the device list is answered only after this. */
   devicesAfter: Promise<void> | null = null;
+  /**
+   * Its protocol minor. From 17 on it says which device each computer is and whether it is there,
+   * and a device asks for access with no code.
+   */
+  minor = 4;
+  /** The computers that let a device in as it asks, rather than asking their person first. */
+  letsIn = new Set<string>();
   /** The computers on the account. */
   hosts = [
     {
@@ -266,7 +273,7 @@ export class FakeServer {
       return Response.json({
         server: this.server,
         name: this.name,
-        protocol: { major: 1, minor: 4 },
+        protocol: { major: 1, minor: this.minor },
         issuer: "https://auth.example.com",
         capabilities: this.deletes ? ["account.export", "account.delete"] : ["account.export"],
       });
@@ -361,7 +368,13 @@ export class FakeServer {
       );
     }
     if (method === "GET" && url.pathname === "/v1/hosts") {
-      return Response.json({ hosts: this.hosts });
+      return Response.json({
+        hosts: this.hosts.map((h) =>
+          this.minor >= 17
+            ? { ...h, device: `dev-of-${h.id}`, online: !this.offline.has(h.id) }
+            : h,
+        ),
+      });
     }
     if (method === "GET" && url.pathname === "/v1/grants") {
       return Response.json({ grants: this.grants.filter((g) => g.device === signedIn.id) });
@@ -397,6 +410,37 @@ export class FakeServer {
       };
       this.grants.push(grant);
       return Response.json(grant);
+    }
+    const wanted = /^\/v1\/hosts\/([^/]+)\/access$/.exec(url.pathname)?.[1];
+    const askedOf = this.minor >= 17 ? this.hosts.find((h) => h.id === wanted) : undefined;
+    if (method === "POST" && askedOf) {
+      const last = this.grants.findLast((g) => g.host === askedOf.id && g.device === signedIn.id);
+      if (last?.state === "pending" || last?.state === "approved") return Response.json(last);
+      if (last?.state === "denied" || last?.state === "revoked") {
+        return Response.json(
+          { code: "forbidden", message: "Refused or taken back.", retryable: false },
+          { status: 403 },
+        );
+      }
+      const grant: Grant = {
+        id: `grant-${this.grants.length + 1}`,
+        host: askedOf.id,
+        hostName: askedOf.name,
+        device: signedIn.id,
+        deviceName: signedIn.name,
+        state: "pending",
+        requested: JSON.parse(String(init?.body)).scopes,
+        scopes: [],
+        projects: null,
+        createdAt: 1_700_000_200_000 + this.grants.length,
+        decidedAt: null,
+        expiresInMs: 300_000,
+      };
+      this.grants.push(grant);
+      // Asked and not answered yet, as the real one says; a computer that lets it in does so next.
+      const answer = Response.json(grant);
+      if (this.letsIn.has(askedOf.id)) this.answer("approved");
+      return answer;
     }
     const oneGrant = /^\/v1\/grants\/([^/]+)(\/revoke)?$/.exec(url.pathname);
     if (oneGrant) {

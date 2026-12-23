@@ -29,14 +29,17 @@ const fake = vi.hoisted(() => {
     /** Writes not parsed yet, while `parseLater` holds them back as the real xterm can. */
     unparsed: [] as (() => void)[],
     parseLater: false,
+    buffer: "normal",
+    wheelHandler: null as (() => boolean) | null,
   };
   class Terminal {
-    constructor() {
+    constructor(options: object = {}) {
+      this.options = { ...options };
       state.terminals.push(this);
     }
     cols = 80;
     rows = 24;
-    options = {};
+    options: object;
     unicode = { activeVersion: "" };
     parser = {
       registerCsiHandler: (id: { prefix?: string; final: string }, handler: () => boolean) => {
@@ -46,6 +49,16 @@ const fake = vi.hoisted(() => {
     };
     open() {}
     loadAddon() {}
+    buffer = {
+      active: {
+        get type() {
+          return state.buffer;
+        },
+      },
+    };
+    attachCustomWheelEventHandler(handler: () => boolean) {
+      state.wheelHandler = handler;
+    }
     attachCustomKeyEventHandler(handler: KeyHandler) {
       state.keyHandler = handler;
     }
@@ -405,5 +418,23 @@ describe("a terminal whose size is not the view's", () => {
     // Control gone again: back to the size it said last.
     rerender(<TerminalSurface source={source} fits={false} typing={false} />);
     expect(fake.state.resized).toHaveBeenLastCalledWith(90, 20);
+  });
+
+  it("turns neither the wheel nor a click into keys until it fits the terminal", async () => {
+    const { source } = following();
+    const { rerender } = render(<TerminalSurface source={source} fits={false} typing />);
+    await vi.waitFor(() => expect(source.attach).toHaveBeenCalled());
+    const options = () =>
+      (fake.state.terminals.at(-1) as { options: { altClickMovesCursor?: boolean } }).options;
+    // In `less`, which has no scrollback, the wheel would be arrow keys; elsewhere it scrolls.
+    expect(fake.state.wheelHandler!()).toBe(true);
+    fake.state.buffer = "alternate";
+    expect(fake.state.wheelHandler!()).toBe(false);
+    expect(options().altClickMovesCursor).toBe(false);
+
+    rerender(<TerminalSurface source={source} fits typing />);
+    expect(fake.state.wheelHandler!()).toBe(true);
+    expect(options().altClickMovesCursor).toBe(true);
+    fake.state.buffer = "normal";
   });
 });

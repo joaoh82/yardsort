@@ -100,6 +100,8 @@ function SignedIn({ profile, title }: { profile: Profile; title: ReactNode }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  /** The device being signed out of the account. */
+  const [removing, setRemoving] = useState<DeviceSummary["id"] | null>(null);
   /** Goes up with each pull to refresh, for the computers to ask again too. */
   const [asked, setAsked] = useState(0);
 
@@ -134,6 +136,19 @@ function SignedIn({ profile, title }: { profile: Profile; title: ReactNode }) {
     setAsked((n) => n + 1);
     show(await fetchDevices());
     setRefreshing(false);
+  };
+
+  const remove = async (device: DeviceSummary) => {
+    setRemoving(device.id);
+    try {
+      await accounts.removeDevice(device.id);
+      setAsked((n) => n + 1);
+      show(await fetchDevices());
+    } catch (error) {
+      setProblem(messageOf(error));
+    } finally {
+      setRemoving(null);
+    }
   };
 
   const signOut = async () => {
@@ -172,9 +187,18 @@ function SignedIn({ profile, title }: { profile: Profile; title: ReactNode }) {
         {!page && !problem && <Waiting label="Asking the server" />}
         <Group>
           {page?.devices.map((device) => (
-            <DeviceRow key={device.id} device={device} />
+            <DeviceRow
+              key={device.id}
+              device={device}
+              busy={removing === device.id}
+              onRemove={() => confirmRemove(device, () => void remove(device))}
+            />
           ))}
         </Group>
+        <Body muted>
+          Every device signed in to your account uses its computers. If one is not yours, remove it
+          and change your account’s password.
+        </Body>
       </Section>
 
       <Button
@@ -184,7 +208,7 @@ function SignedIn({ profile, title }: { profile: Profile; title: ReactNode }) {
         onPress={() =>
           Alert.alert(
             `Sign out of ${profile.serverName}?`,
-            "Every computer this phone is paired with stops letting it in. To use them again, sign in and pair again.",
+            "This phone stops reaching your computers, and they keep working. To use them again, sign in again.",
             [
               { text: "Cancel", style: "cancel" },
               { text: "Sign out", style: "destructive", onPress: () => void signOut() },
@@ -196,7 +220,15 @@ function SignedIn({ profile, title }: { profile: Profile; title: ReactNode }) {
   );
 }
 
-function DeviceRow({ device }: { device: DeviceSummary }) {
+function DeviceRow({
+  device,
+  busy,
+  onRemove,
+}: {
+  device: DeviceSummary;
+  busy: boolean;
+  onRemove: () => void;
+}) {
   const when = device.revokedAt
     ? `Signed out ${moment(device.revokedAt)}`
     : device.lastSeenAt
@@ -210,7 +242,34 @@ function DeviceRow({ device }: { device: DeviceSummary }) {
       leading={<Icon name={device.kind === "phone" ? "phone" : "computer"} />}
       label={device.current ? `${device.name}, this phone` : device.name}
       {...(device.current ? { tag: "This phone" } : {})}
+      trailing={
+        device.current || device.revokedAt ? undefined : (
+          <Button
+            title="Remove"
+            label={`Remove ${device.name}`}
+            kind="quiet"
+            compact
+            busy={busy}
+            onPress={onRemove}
+          />
+        )
+      }
     />
+  );
+}
+
+function confirmRemove(device: DeviceSummary, remove: () => void): void {
+  const stops =
+    device.kind === "phone"
+      ? "It can no longer use any of your computers."
+      : "It can no longer use your computers, and none of your devices can reach it. Agents running on it carry on.";
+  Alert.alert(
+    `Remove ${device.name}?`,
+    `It is signed out of your account. ${stops} It gets back in by signing in again.`,
+    [
+      { text: "Cancel", style: "cancel" },
+      { text: "Remove", style: "destructive", onPress: remove },
+    ],
   );
 }
 

@@ -1398,6 +1398,27 @@ fn where_the_app_serves_the_page_it_neither_pairs_nor_signs_in_and_says_where_to
 }
 
 #[test]
+fn a_signed_in_browser_sets_whether_a_new_device_asks_first_and_it_is_in_what_was_done() {
+    let mut served = Served::start_remote();
+    let refused = refusal(served.post("/api/remote/ask-first", json!({ "ask": false })));
+    assert_eq!(refused, (StatusCode::UNAUTHORIZED, "signed_out".into()));
+    served.sign_in();
+    assert_eq!(
+        served.get("/api/status")["host"]["remote"]["asksFirst"],
+        false
+    );
+    for ask in [true, false] {
+        let out = served.post("/api/remote/ask-first", json!({ "ask": ask }));
+        assert_eq!(out.status(), StatusCode::OK);
+    }
+    let remote = served.source.remote.as_ref().unwrap();
+    assert_eq!(*remote.asks_first.lock().unwrap(), [true, false]);
+    let done = served.get("/api/activity").to_string();
+    assert!(done.contains("now waits for an answer"), "{done}");
+    assert!(done.contains("let in without asking"), "{done}");
+}
+
+#[test]
 fn a_signed_in_browser_pairs_a_device_with_the_answer_it_chose() {
     let mut served = Served::start_remote();
     // Signed out, nothing is offered, read or answered.

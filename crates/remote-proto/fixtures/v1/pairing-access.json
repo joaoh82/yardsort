@@ -1,0 +1,1 @@
+{ "scopes": ["workspace:read", "activity:read", "terminal:read", "terminal:control"] }

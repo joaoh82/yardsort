@@ -11,13 +11,17 @@ app="${YS_APP_DIR:-$YS_RUN_DIR}"
 profile="$app/profile"
 
 environment() {
-  mkdir -p "$app/bin"
-  cat > "$app/bin/xdg-open" <<'BROWSER'
+  # Not in `bin`: headless-build.sh keeps a file of that name in the run's folder. Without the
+  # stand-in the app would open the real browser, so nothing goes on without it.
+  mkdir -p "$app/browser" && cat > "$app/browser/xdg-open" <<'BROWSER' && chmod +x "$app/browser/xdg-open" || exit 1
 #!/bin/sh
-exec curl -fsSL --max-time 30 -o /dev/null "$1"
+# Only the stand-in, which is on this computer: a test never signs in at a real server.
+case "$1" in
+  http://127.0.0.1:* | http://localhost:*) exec curl -fsSL --max-time 30 -o /dev/null "$1" ;;
+  *) echo "Not opened: $1 is not the stand-in." >&2; exit 1 ;;
+esac
 BROWSER
-  chmod +x "$app/bin/xdg-open"
-  export PATH="$app/bin:$PATH"
+  export PATH="$app/browser:$app/bin:$PATH"
   export YARDSORT_DATA_DIR="$profile"
   export YARDSORT_WORKTREE_ROOT="$app/worktrees"
   export YARDSORT_CREDENTIALS_DIR="$app/credentials"

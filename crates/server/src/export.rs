@@ -73,7 +73,10 @@ impl<R: Records> ControlService<R> {
             subject: row.subject,
             created_at: row.created_at,
             devices: self.devices(caller).await?.devices,
-            hosts: hosts.into_iter().map(|h| host_summary(h, caller)).collect(),
+            hosts: hosts
+                .into_iter()
+                .map(|h| host_summary(h, caller, None))
+                .collect(),
             grants: grants.into_iter().map(|g| grant_summary(g, now)).collect(),
             push_routes: self
                 .records

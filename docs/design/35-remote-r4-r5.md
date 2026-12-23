@@ -283,7 +283,8 @@ no Secret Service. The guide says where it is and that it is the host's identity
 - The terminal reuses `TerminalView` behind a small source interface (attach, write, resize, detach),
   so the remote one renders with the same xterm.js, renderer and input handling. A remote terminal is
   view-only until **Take control**, which acquires a lease, as on the phone; typing does not acquire
-  one by itself, since the person at the host must be able to see who has it.
+  one by itself, since the person at the host must be able to see who has it. (Replaced on
+  2026-12-22: typing takes control, and there is no button. See [51](51-one-sign-in.md) section 10.)
 
 **Where agents run: on a host, and each workspace belongs to one.** Checked against the code on
 2026-11-08, after the owner set out where Remote is going (several machines an account owns, the
@@ -790,7 +791,7 @@ another computer and, once its person takes control, types into it.
   so the view clears first; when the link drops it is attached again on the next channel, resuming
   after the last item drawn, and from a new snapshot when the host no longer has that, on a gap, or on
   a new epoch. A link dropped for a host no longer paired closes, and the terminal says it is gone.
-- **Control** is the phone's rules (31 §5): asked for only by pressing **Take control**, a take-over
+- **Control**, until [51](51-one-sign-in.md) section 10, is the phone's rules (31 §5): asked for only by pressing **Take control**, a take-over
   only from another device, never from the person at the host, and never taken again by itself.
   Input is sent one piece at a time, each answered before the next, in pieces of at most 32 KB of
   whole characters, numbered within the lease and never sent twice; what was on its way when the

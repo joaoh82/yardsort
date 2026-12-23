@@ -4,7 +4,7 @@ description: >-
   A yardsort-host on the stand-in server, serving a shell started with ys. The real window, on a
   profile of its own, signs in as a client and is let watch and type at the host's terminal, and so
   is a pretend phone. The window opens the host's workspace from the sidebar, watches its shell at
-  the host's size without taking control by itself, then takes control and types; the
+  the host's size without taking control by itself, then types, which takes control; the
   phone, watching only, sees it. Then the phone takes control and types, and the window says who
   took it and offers to take it back. Linux only, since the window stands in for the browser with
   xdg-open. A window opens while it runs; nothing needs clicking.
@@ -117,11 +117,11 @@ steps:
     args:
       - .yardsort/tests/support/window.ts
       - "{{ run.port }}"
-      - takes-control-and-types
+      - types-to-take-control
       - echo typed-in-$((6*7))-the-window
     timeout: 60s
     expect:
-      stdout_contains: "saw: This computer has control."
+      stdout_contains: "saw: typing took control"
   - id: the_phone_sees_it
     action: run
     program: bun
@@ -150,7 +150,7 @@ steps:
     args: [.yardsort/tests/support/window.ts, "{{ run.port }}", lost-control, Smoke test phone]
     timeout: 60s
     expect:
-      stdout_contains: "saw: Take control, offered again"
+      stdout_contains: "saw: Smoke test phone took it"
   - id: both_devices_there
     action: run
     program: sh

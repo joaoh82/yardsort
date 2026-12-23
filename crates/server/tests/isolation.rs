@@ -506,6 +506,20 @@ async fn another_account_gets_nothing_of_one_from_any_route(
             Missing,
         ),
         Probe::post(
+            "/v1/hosts/{id}/access",
+            format!("v1/hosts/{host}/access"),
+            bp,
+            Some(json!({ "scopes": ["workspace:read"] })),
+            Missing,
+        ),
+        Probe::post(
+            "/v1/hosts/{id}/access",
+            format!("v1/hosts/{host}/access"),
+            bh,
+            Some(json!({ "scopes": ["workspace:read"] })),
+            Missing,
+        ),
+        Probe::post(
             "/v1/pairings",
             "v1/pairings".into(),
             bp,

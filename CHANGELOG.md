@@ -3,6 +3,37 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
+## 0.43.0
+
+- **Sign in to Remote once on each computer.** One sign-in now lets a computer use the others on your
+  account and lets them use it, with no pairing between computers. **Settings → Remote** lists every
+  computer and phone on the account, and **Remove** signs one out. The two sign-ins of earlier versions
+  become one by themselves; in two different accounts, you are asked which to keep. The server has to
+  be updated first, and until then nothing changes. See [Turning it on](docs/guide/remote.md#turning-it-on).
+- **Your own devices get in without anyone answering.** Every device signed in to the same account can
+  use a computer, to watch and to type, and you are told when a new one signs in, with **Remove it**
+  beside it. A computer that asked before says once that it no longer does. To answer each device as
+  before, turn on **Ask here before a new device gets in**, or run `yardsort-host ask-first on` on a
+  computer with no screen, which goes on asking until you change it. `yardsort-host pair --review` now
+  runs only on a computer that asks first. See [Your devices](docs/guide/remote.md#your-devices).
+- **The phone needs no pairing.** Sign in on the phone, and every computer on your account is there,
+  let in within a few seconds. A computer that asks first, said no or is away says so in the list. The
+  phone can also **Remove** a device from your account. A code is only for a computer that refused the
+  phone or took its access back. It needs the updated server and the updated phone app. See
+  [Your computers and devices](docs/guide/phone.md#your-computers-and-devices).
+- **Your phone tells you when a device signs in to your account.** The notification opens your devices,
+  where you can remove one that is not yours. Turn it off with **New devices** in the phone's Settings →
+  Notifications. See [Notifications](docs/guide/remote.md#notifications).
+- **One list of computers.** With a second computer on your account, the sidebar's **Projects** becomes
+  **Computers**: this one first, then the others, each with its projects and workspaces under it, in
+  place of a separate **Other computers** section. With one computer nothing changes. See
+  [Reaching another computer](docs/guide/remote.md#reaching-another-computer).
+- **Type into another computer's terminal without pressing Take control.** Typing takes it, and the
+  bar says when somebody else is typing. Typing there takes it back, so two people can interrupt each
+  other. **Take control** and **Release** are gone from the desktop; the phone keeps its own.
+- **A computer can use your others without being used itself.** Turn off **Let my other devices use this
+  computer** in Settings → Remote.
+
 ## 0.42.0
 
 - **A computer that is on no longer shows as offline on the phone.** After this computer slept, or

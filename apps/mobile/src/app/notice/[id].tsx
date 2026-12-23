@@ -3,7 +3,7 @@
 
 /**
  * One notification. A workflow question or approval opens the decision, and an agent that
- * needs you opens its terminal. Installing a desktop update stays on the computer. The read tries every
+ * needs you opens its terminal. A device that signed in opens the account's devices. Installing a desktop update stays on the computer. The read tries every
  * account this phone is signed in to, not only the one on screen.
  */
 
@@ -13,7 +13,7 @@ import { useEffect, useState } from "react";
 
 import { messageOf } from "../../lib/accounts";
 import { useApp, useSnapshot } from "../../lib/context";
-import { terminalTarget } from "../../lib/notice-link";
+import { accountTarget, terminalTarget } from "../../lib/notice-link";
 import { workflowTarget } from "../../lib/workflows";
 import { Body, Problem, Screen, Waiting } from "../../ui/parts";
 
@@ -45,10 +45,13 @@ export default function Notice() {
   }, [accounts, id, signedIn]);
 
   const decision = notice ? workflowTarget(notice) : null;
-  const target = decision ?? (notice ? terminalTarget(notice) : null);
+  const devices = notice ? accountTarget(notice) : null;
+  const target = decision ?? devices ?? (notice ? terminalTarget(notice) : null);
   useEffect(() => {
-    if (target) router.replace(target);
-  }, [router, target]);
+    // Back to the account under this, when it is there, and not to a second one.
+    if (devices) router.dismissTo(devices);
+    else if (target) router.replace(target);
+  }, [router, target, devices]);
 
   return (
     <Screen>
@@ -56,7 +59,15 @@ export default function Notice() {
       {!signedIn ? (
         <Body muted>Sign in to open this notification.</Body>
       ) : target ? (
-        <Waiting label={decision ? "Opening the decision" : "Opening the terminal"} />
+        <Waiting
+          label={
+            decision
+              ? "Opening the decision"
+              : devices
+                ? "Opening your devices"
+                : "Opening the terminal"
+          }
+        />
       ) : notice ? (
         <>
           <Body>{notice.title}</Body>

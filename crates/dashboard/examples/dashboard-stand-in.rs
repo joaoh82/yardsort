@@ -37,6 +37,11 @@ async fn main() {
     if flags.iter().any(|f| f == "--remote-off") {
         source.about.remote = None;
     }
+    // A phone waits for an answer only at a host that asks first.
+    if let Some(remote) = &mut source.about.remote {
+        remote.asks_first = true;
+    }
+    source.about.version = env!("CARGO_PKG_VERSION").into();
     let source = Arc::new(source);
     *source.projects.lock().unwrap() = ["my-service", "website"]
         .into_iter()

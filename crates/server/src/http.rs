@@ -35,7 +35,7 @@ use remote_proto::account::{LoginParams, TokenRequest};
 use remote_proto::delete::DeleteRequest;
 use remote_proto::export::ExportQuery;
 use remote_proto::notify::{NoticeSubmission, NotificationPreferences, PushRegistration};
-use remote_proto::pairing::{GrantDecision, HostRegistration, PairingRequest};
+use remote_proto::pairing::{AccessRequest, GrantDecision, HostRegistration, PairingRequest};
 use remote_proto::relay::{TicketRequest, MAX_MESSAGE};
 use remote_proto::sync::{Cursor, PushRequest, SyncId, MAX_SYNC_BODY};
 use remote_proto::{DeviceId, ErrorCode, GrantId, HostId, RemoteError};
@@ -65,6 +65,9 @@ pub const OFFERS_PER_MINUTE: u32 = 10;
 /// Pairings one address may try a minute, right or wrong. An account's wrong codes are also
 /// limited on their own (`MAX_OFFER_MISSES`), wherever they come from.
 pub const PAIRINGS_PER_MINUTE: u32 = 10;
+/// Requests for access without a code one device may make a minute: one for each computer on its
+/// account, and again for those that have not answered.
+pub const ACCESS_PER_MINUTE: u32 = 60;
 /// Relay tickets one address may ask for a minute. A host asks for one each time it connects,
 /// and a device each time it opens a host.
 pub const TICKETS_PER_MINUTE: u32 = 60;
@@ -83,6 +86,7 @@ pub struct Options {
     pub tokens_per_minute: u32,
     pub offers_per_minute: u32,
     pub pairings_per_minute: u32,
+    pub access_per_minute: u32,
     pub tickets_per_minute: u32,
     pub notices_per_minute: u32,
     pub sync_per_minute: u32,
@@ -96,6 +100,7 @@ impl Default for Options {
             tokens_per_minute: TOKENS_PER_MINUTE,
             offers_per_minute: OFFERS_PER_MINUTE,
             pairings_per_minute: PAIRINGS_PER_MINUTE,
+            access_per_minute: ACCESS_PER_MINUTE,
             tickets_per_minute: TICKETS_PER_MINUTE,
             notices_per_minute: NOTICES_PER_MINUTE,
             sync_per_minute: SYNC_PER_MINUTE,
@@ -128,6 +133,7 @@ pub fn router<R: Records + Clone + 'static>(
     let deletions = Arc::clone(&tokens);
     let offers = gate("offers", options.offers_per_minute, Answer::Json, false);
     let pairings = gate("pairings", options.pairings_per_minute, Answer::Json, false);
+    let access = gate("access", options.access_per_minute, Answer::Json, true);
     let tickets = gate("tickets", options.tickets_per_minute, Answer::Json, false);
     let notices = gate("notices", options.notices_per_minute, Answer::Json, true);
     let sync = gate("sync", options.sync_per_minute, Answer::Json, true);
@@ -164,6 +170,10 @@ pub fn router<R: Records + Clone + 'static>(
         )
         .route("/v1/hosts/{id}/grants", get(host_grants::<R>))
         .route("/v1/hosts/{id}/remove", post(remove_host::<R>))
+        .route(
+            "/v1/hosts/{id}/access",
+            post(ask_access::<R>).route_layer(middleware::from_fn_with_state(access, limited::<R>)),
+        )
         .route(
             "/v1/pairings",
             post(pair::<R>).route_layer(middleware::from_fn_with_state(pairings, limited::<R>)),
@@ -442,7 +452,7 @@ async fn callback<R: Records>(
     }
 }
 
-async fn token<R: Records>(
+async fn token<R: Records + Clone + 'static>(
     State(service): State<Service<R>>,
     request: Result<Json<TokenRequest>, JsonRejection>,
 ) -> Response {
@@ -563,6 +573,22 @@ async fn host_grants<R: Records>(
         Err(error) => return failure(error),
     };
     answer(service.host_grants(&caller, &host, now_ms()).await)
+}
+
+async fn ask_access<R: Records>(
+    State(service): State<Service<R>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Result<Json<AccessRequest>, JsonRejection>,
+) -> Response {
+    let (caller, host) = match host_call(&service, &headers, id).await {
+        Ok(call) => call,
+        Err(error) => return failure(error),
+    };
+    match body_of(body, "The request is not a request for access.") {
+        Ok(request) => answer(service.ask_access(&caller, &host, &request, now_ms()).await),
+        Err(refused) => refused.into_response(),
+    }
 }
 
 async fn remove_host<R: Records>(
