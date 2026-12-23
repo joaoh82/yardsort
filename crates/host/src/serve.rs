@@ -28,6 +28,9 @@ pub async fn run(profile: Profile) -> Result<(), String> {
     let lock = AppLock::take_as(&profile.data_dir, Holder::Host)
         .map_err(|e| format!("Cannot use {}: {e}", profile.data_dir.display()))?
         .ok_or_else(|| {
+            if let Some(kept) = crate::sign_in::kept_by_the_app(&profile) {
+                return kept;
+            }
             format!(
                 "Yardsort is already running on {}: the app, or another `yardsort-host serve`.",
                 profile.data_dir.display()

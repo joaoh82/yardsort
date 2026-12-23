@@ -30,7 +30,7 @@ BROWSER
   if [ -x "$app/loginshell" ]; then export SHELL="$app/loginshell"; fi
 }
 
-# On this profile: the daemon too, which is the same program.
+# On this profile: the daemon and the keeper too, which are the same program.
 everything() {
   for pid in $(pgrep -x yardsort); do
     if grep -qz "^YARDSORT_DATA_DIR=$profile\$" "/proc/$pid/environ" 2>/dev/null; then echo "$pid"; fi
@@ -39,7 +39,9 @@ everything() {
 
 copies() {
   for pid in $(everything); do
-    if ! grep -qz -e --yardsort-daemon "/proc/$pid/cmdline" 2>/dev/null; then echo "$pid"; fi
+    if ! grep -qz -e --yardsort-daemon -e --yardsort-keeper "/proc/$pid/cmdline" 2>/dev/null; then
+      echo "$pid"
+    fi
   done
 }
 
@@ -185,6 +187,11 @@ SHELL
     echo "copies: $(copies | wc -l)"
     ;;
   close)
+    # What would keep the computer reachable first: with it, the sign-in goes on being used while
+    # the app is closed, and these tests are about the app opening again.
+    for pid in $(everything); do
+      if grep -qz -e --yardsort-keeper "/proc/$pid/cmdline" 2>/dev/null; then kill "$pid"; fi
+    done
     for pid in $(copies); do kill "$pid"; done
     for _ in $(seq 100); do
       [ -z "$(copies)" ] && exit 0

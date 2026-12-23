@@ -297,19 +297,39 @@ control is not taken back: press **Take control** again once it is back.
 
 On the phone, a computer is **Online** while the phone holds a connection to it, and **Reconnecting**
 while it tries again. It shows **Offline, last seen** and when, once the server says the computer is
-not connected to it: a computer that is asleep, shut down or off the network, or where Yardsort is
-not open. The phone asks again every few seconds while you look. A computer that wakes, or whose
-network changes, finds out for itself that its link to the server died and opens a new one, usually
-within half a minute; nothing needs restarting. Offline does not say
-whether what runs there stopped: losing the connection stops nothing, and a computer that sleeps or
-shuts down stops its agents with it. What the phone last read from the computer, such as a
-workspace's conversations, approved memory or a workflow run, stays on its screen marked **As of**
-when it was read. Nothing typed or chosen while it cannot be reached is kept to be sent later.
+not connected to it: a computer that is asleep, shut down or off the network, or where Yardsort has
+not been opened since it started ([when Yardsort is closed](#when-yardsort-is-closed)). The phone asks
+again every few seconds while you look. A computer that wakes, or whose network changes, finds out for
+itself that its link to the server died and opens a new one, usually within half a minute; nothing
+needs restarting. Offline does not say whether what runs there stopped: losing the connection stops
+nothing, and a computer that sleeps or shuts down stops its agents with it. What the phone last read
+from the computer, such as a workspace's conversations, approved memory or a workflow run, stays on
+its screen marked **As of** when it was read. Nothing typed or chosen while it cannot be reached is
+kept to be sent later.
 
 If the computer is on and awake and the phone still shows it offline, look at **Settings → Remote**
 on the computer, and at `remote.log` in its data folder
 ([where it is](troubleshooting.md#where-yardsort-keeps-things)): each time the link to the server
 was lost, or the computer stopped trying, it says when and why. Include it in a bug report.
+
+## When Yardsort is closed
+
+A computer your other devices may use stays reachable when you close Yardsort's window, and when it
+crashes. A small background process, with no window or icon, takes the connection over and hands it
+back when you open Yardsort again. Each time, your devices lose the computer for a moment and connect
+again by themselves. Nothing running in a terminal is affected.
+
+While the window is closed, a device can see your projects and workspaces, watch and type in
+terminals, start and resume agents, use Chat, read changes and pull requests, merge one, and get
+notifications. Synced projects keep syncing. What needs the window:
+
+- **Workflows, smoke tests, schedules and triggers** run only while Yardsort is open, so a device
+  cannot answer or approve one until then.
+- **A computer that asks first** has nobody to ask. A new device waits, and you are asked when you open
+  Yardsort.
+
+The computer is still offline while it is asleep, and after a restart until you open Yardsort once.
+To have it offline when Yardsort is closed, turn off **Let my other devices use this computer**.
 
 ## Diagnostics on the phone
 

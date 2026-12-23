@@ -700,6 +700,11 @@ remote ever talks to it directly. Instead:
   Notifications list and starts agents for a device that asks. `yardsort-host serve` is that with an
   operator's control socket and the dashboard around it. Whoever runs it holds the profile's lock,
   and dropping it closes the store and leaves the terminals running, for the next holder.
+- `remote_host::keeper` is that host while the app's window is closed: the app's executable again, with
+  `--yardsort-keeper`, started by each window that keeps a link. It waits for the profile's lock, which
+  the operating system gives it when the window closes or crashes, serves, and lets go when a window
+  asks for the profile through `app.show` (`yardsort_core::one_copy`). The lock is what keeps the two
+  from presenting one sign-in at once ([52](52-reachable-when-closed.md)).
 - `yardsort_core::remote::host` is this machine as a host: its server, the devices its person
   approved here (kept only when they approve, and only ever removed by what the server says), and
   `CredentialStore`, behind which the app puts the OS credential store and a headless host a

@@ -1546,7 +1546,8 @@ computer, confused them. Planned in [51](51-one-sign-in.md).
 - [x] Slice 3, the desktop's sign-in, and moving from two.
 - [x] Slice 4, one list of computers in the sidebar, and typing takes control.
 - [x] Slice 5, the phone without pairing, told when a device joins. The run on a real phone is left.
-- [ ] Slice 6, reachable with the window closed. Planned in [52](52-reachable-when-closed.md).
+- [ ] Slice 6, reachable with the window closed ([52](52-reachable-when-closed.md)). The process that takes
+      over from the window is built; starting it at login and the switch for it are left.
 
 ## Later (unordered)
 

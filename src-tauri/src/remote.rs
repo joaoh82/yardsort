@@ -163,6 +163,10 @@ impl Home for AppHome {
         computer::relist_soon(self);
     }
 
+    fn link_kept(&self) {
+        crate::keeper::start(&self.app);
+    }
+
     fn synced(&self) {
         let _ = sync::SyncChanged {}.emit(&self.app);
     }

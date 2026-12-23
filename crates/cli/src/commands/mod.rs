@@ -29,8 +29,15 @@ pub fn someone_carries_it_out(ys: &Yardsort, not_running: &str) -> Result<(), Fa
     match presence::holder(&ys.data_dir) {
         Some(Holder::App) => Ok(()),
         Some(Holder::Host) => Err(Failure::new(HEADLESS)),
-        None => Err(Failure::new(not_running)),
+        // What keeps this computer reachable while the app is closed carries nothing out.
+        Some(Holder::Keeper) | None => Err(Failure::new(not_running)),
     }
+}
+
+/// Whether what was noted waits for the app to open: nothing has the profile, or only what keeps
+/// this computer reachable does.
+pub fn nothing_is_open(data_dir: &std::path::Path) -> bool {
+    matches!(presence::holder(data_dir), None | Some(Holder::Keeper))
 }
 
 pub const HEADLESS: &str = "This host does not run workflows, smoke tests or schedules yet: \

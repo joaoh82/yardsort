@@ -296,7 +296,7 @@ fn done(
                 "No trigger in {} listens for it, so nothing starts.",
                 workspace.name
             );
-        } else if !yardsort_core::presence::app_running(&ys.data_dir) {
+        } else if super::nothing_is_open(&ys.data_dir) {
             sayln!("Yardsort is not running. What listens for it starts when it opens.");
         }
     })

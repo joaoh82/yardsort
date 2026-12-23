@@ -3,6 +3,14 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
+## 0.44.0
+
+- **Your computer stays reachable when you close Yardsort.** Your phone and other computers can go on
+  using a computer after its window is closed, or has crashed: a small background process takes the
+  connection over, and hands it back when you open Yardsort again. Workflows, smoke tests, schedules
+  and triggers still run only while it is open. See
+  [When Yardsort is closed](docs/guide/remote.md#when-yardsort-is-closed).
+
 ## 0.43.0
 
 - **Sign in to Remote once on each computer.** One sign-in now lets a computer use the others on your

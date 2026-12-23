@@ -2670,6 +2670,40 @@ fn nothing_is_queued_while_a_headless_host_holds_the_profile() {
     assert!(!added.contains("Yardsort is not running"), "{added}");
 }
 
+/// With the window closed, what keeps the computer reachable holds the profile. It carries nothing
+/// out either, and the person is told what they always were: open the app.
+#[test]
+fn with_only_the_keeper_there_the_app_is_not_open() {
+    use yardsort_core::presence::{AppLock, Holder};
+    let fx = Fixture::new();
+    write_workflow(&fx, "ping.yaml", PING);
+    let made = make_workspace(&fx, "task");
+    let name = made["name"].as_str().unwrap();
+    let _keeper = AppLock::take_as(&fx.data_dir, Holder::Keeper)
+        .unwrap()
+        .expect("nobody else holds it");
+    let error = fx
+        .ys(&["workflow", "run", "ping", "--workspace", name])
+        .failed();
+    assert!(error.contains("Yardsort is not running"), "{error}");
+    assert_eq!(fx.ys(&["workflow", "runs", "--json"]).ok().trim(), "[]");
+    let added = fx
+        .ys(&[
+            "trigger",
+            "add",
+            "--on",
+            "workspace.done",
+            "--workflow",
+            "ping",
+            "--workspace",
+            name,
+        ])
+        .ok();
+    assert!(added.contains("Triggers fire while it is open"), "{added}");
+    let done = fx.ys(&["workspace", "done", "--workspace", name]).ok();
+    assert!(done.contains("starts when it opens"), "{done}");
+}
+
 #[test]
 fn a_project_is_added_by_its_folder_and_a_folder_inside_adds_the_repository() {
     let fx = Fixture::new();

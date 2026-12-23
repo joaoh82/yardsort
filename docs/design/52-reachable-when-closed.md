@@ -52,8 +52,8 @@ which the server answers once more within 30 seconds (27 §21). The keeper takes
 
 ## 4 · The keeper
 
-`yardsort --yardsort-keeper <data dir>`: the app's own executable, before Tauri is touched, as the daemon
-is. No window, no webview, no tray icon.
+`yardsort --yardsort-keeper <data dir> <settings.toml> <name>`: the app's own executable, before Tauri is
+touched, as the daemon is. No window, no webview, no tray icon. It is `remote_host::keeper`.
 
 1. It waits for `app.lock`. The wait is the operating system's, so it costs nothing while the window is
    open, and it ends the moment the window closes or crashes.
@@ -62,9 +62,22 @@ is. No window, no webview, no tray icon.
 3. When `app.show` appears, it closes the link and the store, lets go of the lock and exits. It leaves the
    file, which the window removes once it has the lock.
 
-**Each window starts a keeper of its own**, once it has the profile. So the keeper is always the build of
+**Each window that keeps a link starts a keeper of its own**, so nobody who does not use Remote has one. So the keeper is always the build of
 the window that was last open, and the store is never open in an old build while a new one migrates it. A
-second lock, `keeper.lock`, keeps it to one per profile.
+second lock, `keeper.lock`, keeps it to one per profile, and `keeper.newest` holds the name of the one the
+last window started. A new window can get the profile ahead of the last one's keeper, which then still waits,
+as the earlier build: when it gets the lock it finds another's name, and gives way.
+
+**What it does when something is in the way:**
+
+- A window asked in the moment the keeper took the lock: it lets go again without opening anything. An
+  `app.show` older than 20 seconds was left by a copy that is gone, and does not count.
+- The daemon goes away, as it does about three seconds after **Stop them**: the keeper starts again in place,
+  with a daemon of its own.
+- The daemon or the credential store does not answer: it tries again every 30 seconds.
+- The server signed the computer out: it exits, and the window says so when it opens.
+
+What it says goes in `remote.log` with the window's lines, each beginning `keeper:`.
 
 `presence::Holder` gains `Keeper`. To `ys` it means what `Host` means: workflow runs are not carried out
 now, and the message says to open Yardsort.
@@ -122,8 +135,8 @@ extension, so it could not be the place people rely on.
 
 ## 7 · Updates
 
-- **In the app:** before it installs, the app asks its keeper to go, through `keeper.stop`. The new window
-  starts a new one.
+- **In the app:** the window ends its keeper between the download and the install, and before it restarts.
+  The keeper is only waiting then, so nothing is cut short. The new window starts a new one.
 - **Windows:** Tauri's installer force-stops every process running the app's program file. That takes the
   keeper too, which is harmless, since the store and the credentials are written as they change.
 - **A package manager** replaces the files under a running keeper. It carries on as the old build until a
@@ -139,9 +152,16 @@ extension, so it could not be the place people rely on.
    Unix's. `yardsort-host` keeps its control socket, dashboard and signals around it, and behaves as
    before. Dropping a host now closes its store: the daemon's events used to keep it open, which did not
    matter to a program that then exits, and does to one that hands the profile over.
-2. **The keeper and the hand-over.** The flag, the locks, `Holder::Keeper`, the link's few seconds
-   measured. Tests with real processes on all three systems: close, crash (killed), reopen, two windows
-   racing, an update's newer database, Remote off.
+2. **The keeper and the hand-over.** Built on 2026-12-23. `one_copy` moved to the core, where both sides use
+   it. `crates/remote-host/tests/keeper.rs` runs real processes against a stand-in server that takes each
+   refresh credential once: close, crash (killed), reopen, two windows racing, a newer database, sharing off,
+   terminals stopped with the window, and signed out at the server. Found on the way: letting go could cut
+   a refresh short after the server had spent the old credential, which signs a computer out, so a refresh now
+   runs to its end on its own. **The link's gap:** with the real app and a server on the same
+   machine, a device was answered again 0.15 to 0.6 seconds after the window closed or was killed, and 0.4 to
+   1.1 seconds after one opened, over eight rounds of the two. Over the internet the round trips to the server, and the
+   device's own wait before it tries again, come on top. Waiting, the keeper has about 22 MB of its own in a
+   development build; serving, 25 MB.
 3. **From login, and the switch.** The three entries, the setting, the notice, the closing question, the
    guides ([Remote](../guide/remote.md), [terminals](../guide/terminals-and-sessions.md),
    [questions](../guide/questions.md), [settings](../guide/settings.md)) and a smoke test: a phone stand-in

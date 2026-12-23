@@ -65,7 +65,8 @@ crates/remote-client/
                      uses it as a host.
 crates/remote-host/  The host's outbound connector: keeps the link to the server's relay and
                      answers each device on it from the core (remote::serve). The app runs it,
-                     and so does a host with no window (windowless.rs), which `yardsort-host` is.
+                     and so does a host with no window (windowless.rs), which `yardsort-host` is,
+                     and the app while its window is closed (keeper.rs).
 crates/dashboard/    The host dashboard: a web page a computer serves to itself on 127.0.0.1, for
                      setting it up from a browser. Its sign-in, its jobs, its terminals, its
                      tunnel, its record of what was done and the page (ui/, plain files built into

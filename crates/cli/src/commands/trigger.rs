@@ -357,7 +357,7 @@ fn not_running_note(ys: &Yardsort) {
                 "This host does not fire triggers yet: yardsort-host is running it, not the app."
             );
         }
-        None => {
+        None | Some(presence::Holder::Keeper) => {
             sayln!();
             sayln!("Yardsort is not running. Triggers fire while it is open.");
         }

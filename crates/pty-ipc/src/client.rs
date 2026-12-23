@@ -117,6 +117,11 @@ impl DaemonClient {
         &self.info
     }
 
+    /// False once the daemon is gone, or has closed this connection: nothing here answers again.
+    pub fn is_connected(&self) -> bool {
+        self.connected.load(Ordering::Relaxed)
+    }
+
     /// Whether this build and the daemon speak the same language.
     pub fn speaks_our_protocol(&self) -> bool {
         self.info.protocol == PROTOCOL

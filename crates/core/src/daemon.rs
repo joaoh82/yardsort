@@ -314,8 +314,16 @@ fn spawn_daemon(endpoint: &Endpoint, log_path: &Path, spool_dir: &Path) -> std::
     command
         .arg(DAEMON_FLAG)
         .arg(endpoint.as_os_str())
-        .arg(spool_dir.as_os_str())
-        .stdin(std::process::Stdio::null());
+        .arg(spool_dir.as_os_str());
+    spawn_detached(&mut command, log_path).map(drop)
+}
+
+/// Start `command` as a process that outlives this one, with what it says in a log of its own.
+pub fn spawn_detached(
+    command: &mut std::process::Command,
+    log_path: &Path,
+) -> std::io::Result<std::process::Child> {
+    command.stdin(std::process::Stdio::null());
     // A process with no terminal has nowhere to complain to, so it is given a log. Handing the
     // child the file is simpler than having it reopen its own output, and works the same on
     // every platform. A daemon started by hand keeps the terminal it was started from.
@@ -332,10 +340,9 @@ fn spawn_daemon(endpoint: &Endpoint, log_path: &Path, spool_dir: &Path) -> std::
     // The process that starts a daemon may be the Floor Manager's `ys`. On Windows a terminal
     // keeps the daemon's environment, so the marker would gate every later agent, and the
     // settings directory would follow them too. Neither is a variable a child should carry.
-    scrub_coordinator_env(&mut command);
-    detach(&mut command);
-    command.spawn()?;
-    Ok(())
+    scrub_coordinator_env(command);
+    detach(command);
+    command.spawn()
 }
 
 /// A socket file left behind by a daemon that was killed cannot be connected to, and would stop
@@ -376,7 +383,7 @@ fn scrub_coordinator_env(command: &mut std::process::Command) {
         .env_remove(crate::paths::CONFIG_DIR_ENV[1]);
 }
 
-/// Put the daemon outside this process's session and process group, so closing the terminal (or
+/// Put a process outside this one's session and process group, so closing the terminal (or
 /// the app) that started it does not take it down with a signal.
 #[cfg(unix)]
 fn detach(command: &mut std::process::Command) {
