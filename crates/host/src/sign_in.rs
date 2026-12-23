@@ -11,7 +11,7 @@ use remote_host::account;
 use remote_proto::account::{DeviceKind, NewDevice};
 use remote_proto::Platform;
 use tokio::io::{AsyncBufReadExt, BufReader};
-use yardsort_core::presence::{AppLock, Holder};
+use yardsort_core::presence::{holder, AppLock, Holder};
 
 use crate::control::{self, Ask, Reply};
 use crate::home::HostHome;
@@ -22,12 +22,28 @@ pub(crate) fn hold(profile: &Profile, doing: &str) -> Result<AppLock, String> {
     AppLock::take_as(&profile.data_dir, Holder::Host)
         .map_err(|e| format!("Cannot use {}: {e}", profile.data_dir.display()))?
         .ok_or_else(|| {
+            if let Some(kept) = kept_by_the_app(profile) {
+                return kept;
+            }
             format!(
                 "Yardsort is running on {}: the app, or `yardsort-host serve`. Stop it, {doing}, \
                  then start it again. Two programs holding one sign-in get it revoked.",
                 profile.data_dir.display()
             )
         })
+}
+
+/// What to say when it is the app that has the profile, with its window closed: there is no window
+/// to be told to close.
+pub(crate) fn kept_by_the_app(profile: &Profile) -> Option<String> {
+    (holder(&profile.data_dir) == Some(Holder::Keeper)).then(|| {
+        format!(
+            "Yardsort keeps this computer reachable on {} while its window is closed. To use \
+             yardsort-host instead, open Yardsort, turn off \"Let my other devices use this \
+             computer\" in Settings → Remote, and close it.",
+            profile.data_dir.display()
+        )
+    })
 }
 
 pub async fn run(
@@ -93,7 +109,7 @@ pub async fn run(
         .redeem(&client, device, code)
         .await
         .map_err(|e| account::failed(e).message)?;
-    let home = HostHome::open(profile, None)?;
+    let home = HostHome::open(profile)?;
     let row = account::enable(&home, client, &described, &name, signed_in)
         .await
         .map_err(|f| f.message)?;
@@ -128,7 +144,7 @@ pub async fn sign_out(profile: Profile) -> Result<(), String> {
         // Not serving: do it here, holding the profile meanwhile.
         Err(why) if control::not_serving(&why) => {
             let _lock = hold(&profile, "sign out")?;
-            let home = HostHome::open(profile, None)?;
+            let home = HostHome::open(profile)?;
             account::disable(home.as_ref())
                 .await
                 .map_err(|f| f.message)?;

@@ -7,7 +7,8 @@
 //! a second copy of the app from starting on a profile, and so only one drives its workflow runs.
 //!
 //! `yardsort-host`, the host for a computer with no screen, takes the same lock, so it and the app
-//! never run on one profile at once. It does not carry runs out, so whoever holds the lock says
+//! never run on one profile at once. So does the keeper, which keeps the computer reachable while the
+//! app is closed (`remote_host::keeper`). Neither carries runs out, so whoever holds the lock says
 //! which it is ([`Holder`]), in a file beside it: on Windows a locked file cannot be read by others.
 
 use std::fs::{File, OpenOptions, TryLockError};
@@ -25,6 +26,9 @@ pub enum Holder {
     App,
     /// `yardsort-host`, which does not carry them out yet.
     Host,
+    /// The app's own background process while its window is closed. It does not either, and lets
+    /// go as soon as the app opens.
+    Keeper,
 }
 
 impl Holder {
@@ -32,6 +36,7 @@ impl Holder {
         match self {
             Self::App => "app",
             Self::Host => "host",
+            Self::Keeper => "keeper",
         }
     }
 }
@@ -54,7 +59,7 @@ impl AppLock {
 
     /// Take the profile's lock as `holder`, and say so to whoever asks.
     pub fn take_as(data_dir: &Path, holder: Holder) -> std::io::Result<Option<Self>> {
-        let file = open(data_dir)?;
+        let file = open(&lock_path(data_dir))?;
         match file.try_lock() {
             Ok(()) => {
                 std::fs::write(data_dir.join(HOLDER), holder.word())?;
@@ -64,10 +69,36 @@ impl AppLock {
             Err(TryLockError::Error(error)) => Err(error),
         }
     }
+
+    /// Wait for the profile's lock, however long another process holds it, and take it as
+    /// `holder`. The wait is the operating system's: it costs nothing, and ends the moment the
+    /// holder lets go or dies.
+    pub fn wait_as(data_dir: &Path, holder: Holder) -> std::io::Result<Self> {
+        let file = open(&lock_path(data_dir))?;
+        wait(&file)?;
+        std::fs::write(data_dir.join(HOLDER), holder.word())?;
+        Ok(Self { _file: file })
+    }
 }
 
-/// Whether some process holds the profile's lock: whether the app is running. Takes the lock
-/// for a moment when it is free, and lets it go.
+/// Wait until this process alone has `path`, for as long as what is returned is kept.
+pub fn wait_alone(path: &Path) -> std::io::Result<File> {
+    let file = open(path)?;
+    wait(&file)?;
+    Ok(file)
+}
+
+fn wait(file: &File) -> std::io::Result<()> {
+    loop {
+        match file.lock() {
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            done => return done,
+        }
+    }
+}
+
+/// Whether some process holds the profile's lock, the app or another ([`holder`] says which).
+/// Takes the lock for a moment when it is free, and lets it go.
 pub fn app_running(data_dir: &Path) -> bool {
     matches!(try_take(data_dir), Ok(None))
 }
@@ -79,15 +110,16 @@ pub fn holder(data_dir: &Path) -> Option<Holder> {
     if !app_running(data_dir) {
         return None;
     }
-    match std::fs::read_to_string(data_dir.join(HOLDER)) {
-        Ok(word) if word.trim() == Holder::Host.word() => Some(Holder::Host),
-        _ => Some(Holder::App),
-    }
+    let word = std::fs::read_to_string(data_dir.join(HOLDER)).unwrap_or_default();
+    let said = [Holder::Host, Holder::Keeper]
+        .into_iter()
+        .find(|holder| holder.word() == word.trim());
+    Some(said.unwrap_or(Holder::App))
 }
 
 /// Take the lock for a moment, without saying who: asking must not rewrite the holder's word.
 fn try_take(data_dir: &Path) -> std::io::Result<Option<AppLock>> {
-    let file = open(data_dir)?;
+    let file = open(&lock_path(data_dir))?;
     match file.try_lock() {
         Ok(()) => Ok(Some(AppLock { _file: file })),
         Err(TryLockError::WouldBlock) => Ok(None),
@@ -95,14 +127,16 @@ fn try_take(data_dir: &Path) -> std::io::Result<Option<AppLock>> {
     }
 }
 
-fn open(data_dir: &Path) -> std::io::Result<File> {
-    std::fs::create_dir_all(data_dir)?;
+fn open(path: &Path) -> std::io::Result<File> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
     OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .open(lock_path(data_dir))
+        .open(path)
 }
 
 #[cfg(test)]
@@ -170,5 +204,21 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert!(!app_running(dir.path()));
         assert!(take_within_a_moment(dir.path()).is_some());
+    }
+
+    /// The keeper sleeps until the app is gone, and then says that it, not the app, has the
+    /// profile.
+    #[test]
+    fn one_that_waits_has_the_lock_once_its_holder_is_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = take_within_a_moment(dir.path()).unwrap();
+        let path = dir.path().to_owned();
+        let waiting = std::thread::spawn(move || AppLock::wait_as(&path, Holder::Keeper).unwrap());
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(!waiting.is_finished());
+        assert_eq!(holder(dir.path()), Some(Holder::App));
+        drop(app);
+        let _keeper = waiting.join().unwrap();
+        assert_eq!(holder(dir.path()), Some(Holder::Keeper));
     }
 }

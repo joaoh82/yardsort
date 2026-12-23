@@ -308,6 +308,39 @@ export function RemoteSettings() {
             </section>
           )}
 
+          {status.staysUntold && status.staysReachable && working && (
+            <section
+              aria-label="This computer stays reachable"
+              className="grid gap-2 rounded border border-accent/60 bg-accent/10 px-3 py-2"
+            >
+              <p className="font-medium text-ink">
+                This computer now stays reachable when Yardsort is closed.
+              </p>
+              <p className="text-ink-muted">
+                Your other devices can use it after you close the window, and from when you log in,
+                without opening Yardsort. It is still offline while it is asleep.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void run(() => ipc.remoteSetStayReachable(true))}
+                  className={primaryButtonClass}
+                >
+                  That is fine
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void run(() => ipc.remoteSetStayReachable(false))}
+                  className={buttonClass}
+                >
+                  Turn it off
+                </button>
+              </div>
+            </section>
+          )}
+
           {requests.length > 0 && working && (
             <section aria-label="Waiting for you" className="grid gap-2">
               <h4 className={headingClass}>Waiting for you</h4>
@@ -363,6 +396,15 @@ export function RemoteSettings() {
                 on={Boolean(host)}
                 disabled={busy || two !== null}
                 onChange={(to) => void share(to)}
+              />
+            )}
+            {working && host && (
+              <Switch
+                label="Stay reachable when Yardsort is closed"
+                hint="From when you log in. Off, it is offline whenever Yardsort's window is closed."
+                on={status.staysReachable}
+                disabled={busy}
+                onChange={(to) => void run(() => ipc.remoteSetStayReachable(to))}
               />
             )}
             <AskFirst

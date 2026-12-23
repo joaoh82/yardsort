@@ -93,6 +93,17 @@ describe("closing the window while agents are working", () => {
     useCoordinatorStore.setState({ status: null });
   });
 
+  it("says whether this computer stays reachable, and does not when it goes offline", () => {
+    const still = "Either way, your other devices can still use this computer.";
+    useQuitStore.getState().asked(["pty-1"], true);
+    const { unmount } = render(<QuitDialog />);
+    expect(screen.getByText(still)).toBeInTheDocument();
+    unmount();
+    useQuitStore.getState().asked(["pty-1"]);
+    render(<QuitDialog />);
+    expect(screen.queryByText(still)).toBeNull();
+  });
+
   it("leaves them running by default, and does not stop anything", async () => {
     useQuitStore.getState().asked(["pty-1"]);
     render(<QuitDialog />);

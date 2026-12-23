@@ -695,6 +695,17 @@ remote ever talks to it directly. Instead:
   closed or could not open goes to standard error. It gives up only when the server refuses this
   computer (signed out there, or no longer a host), and Settings → Remote then offers only
   **Turn off**.
+- `remote_host::windowless` is a host with nobody at a screen, on all three systems: it finds or
+  starts the profile's daemon, settles the records, drains the activity inbox, keeps the
+  Notifications list and starts agents for a device that asks. `yardsort-host serve` is that with an
+  operator's control socket and the dashboard around it. Whoever runs it holds the profile's lock,
+  and dropping it closes the store and leaves the terminals running, for the next holder.
+- `remote_host::keeper` is that host while the app's window is closed: the app's executable again, with
+  `--yardsort-keeper`, started by each window that keeps a link. It waits for the profile's lock, which
+  the operating system gives it when the window closes or crashes, serves, and lets go when a window
+  asks for the profile through `app.show` (`yardsort_core::one_copy`). The lock is what keeps the two
+  from presenting one sign-in at once ([52](52-reachable-when-closed.md)). At login the system starts one
+  too, from an entry the app writes (`src-tauri/src/at_login.rs`).
 - `yardsort_core::remote::host` is this machine as a host: its server, the devices its person
   approved here (kept only when they approve, and only ever removed by what the server says), and
   `CredentialStore`, behind which the app puts the OS credential store and a headless host a
@@ -908,7 +919,7 @@ yardsort/
 │  ├─ pty-ipc/               # the wire: framing, the daemon loop, the client (M9)
 │  ├─ remote-proto/          # the remote protocol's types and limits; no I/O (M26)
 │  ├─ remote-client/         # a device's side of the server: HTTP and relay sockets (M26)
-│  ├─ remote-host/           # the host's connector to the relay (M26)
+│  ├─ remote-host/           # the host's connector to the relay (M26), and a host with no window
 │  ├─ dashboard/             # the host dashboard: its server, sign-in, jobs, tunnel, page (M35)
 │  └─ server/                # the remote server: sign-in, devices, pairing, relay (M26)
 ├─ packages/

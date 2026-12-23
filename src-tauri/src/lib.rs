@@ -5,6 +5,7 @@
 
 mod activity;
 mod assist;
+mod at_login;
 mod changes;
 mod commands;
 mod computers;
@@ -14,6 +15,7 @@ mod dashboard;
 #[cfg(target_os = "linux")]
 mod display;
 mod draft;
+mod keeper;
 mod memory;
 mod notifications;
 mod one_copy;
@@ -55,6 +57,16 @@ mod workspaces {
 pub use yardsort_core::activity::hook::run_hook_and_exit_if_asked;
 pub use yardsort_core::daemon::run_daemon_and_exit_if_asked;
 pub use yardsort_core::env::print_env_and_exit_if_asked;
+
+/// Be this profile's keeper and never return, when asked to: see [`remote_host::keeper`].
+pub fn run_keeper_and_exit_if_asked() {
+    // Started by hand, or at a login, it finds the profile as the app does.
+    #[cfg(debug_assertions)]
+    if std::env::args_os().nth(1).as_deref() == Some(remote_host::keeper::FLAG.as_ref()) {
+        use_a_development_profile();
+    }
+    remote_host::keeper::run_and_exit_if_asked(|| Box::new(remote::credentials_asked_once));
+}
 
 use tauri::Manager;
 use tauri_specta::{collect_commands, collect_events, Builder, Event};
@@ -184,6 +196,8 @@ fn ipc_builder() -> Builder<tauri::Wry> {
             remote::remote_share,
             remote::remote_keep,
             remote::remote_told_opened,
+            remote::remote_set_stay_reachable,
+            remote::remote_let_in_meanwhile,
             remote::remote_devices,
             remote::remote_remove_device,
             remote::remote_set_ask_first,
@@ -435,7 +449,7 @@ pub fn run() {
             let mut drives = false;
             match claim.take() {
                 Some(one_copy::Claim::Ours(hold)) => {
-                    hold.watch(app.handle().clone());
+                    one_copy::watch(hold, app.handle());
                     drives = true;
                 }
                 Some(one_copy::Claim::Headless) => {

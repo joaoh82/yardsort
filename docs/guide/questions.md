@@ -72,7 +72,8 @@ whoever runs the server you sign in to can see what passes through it.
 
 Yes, if you choose **Leave them running** when closing with agents still working. A local
 background process owns the terminals, and reopening Yardsort reconnects to them. **Stop them**
-ends the agents instead. This does not keep work running through a computer shutdown. See
+ends the agents instead. This does not keep work running through a computer shutdown. With
+[Remote](remote.md#when-yardsort-is-closed) on, your other devices can still reach them. See
 [terminals and sessions](terminals-and-sessions.md#agents-keep-working-when-you-close-the-window).
 
 ## What stays local, and what can be sent to a provider?

@@ -73,6 +73,15 @@ const clicked = (text: string) => `(() => {
   return Boolean(button);
 })()`;
 const click = (text: string) => until(`a button "${text}"`, () => page(clicked(text)));
+/** Whether the switch labelled `label` is `on`, clicking it when it is not. */
+const switched = (label: string, on: boolean) => `(() => {
+  const named = [...document.querySelectorAll("label")].find((l) =>
+    l.textContent.includes(${JSON.stringify(label)}),
+  );
+  const box = named?.querySelector("input");
+  if (box && !box.disabled && box.checked !== ${on}) box.click();
+  return box?.checked === ${on} && !box.disabled;
+})()`;
 const notice = () =>
   page(`document.querySelector(${JSON.stringify(SECTION)})?.textContent ?? ""`) as Promise<string>;
 const expectIn = async (wanted: string) => {
@@ -291,6 +300,21 @@ switch (doing) {
     await connected();
     break;
   }
+  case "asks-nobody":
+    // Settings → Remote, open: the account's devices get in by themselves from here on.
+    await until("no longer asked first", () =>
+      page(switched("Ask here before a new device", false)),
+    );
+    console.log("saw: no longer asked before a device gets in");
+    break;
+  case "goes-offline-when-closed":
+    await openRemote();
+    await connected();
+    await until("the switch turned off", () =>
+      page(switched("Stay reachable when Yardsort is closed", false)),
+    );
+    console.log("saw: it no longer stays reachable");
+    break;
   case "exports": {
     // Settings → Remote → Your account, up to the system's save dialog, which a page cannot answer:
     // the window's internals are fixed. So the section is read and closed, then the command the

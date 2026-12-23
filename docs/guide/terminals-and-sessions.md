@@ -260,12 +260,17 @@ still working asks first**. The dialog names them and offers three answers:
 - **Stop them** — stop every agent, and the daemon with them.
 - **Cancel** — stay where you are.
 
+It also says so when your other devices can still use this computer afterwards, which they can whether
+the agents are stopped or not: see [When Yardsort is closed](remote.md#when-yardsort-is-closed).
+
 Nothing is stopped unless you say so. A shell sitting at a prompt is not counted as work, so a
 window with only shells in it simply closes.
 
-The daemon shuts itself down once there is nothing left to look after: no window open and no
-agent running. There is one per profile (see `YARDSORT_DATA_DIR` in
-[Settings](settings.md#environment-variables)), and the status bar shows its process id.
+The daemon shuts itself down once there is nothing left to look after: no window open and no agent
+running. It stays if your other devices may use this computer, since they can still reach it with
+the window closed: see [When Yardsort is closed](remote.md#when-yardsort-is-closed). There is one
+per profile (see `YARDSORT_DATA_DIR` in [Settings](settings.md#environment-variables)), and the
+status bar shows its process id.
 
 To go back to the old behaviour — terminals inside Yardsort, stopping when it does — start it
 with `YARDSORT_NO_DAEMON=1`.

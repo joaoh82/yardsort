@@ -82,7 +82,7 @@ you had chosen, is left as it is. So is a [computer with no screen](headless-hos
 
 ## Your devices
 
-![Settings → Remote: one sign-in, this computer and another one online, a phone, each of the others with Remove, and the two switches for this computer](../images/remote-settings.png)
+![Settings → Remote: one sign-in, this computer and another one online, a phone, each of the others with Remove, and the switches for this computer](../images/remote-settings.png)
 
 **Settings → Remote** lists every device signed in to your account. Under **Computers**, this one comes
 first, then the others, each _online_, or _offline_ and since when it was last used. Under **Phones**,
@@ -297,19 +297,72 @@ control is not taken back: press **Take control** again once it is back.
 
 On the phone, a computer is **Online** while the phone holds a connection to it, and **Reconnecting**
 while it tries again. It shows **Offline, last seen** and when, once the server says the computer is
-not connected to it: a computer that is asleep, shut down or off the network, or where Yardsort is
-not open. The phone asks again every few seconds while you look. A computer that wakes, or whose
-network changes, finds out for itself that its link to the server died and opens a new one, usually
-within half a minute; nothing needs restarting. Offline does not say
-whether what runs there stopped: losing the connection stops nothing, and a computer that sleeps or
-shuts down stops its agents with it. What the phone last read from the computer, such as a
-workspace's conversations, approved memory or a workflow run, stays on its screen marked **As of**
-when it was read. Nothing typed or chosen while it cannot be reached is kept to be sent later.
+not connected to it: a computer that is asleep, shut down or off the network, where nobody has
+logged in since it started, or where staying reachable is off and Yardsort is closed
+([when Yardsort is closed](#when-yardsort-is-closed)). The phone asks
+again every few seconds while you look. A computer that wakes, or whose network changes, finds out for
+itself that its link to the server died and opens a new one, usually within half a minute; nothing
+needs restarting. Offline does not say whether what runs there stopped: losing the connection stops
+nothing, and a computer that sleeps or shuts down stops its agents with it. What the phone last read
+from the computer, such as a workspace's conversations, approved memory or a workflow run, stays on
+its screen marked **As of** when it was read. Nothing typed or chosen while it cannot be reached is
+kept to be sent later.
 
 If the computer is on and awake and the phone still shows it offline, look at **Settings → Remote**
 on the computer, and at `remote.log` in its data folder
 ([where it is](troubleshooting.md#where-yardsort-keeps-things)): each time the link to the server
 was lost, or the computer stopped trying, it says when and why. Include it in a bug report.
+
+## When Yardsort is closed
+
+A computer your other devices may use stays reachable when you close Yardsort's window, and when it
+crashes. A small background process, with no window or icon, takes the connection over and hands it
+back when you open Yardsort again. Each time, your devices lose the computer for a moment and connect
+again by themselves. Nothing running in a terminal is affected.
+
+While the window is closed, a device can see your projects and workspaces, watch and type in
+terminals, start and resume agents, use Chat, read changes and pull requests, merge one, and get
+notifications. Synced projects keep syncing. What needs the window:
+
+- **Workflows, smoke tests, schedules and triggers** run only while Yardsort is open, so a device
+  cannot answer or approve one until then.
+- **A computer that asks first** has nobody to ask. A new device waits, and you are asked when you open
+  Yardsort.
+
+A device of your account that gets in meanwhile is shown when you open Yardsort, with **It was me** and
+**Remove it**.
+
+**From when you log in**, the computer is reachable before you open Yardsort at all. After a restart it
+is offline until somebody logs in, and it is always offline while it is asleep.
+
+**To turn it off**, untick **Stay reachable when Yardsort is closed** in **Settings → Remote**. The
+computer then goes offline with the window, and nothing of Yardsort starts at login. It is on for every
+computer your other devices may use. One that was signed in before Yardsort 0.44 says so once in
+**Settings → Remote**, with **Turn it off** beside it. It is kept as `stay_reachable` under `[remote]` in
+`settings.toml`; while that file cannot be read, the computer goes offline with the window.
+
+### What starts at login
+
+Yardsort adds one entry, for you alone, and takes it away when you turn this off, sign out, or stop
+letting your other devices use this computer:
+
+| System  | Entry                                                                               |
+| ------- | ----------------------------------------------------------------------------------- |
+| Linux   | `~/.config/autostart/dev.yardsort.app.keeper.desktop`                               |
+| macOS   | `~/Library/LaunchAgents/dev.yardsort.app.keeper.plist`                              |
+| Windows | `Yardsort`, under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` |
+
+- **You can also turn it off in the system's own settings** for login items or startup apps, and
+  Yardsort leaves that as you set it. The computer is then reachable from the first time you open
+  Yardsort, and after you close it.
+- **macOS may say** that Yardsort added an item that can run in the background. This is that item.
+- **On Linux it needs a desktop that starts `autostart` entries**, as GNOME, KDE and most others do.
+  Without that, open Yardsort once after logging in. Where the desktop logs in without a password, the
+  credential store may ask for its password at login, because the sign-in is kept there. Yardsort asks
+  once: cancel, and the computer stays offline until you open Yardsort.
+- **If you uninstall Yardsort** without signing out first, the entry can stay behind. It points at a
+  program that is gone, so it does nothing, and you can delete it.
+- A profile named by `YARDSORT_DATA_DIR` or `YARDSORT_CONFIG_DIR` adds none.
 
 ## Diagnostics on the phone
 

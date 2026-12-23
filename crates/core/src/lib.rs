@@ -31,6 +31,7 @@ pub mod memory;
 pub mod models;
 pub mod notifications;
 pub mod notify;
+pub mod one_copy;
 pub mod outcomes;
 pub mod paths;
 pub mod presence;

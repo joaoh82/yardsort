@@ -151,16 +151,15 @@ impl Home for AppHome {
     }
 
     fn let_in(&self, device: LetIn) {
-        let _ = RemoteDeviceLetIn {
-            grant_id: device.grant_id,
-            device_id: device.device_id,
-            device_name: device.device_name,
-        }
-        .emit(&self.app);
+        let _ = RemoteDeviceLetIn::from(device).emit(&self.app);
     }
 
     fn devices_changed(&self) {
         computer::relist_soon(self);
+    }
+
+    fn link_kept(&self) {
+        crate::keeper::settle(&self.app);
     }
 
     fn synced(&self) {
@@ -439,6 +438,8 @@ impl Starting for AppStarting {
 /// Tokio runtime: call it from async code.
 pub fn connect(app: &AppHandle) {
     account::connect(&Arc::new(AppHome::new(app)));
+    // With Remote off no link is kept, and what an earlier run left for the login goes.
+    crate::keeper::settle(app);
 }
 
 /// A device through Remote changed this computer's projects or workspaces without starting
@@ -466,6 +467,16 @@ pub struct RemoteDeviceLetIn {
     pub device_name: String,
 }
 
+impl From<LetIn> for RemoteDeviceLetIn {
+    fn from(device: LetIn) -> Self {
+        Self {
+            grant_id: device.grant_id,
+            device_id: device.device_id,
+            device_name: device.device_name,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteStatus {
@@ -475,6 +486,10 @@ pub struct RemoteStatus {
     pub two: Option<RemoteTwo>,
     /// It was moved to letting its account's devices in, and its person has not been told.
     pub opened: bool,
+    /// It stays reachable while the window is closed.
+    pub stays_reachable: bool,
+    /// It came to stay reachable with an update, and its person has not been told.
+    pub stays_untold: bool,
     /// This computer as a host, while the account's other devices may use it.
     pub host: Option<RemoteHost>,
     /// The devices let in here.
@@ -764,6 +779,48 @@ pub(crate) fn credentials() -> account::Result<Box<dyn CredentialStore>> {
     }
 }
 
+/// [`credentials`], for a program with nobody at it. On Linux, reading from a locked credential
+/// store asks its person for a password, and a sign-in that cannot be read is tried again within
+/// seconds. Asked for once and refused, it is not asked for again until the window opens.
+pub(crate) fn credentials_asked_once() -> account::Result<Box<dyn CredentialStore>> {
+    if std::env::var_os(CREDENTIALS_DIR_VAR).is_some() || !cfg!(target_os = "linux") {
+        return credentials();
+    }
+    static REFUSED: OnceLock<String> = OnceLock::new();
+    Ok(Box::new(AskedOnce {
+        read: Keyring::read,
+        refused: &REFUSED,
+    }))
+}
+
+struct AskedOnce<'a> {
+    read: fn(&str) -> keyring::Result<Option<Secret>>,
+    refused: &'a OnceLock<String>,
+}
+
+impl CredentialStore for AskedOnce<'_> {
+    fn get(&self, name: &str) -> Result<Option<Secret>, String> {
+        if let Some(why) = self.refused.get() {
+            return Err(why.clone());
+        }
+        (self.read)(name).map_err(|error| {
+            // It is there and gave nothing away: its password was asked for and not given.
+            if matches!(error, keyring::Error::NoStorageAccess(_)) {
+                let _ = self.refused.set(error.to_string());
+            }
+            error.to_string()
+        })
+    }
+
+    fn set(&self, name: &str, secret: &Secret) -> Result<(), String> {
+        Keyring.set(name, secret)
+    }
+
+    fn delete(&self, name: &str) -> Result<(), String> {
+        Keyring.delete(name)
+    }
+}
+
 fn credentials_label() -> String {
     match std::env::var_os(CREDENTIALS_DIR_VAR) {
         Some(dir) => format!("in {}", std::path::Path::new(&dir).display()),
@@ -774,14 +831,19 @@ fn credentials_label() -> String {
 /// The OS credential store: the Keychain, Credential Manager, or the Secret Service.
 struct Keyring;
 
-impl CredentialStore for Keyring {
-    fn get(&self, name: &str) -> Result<Option<Secret>, String> {
-        let entry = keyring::Entry::new(KEYRING_SERVICE, name).map_err(|e| e.to_string())?;
-        match entry.get_password() {
+impl Keyring {
+    fn read(name: &str) -> keyring::Result<Option<Secret>> {
+        match keyring::Entry::new(KEYRING_SERVICE, name)?.get_password() {
             Ok(secret) => Ok(Some(Secret::new(secret))),
             Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(e.to_string()),
+            Err(e) => Err(e),
         }
+    }
+}
+
+impl CredentialStore for Keyring {
+    fn get(&self, name: &str) -> Result<Option<Secret>, String> {
+        Self::read(name).map_err(|e| e.to_string())
     }
 
     fn set(&self, name: &str, secret: &Secret) -> Result<(), String> {
@@ -841,6 +903,8 @@ fn status(app: &AppHandle) -> IpcResult<RemoteStatus> {
         account: as_host.or(as_computer),
         two,
         opened,
+        stays_reachable: last.stays_reachable(),
+        stays_untold: host.is_some() && last.stay_reachable.is_none(),
         ask_first,
         host: host.map(|h| RemoteHost {
             server_url: h.server_url,
@@ -942,6 +1006,7 @@ pub async fn remote_sign_in(
         store.remote_host().map_err(store_failed)?.is_none()
             && store.remote_computer().map_err(store_failed)?.is_some()
     };
+    let is_new = is_no_host(&app)?;
     let sign_in = client
         .begin_sign_in()
         .await
@@ -991,6 +1056,9 @@ pub async fn remote_sign_in(
             .await
             .map_err(ipc)?;
     } else {
+        if is_new {
+            stays_from_the_start(&app);
+        }
         account::enable(&home, client, &server, &name, signed_in)
             .await
             .map_err(ipc)?;
@@ -1017,7 +1085,9 @@ pub async fn remote_cancel(app: AppHandle) -> IpcResult<RemoteStatus> {
 #[tauri::command]
 #[specta::specta]
 pub async fn remote_sign_out(app: AppHandle) -> IpcResult<RemoteStatus> {
-    one::sign_out(&AppHome::new(&app)).await.map_err(ipc)?;
+    let done = one::sign_out(&AppHome::new(&app)).await;
+    crate::keeper::settle(&app);
+    done.map_err(ipc)?;
     status_of(app).await
 }
 
@@ -1028,12 +1098,62 @@ pub async fn remote_sign_out(app: AppHandle) -> IpcResult<RemoteStatus> {
 pub async fn remote_share(app: AppHandle, share: bool) -> IpcResult<RemoteStatus> {
     let home = Arc::new(AppHome::new(&app));
     if share {
+        let is_new = is_no_host(&app)?;
         one::share(&home).await.map_err(ipc)?;
+        if is_new {
+            stays_from_the_start(&app);
+        }
         account::connect(&home);
     } else {
-        one::unshare(&home).await.map_err(ipc)?;
+        let done = one::unshare(&home).await;
+        crate::keeper::settle(&app);
+        done.map_err(ipc)?;
     }
     status_of(app).await
+}
+
+fn is_no_host(app: &AppHandle) -> IpcResult<bool> {
+    let host = app.state::<AppState>().store.remote_host();
+    Ok(host.map_err(store_failed)?.is_none())
+}
+
+/// This computer is only now one its account's devices may use. It stays reachable unless that was
+/// turned off here before, and the switch that says so shows as it does: there is nothing to tell.
+fn stays_from_the_start(app: &AppHandle) {
+    let settings = &app.state::<AppState>().settings;
+    if settings.get().remote.stay_reachable.is_none() {
+        // Not written, its person is told once, which does no harm.
+        let _ = settings.update(|s| s.remote.stay_reachable = Some(true));
+    }
+}
+
+/// Set whether this computer stays reachable while the window is closed, from login. Also how its
+/// person says they were told that it does.
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_set_stay_reachable(app: AppHandle, stay: bool) -> IpcResult<RemoteStatus> {
+    app.state::<AppState>()
+        .settings
+        .update(|s| s.remote.stay_reachable = Some(stay))
+        .map_err(|e| IpcError::new("remote_settings", format!("Could not be saved: {e}")))?;
+    crate::keeper::settle(&app);
+    status_of(app).await
+}
+
+/// The devices let in without asking while the window was closed, for it to say so now. Each is
+/// given once, and only while it is still let in.
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_let_in_meanwhile(app: AppHandle) -> IpcResult<Vec<RemoteDeviceLetIn>> {
+    blocking(app, |state| {
+        let here = host::local_grants(&state.store).map_err(store_failed)?;
+        Ok(remote_host::keeper::take_let_in(&state.data_dir)
+            .into_iter()
+            .filter(|device| here.iter().any(|g| g.id.as_str() == device.grant_id))
+            .map(Into::into)
+            .collect())
+    })
+    .await
 }
 
 /// Of two sign-ins in different accounts, the one that stays. The other is signed out.
@@ -1044,9 +1164,9 @@ pub async fn remote_keep(app: AppHandle, keep: RemoteKeep) -> IpcResult<RemoteSt
         RemoteKeep::Host => Keep::Host,
         RemoteKeep::Computer => Keep::Computer,
     };
-    one::keep(&Arc::new(AppHome::new(&app)), keep)
-        .await
-        .map_err(ipc)?;
+    let done = one::keep(&Arc::new(AppHome::new(&app)), keep).await;
+    crate::keeper::settle(&app);
+    done.map_err(ipc)?;
     status_of(app).await
 }
 
@@ -1173,9 +1293,9 @@ pub async fn remote_delete_account(app: AppHandle) -> IpcResult<RemoteDeleted> {
     if let Ok(mut signing_in) = app.state::<AppState>().remote.signing_in.lock() {
         signing_in.take();
     }
-    let deleted = one::finish_delete(&home, sign_in, returned?)
-        .await
-        .map_err(ipc)?;
+    let deleted = one::finish_delete(&home, sign_in, returned?).await;
+    crate::keeper::settle(&app);
+    let deleted = deleted.map_err(ipc)?;
     Ok(RemoteDeleted {
         devices: deleted.devices,
         hosts: deleted.hosts,
@@ -1282,6 +1402,29 @@ mod tests {
             "hasOutput": false, "busy": false, "idleMs": 0,
         }))
         .unwrap()
+    }
+
+    /// A credential store that is not up yet as the person logs in is read again; one whose
+    /// password was asked for and not given does not ask for it every few seconds.
+    #[test]
+    fn a_refused_credential_store_is_not_asked_again() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static READS: AtomicUsize = AtomicUsize::new(0);
+        let refused = OnceLock::new();
+        let store = AskedOnce {
+            read: |_| match READS.fetch_add(1, Ordering::SeqCst) {
+                0 => Err(keyring::Error::PlatformFailure("not up yet".into())),
+                1 => Ok(Some(Secret::new("kept"))),
+                _ => Err(keyring::Error::NoStorageAccess("dismissed".into())),
+            },
+            refused: &refused,
+        };
+        assert!(store.get("a").unwrap_err().contains("not up yet"));
+        assert_eq!(store.get("a").unwrap().unwrap().expose(), "kept");
+        for _ in 0..3 {
+            assert!(store.get("a").unwrap_err().contains("dismissed"));
+        }
+        assert_eq!(READS.load(Ordering::SeqCst), 3);
     }
 
     /// What the person is told replacing the daemon stops: everything still running in it, a

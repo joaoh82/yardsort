@@ -129,6 +129,10 @@ pub struct RemoteSettings {
     /// See [`RemoteSettings::asks_first`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ask_first: Option<bool>,
+    /// Whether this computer stays reachable while Yardsort's window is closed, from login. Absent,
+    /// it does, and its person has not been told so yet. See [`RemoteSettings::stays_reachable`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stay_reachable: Option<bool>,
 }
 
 /// A host still on a server's books after this computer stopped being it.
@@ -143,6 +147,12 @@ impl RemoteSettings {
     /// Whether a person here answers each new device. Only a `false` that was written says no.
     pub fn asks_first(&self) -> bool {
         self.ask_first != Some(false)
+    }
+
+    /// Whether the account's devices reach this computer with the window closed too. Only a
+    /// `false` that was written says no.
+    pub fn stays_reachable(&self) -> bool {
+        self.stay_reachable != Some(false)
     }
 
     fn is_default(&self) -> bool {
@@ -772,6 +782,7 @@ mod tests {
                 }),
                 projects_dir: None,
                 ask_first: None,
+                stay_reachable: None,
             }
         })
         .unwrap();

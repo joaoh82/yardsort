@@ -2,7 +2,7 @@
 // copy of the app that gets a computer signed out.
 //
 //   bun .yardsort/tests/support/phone.ts <run dir> ask | reaches <name> | must-pair-again <name> | spend-sign-in
-//     | starts <name> | asks-by-itself <name>
+//     | starts <name> | asks-by-itself <name> | gets-in <name> | finds-it-offline <name>
 //   bun .yardsort/tests/support/phone.ts <run dir> type | take-over <name> <line> <expected>
 //   bun .yardsort/tests/support/phone.ts <run dir> sees <name> <expected>
 //   bun .yardsort/tests/support/phone.ts <run dir> refused <name> | ends <name>
@@ -43,7 +43,9 @@
 // the account was deleted; `starts-empty` signs a new phone in as the same person and expects an
 // account with nothing in it but that phone. `held-back` expects the paired phone to be refused
 // connecting to the computer, the server saying the account's plan has no room, and prints the
-// words it was given; `not-signed-in` expects the same of a new phone signing in.
+// words it was given; `not-signed-in` expects the same of a new phone signing in. `gets-in` signs a
+// phone in, asks with no code, and is let in with nobody answering; `finds-it-offline` waits for the
+// server to say the computer is.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -161,6 +163,31 @@ switch (doing) {
     const asked = await client.askAccess(await phone.access(), host, { scopes: SCOPES });
     if (asked.state !== "pending") throw new Error(`It was not left waiting: ${asked.state}`);
     console.log(`asked ${asked.hostName} with no code, and it waits`);
+    break;
+  }
+  case "gets-in": {
+    const phone = await signIn();
+    const host = await theComputer(phone);
+    await client.askAccess(await phone.access(), host, { scopes: SCOPES });
+    for (let tries = 0; (await letsIn(phone, host)).length !== 1; tries++) {
+      if (tries >= 100) throw new Error("It was not let in.");
+      await Bun.sleep(200);
+    }
+    const channel = await reach(phone, host);
+    console.log(`let in by ${channel.host.name}, with nobody asked`);
+    channel.close();
+    break;
+  }
+  case "finds-it-offline": {
+    const phone = await session();
+    for (let tries = 0; ; tries++) {
+      const page = await client.hosts(await phone.access());
+      const host = page.hosts.find((h) => h.name === named);
+      if (host?.online === false) break;
+      if (tries >= 50) throw new Error(`${named} is ${host ? "still online" : "not there"}.`);
+      await Bun.sleep(200);
+    }
+    console.log(`${named} is offline`);
     break;
   }
   case "reaches": {

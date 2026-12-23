@@ -10,6 +10,7 @@ const core = vi.hoisted(() => ({
   remoteCancel: vi.fn(),
   remoteSignOut: vi.fn(),
   remoteSetAskFirst: vi.fn(),
+  remoteSetStayReachable: vi.fn(),
   remotePair: vi.fn(),
   remoteRequests: vi.fn(),
   remoteAnswer: vi.fn(),
@@ -50,6 +51,8 @@ const off: RemoteStatus = {
   account: null,
   two: null,
   opened: false,
+  staysReachable: true,
+  staysUntold: false,
   host: null,
   devices: [],
   signingIn: false,
@@ -348,6 +351,50 @@ describe("letting other devices use this computer", () => {
     await waitFor(() => expect(box).toBeChecked());
     expect(native.confirm).not.toHaveBeenCalled();
     expect(core.remoteSignIn).not.toHaveBeenCalled();
+  });
+});
+
+describe("staying reachable when Yardsort is closed", () => {
+  const stay = { name: /Stay reachable when Yardsort is closed/ };
+  const shows = (status: RemoteStatus) => {
+    core.remoteStatus.mockResolvedValue(status);
+    core.remoteRequests.mockResolvedValue({ requests: [], status });
+    return render(<RemoteSettings />);
+  };
+
+  it("is turned off here, and only where other devices may use this computer", async () => {
+    core.remoteSetStayReachable.mockResolvedValue({ ...on, staysReachable: false });
+    const { unmount } = shows(on);
+    const box = await screen.findByRole("switch", stay);
+    expect(box).toBeChecked();
+    // Told already, or here from the start.
+    expect(screen.queryByRole("region", { name: "This computer stays reachable" })).toBeNull();
+    core.remoteRequests.mockResolvedValue({
+      requests: [],
+      status: { ...on, staysReachable: false },
+    });
+    await userEvent.click(box);
+    expect(core.remoteSetStayReachable).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(box).not.toBeChecked());
+    unmount();
+
+    shows(alone);
+    await screen.findByRole("switch", { name: /Let my other devices/ });
+    expect(screen.queryByRole("switch", stay)).toBeNull();
+  });
+
+  it.each([
+    ["That is fine", true],
+    ["Turn it off", false],
+  ])("is said once after an update, answered with %s", async (answer, stays) => {
+    const settled = { ...on, staysReachable: stays };
+    core.remoteSetStayReachable.mockResolvedValue(settled);
+    shows({ ...on, staysUntold: true });
+    const told = await screen.findByRole("region", { name: "This computer stays reachable" });
+    core.remoteRequests.mockResolvedValue({ requests: [], status: settled });
+    await userEvent.click(within(told).getByRole("button", { name: answer }));
+    expect(core.remoteSetStayReachable).toHaveBeenCalledWith(stays);
+    await waitFor(() => expect(told).not.toBeInTheDocument());
   });
 });
 

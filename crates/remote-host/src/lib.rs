@@ -36,8 +36,10 @@ pub mod account;
 pub mod computer;
 pub mod delete;
 pub mod export;
+pub mod keeper;
 pub mod log;
 pub mod sync;
+pub mod windowless;
 
 use std::collections::HashMap;
 use std::future::Future;

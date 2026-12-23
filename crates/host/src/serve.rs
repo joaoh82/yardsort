@@ -8,26 +8,29 @@
 //! Stopped (`SIGTERM`, `SIGINT`), it closes the link, the dashboard and the socket and exits; the
 //! daemon and the programs in it carry on, and the next `serve` finds them.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
-use pty_host::{HostEvent, SessionState};
+use pty_host::SessionState;
 use remote_host::account::{self, Answer};
+use remote_host::windowless::{Told, Windowless};
 use remote_proto::{ProjectGrant, Scope};
 use tokio::net::{UnixListener, UnixStream};
 use yardsort_core::presence::{AppLock, Holder};
 use yardsort_core::remote::host;
-use yardsort_core::runtime;
 
 use crate::control::{
     self, Ask, Device, EarlierDaemon, Line, Project, RemoteStatus, Reply, Status,
 };
-use crate::home::{HostHome, Told};
+use crate::home::HostHome;
 use crate::profile::Profile;
 
 pub async fn run(profile: Profile) -> Result<(), String> {
     let lock = AppLock::take_as(&profile.data_dir, Holder::Host)
         .map_err(|e| format!("Cannot use {}: {e}", profile.data_dir.display()))?
         .ok_or_else(|| {
+            if let Some(kept) = crate::sign_in::kept_by_the_app(&profile) {
+                return kept;
+            }
             format!(
                 "Yardsort is already running on {}: the app, or another `yardsort-host serve`.",
                 profile.data_dir.display()
@@ -36,85 +39,13 @@ pub async fn run(profile: Profile) -> Result<(), String> {
     let (listener, socket) = control::listen(&profile.control_sockets())?;
     let listener = UnixListener::from_std(listener).map_err(|e| e.to_string())?;
 
-    // The daemon's events need the home, which needs the daemon: filled in just below.
-    let shared: Arc<OnceLock<Arc<HostHome>>> = Arc::new(OnceLock::new());
-    let events = shared.clone();
-    let data_dir = profile.data_dir.clone();
-    let connected = tokio::task::spawn_blocking(move || {
-        yardsort_core::daemon::connect(
-            &data_dir,
-            Arc::new(move |event| {
-                let Some(home) = events.get() else {
-                    return;
-                };
-                let mut ended = None;
-                if let HostEvent::Exited { id, exit } = &event {
-                    ended = runtime::exited(&home.store, &home.profile.data_dir, &id.0, exit);
-                    // An agent's last hooks ran just before it exited.
-                    home.look_again();
-                }
-                // The Notifications list hears of a turn that ended and of an agent that stopped.
-                home.notifications
-                    .observe(&home.store, &event, ended.as_deref());
-            }),
-        )
+    let place = profile.place();
+    let host = tokio::task::spawn_blocking(move || {
+        Windowless::start(place, &|said| eprintln!("yardsort-host: {said}"))
     })
     .await
-    .map_err(|e| e.to_string())?;
-    if let Some(problem) = &connected.status.problem {
-        eprintln!("yardsort-host: the terminal daemon: {problem}");
-    }
-    if !connected.status.running {
-        return Err(
-            "No terminal daemon is running for this profile, and none could be started. \
-             See the daemon's log in the profile."
-                .into(),
-        );
-    }
-    let sessions = connected.host.list();
-    let alive: Vec<String> = sessions
-        .iter()
-        .map(|session| session.id.0.clone())
-        .collect();
-    let home = HostHome::open(profile, Some(connected))?;
-    let settled = runtime::settle_at_start(&home.store, &home.profile.data_dir, &alive)?;
-    // After the records are settled: an agent that stopped printing while nothing served, and
-    // whatever came to wait meanwhile, is listed from the start.
-    home.notifications.start(&home.store, &sessions);
-    runtime::track_seen(&home.store, &settled.pull_requests, || {
-        yardsort_core::git::Git::new(home.env()).ok()
-    });
-    let watching = {
-        let dir = home.profile.data_dir.clone();
-        // Weak: the watcher's thread must not keep the host alive past its stop.
-        let home = Arc::downgrade(&home);
-        runtime::watch_inbox(&dir.clone(), move |cursors| {
-            let Some(home) = home.upgrade() else {
-                return 0;
-            };
-            let grok_home = home
-                .settings
-                .get()
-                .activity
-                .capture_grok
-                .then(|| runtime::grok_home(home.env()))
-                .flatten();
-            let pending = runtime::drain(&home.store, &dir, grok_home.as_deref(), cursors, || {
-                yardsort_core::git::Git::new(home.env()).ok()
-            })
-            .pending;
-            // What agents' hooks reported: a permission asked for, a turn that ended.
-            home.notifications.read_events(&home.store);
-            pending
-        })
-    };
-    match watching {
-        Ok(watcher) => {
-            let _ = home.watcher.set(watcher);
-        }
-        Err(error) => eprintln!("yardsort-host: not watching the activity inbox: {error}"),
-    }
-    let _ = shared.set(home.clone());
+    .map_err(|e| e.to_string())??;
+    let home = HostHome::around(profile, host);
 
     match home.store.remote_host() {
         Ok(Some(row)) => {

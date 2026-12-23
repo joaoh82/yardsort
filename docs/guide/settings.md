@@ -191,6 +191,10 @@ Reach this computer from your phone or from another computer through a Yardsort 
 project between your computers. Still under development, and it connects to nothing until you sign in: see
 [Remote](remote.md).
 
+**Stay reachable when Yardsort is closed** keeps this computer reachable from your other devices after
+you close the window, and from when you log in. It is on while they may use this computer, and shown only
+then: see [When Yardsort is closed](remote.md#when-yardsort-is-closed).
+
 **Host dashboard**, at the foot of the section, serves a web page on this computer for looking after
 it from a browser: how it stands, the agents installed, Git and GitHub, setup commands and a
 terminal. It is off until you tick **Serve the host dashboard**, listens on this computer alone, and

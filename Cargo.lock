@@ -4531,6 +4531,7 @@ dependencies = [
  "pty-host",
  "remote-client",
  "remote-proto",
+ "rusqlite",
  "serde_json",
  "tempfile",
  "tokio",

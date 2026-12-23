@@ -3,10 +3,11 @@
 
 fn main() {
     // Each of these can take over the process entirely, before Tauri is touched: this
-    // executable doubles as the environment probe, as the terminal daemon, and as the hook an
-    // agent runs to report what it is doing.
+    // executable doubles as the environment probe, as the terminal daemon, as the hook an agent
+    // runs to report what it is doing, and as what keeps this computer reachable with no window.
     yardsort_lib::print_env_and_exit_if_asked();
     yardsort_lib::run_daemon_and_exit_if_asked();
     yardsort_lib::run_hook_and_exit_if_asked();
+    yardsort_lib::run_keeper_and_exit_if_asked();
     yardsort_lib::run()
 }

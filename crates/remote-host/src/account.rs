@@ -59,6 +59,8 @@ pub trait Home: Send + Sync + 'static {
     fn let_in(&self, _device: LetIn) {}
     /// A device joined the account, left it, or was signed out.
     fn devices_changed(&self) {}
+    /// The link is being kept from here on: at start, or as this computer is signed in or shared.
+    fn link_kept(&self) {}
     /// Sync changed something a person sees here: a project stopped syncing, an op was refused,
     /// a pass failed or recovered.
     fn synced(&self) {}
@@ -296,6 +298,7 @@ pub fn connect<H: Home>(home: &Arc<H>) {
         Err(_) => None,
     };
     drop(earlier);
+    home.link_kept();
 }
 
 /// Hand the local outbox to the server. A notice the server refuses for good is dropped.
@@ -408,6 +411,23 @@ pub async fn disconnect(home: &impl Home) {
     }
 }
 
+/// [`disconnect`], and leave the sign-in to the next process: a refresh under way is finished and
+/// its answer stored first. A refresh credential works once, so one cut short would leave the next
+/// process a spent one.
+pub async fn let_go(home: &impl Home) {
+    disconnect(home).await;
+    let _finished = home.remote().session.lock().await;
+    let notices = home
+        .remote()
+        .notices
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take();
+    if let Some(notices) = notices {
+        notices.abort();
+    }
+}
+
 /// Where the link stands; `None` when it is not kept.
 pub fn link(home: &impl Home) -> Option<Status> {
     home.remote()
@@ -436,8 +456,11 @@ struct HomeAccess<H>(Arc<H>);
 
 impl<H: Home> Access for HomeAccess<H> {
     fn access(&self) -> AccessFuture<'_> {
-        Box::pin(async move {
-            let home = self.0.as_ref();
+        let home = self.0.clone();
+        // On a task of its own, so that a link told to stop does not cut a refresh short: the
+        // server has spent the old credential by then, and the new one must still be stored.
+        let asking = tokio::spawn(async move {
+            let home = home.as_ref();
             let row = home
                 .store()
                 .remote_host()
@@ -449,6 +472,11 @@ impl<H: Home> Access for HomeAccess<H> {
                 .map_err(access_error)?;
             let secret = access(home, session).await.map_err(access_error)?;
             Ok((session.client.clone(), secret))
+        });
+        Box::pin(async move {
+            asking
+                .await
+                .unwrap_or_else(|e| Err(AccessError::Unavailable(e.to_string())))
         })
     }
 }
@@ -724,6 +752,7 @@ pub async fn enable<H: Home>(
             // A new sign-in lets the account's devices in. Whatever was chosen here stays, and a
             // computer that was signed in from before there was a choice goes on asking.
             ask_first: s.remote.ask_first.or(new.then_some(false)),
+            stay_reachable: s.remote.stay_reachable,
         }
     });
     *home.remote().session.lock().await = Some(session);

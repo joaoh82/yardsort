@@ -2,6 +2,7 @@
 # The app under test, on this run's profile, with whatever it opens in a browser fetched instead.
 #
 #   sh .yardsort/tests/support/app.sh seed | open | again | close | copies | drives-runs | stop-everything
+#   sh .yardsort/tests/support/app.sh shut | crash | log-in
 #   sh .yardsort/tests/support/app.sh seed-a-test | seed-a-pull-request | ys [args…]
 #
 # Its profile, worktrees, sign-ins and stand-in browser are in the run's folder, or in
@@ -30,7 +31,7 @@ BROWSER
   if [ -x "$app/loginshell" ]; then export SHELL="$app/loginshell"; fi
 }
 
-# On this profile: the daemon too, which is the same program.
+# On this profile: the daemon and the keeper too, which are the same program.
 everything() {
   for pid in $(pgrep -x yardsort); do
     if grep -qz "^YARDSORT_DATA_DIR=$profile\$" "/proc/$pid/environ" 2>/dev/null; then echo "$pid"; fi
@@ -39,7 +40,9 @@ everything() {
 
 copies() {
   for pid in $(everything); do
-    if ! grep -qz -e --yardsort-daemon "/proc/$pid/cmdline" 2>/dev/null; then echo "$pid"; fi
+    if ! grep -qz -e --yardsort-daemon -e --yardsort-keeper "/proc/$pid/cmdline" 2>/dev/null; then
+      echo "$pid"
+    fi
   done
 }
 
@@ -185,6 +188,11 @@ SHELL
     echo "copies: $(copies | wc -l)"
     ;;
   close)
+    # What would keep the computer reachable first: with it, the sign-in goes on being used while
+    # the app is closed, and these tests are about the app opening again.
+    for pid in $(everything); do
+      if grep -qz -e --yardsort-keeper "/proc/$pid/cmdline" 2>/dev/null; then kill "$pid"; fi
+    done
     for pid in $(copies); do kill "$pid"; done
     for _ in $(seq 100); do
       [ -z "$(copies)" ] && exit 0
@@ -192,6 +200,26 @@ SHELL
     done
     echo "The app did not close." >&2
     exit 1
+    ;;
+  shut | crash)
+    # The window alone: what keeps the computer reachable without it is left to take over.
+    for pid in $(copies); do
+      if [ "$1" = crash ]; then kill -9 "$pid"; else kill "$pid"; fi
+    done
+    for _ in $(seq 100); do
+      [ -z "$(copies)" ] && echo "no window is open" && exit 0
+      sleep 0.2
+    done
+    echo "The app did not close." >&2
+    exit 1
+    ;;
+  log-in)
+    # As the system does when its person logs in, after a restart that ended everything.
+    for pid in $(everything); do kill -9 "$pid" 2>/dev/null; done
+    for _ in $(seq 50); do [ -z "$(everything)" ] && break; sleep 0.1; done
+    environment
+    setsid target/debug/yardsort --yardsort-keeper >> "$YS_RUN_DIR/app.log" 2>&1 < /dev/null &
+    echo "logged in, with no window"
     ;;
   stop-everything)
     for pid in $(everything); do kill "$pid"; done

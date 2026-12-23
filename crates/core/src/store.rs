@@ -781,6 +781,18 @@ pub fn readable_copy_before_upgrade(database: &Path) -> Option<std::path::PathBu
     (schema > 0 && schema as usize <= MIGRATIONS.len()).then_some(copy)
 }
 
+/// Whether there is a database at `path` that this build can open: neither missing, nor upgraded by
+/// a newer Yardsort. Nothing is created, upgraded or written to find out.
+pub fn is_ours_to_open(path: &Path) -> bool {
+    let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE;
+    Connection::open_with_flags(path, flags)
+        .and_then(|conn| {
+            conn.busy_timeout(BUSY_TIMEOUT)?;
+            conn.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))
+        })
+        .is_ok_and(|schema| schema > 0 && schema as usize <= MIGRATIONS.len())
+}
+
 /// Writes [`copy_before_upgrade`], replacing the one an earlier upgrade left. Written under
 /// another name first, so a copy cut short never takes the place of a whole one.
 fn keep_a_copy(conn: &Connection, database: &Path) -> StoreResult<()> {
@@ -6057,6 +6069,20 @@ mod tests {
 
     /// This computer as a host and as a client of other hosts are two devices: turning Remote
     /// off as a host leaves the client signed in, and the other way round.
+    #[test]
+    fn a_database_is_ours_to_open_until_a_newer_yardsort_upgrades_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("yardsort.db");
+        assert!(!is_ours_to_open(&path));
+        assert!(!path.exists(), "asking makes none");
+        drop(Store::open(&path).unwrap());
+        assert!(is_ours_to_open(&path));
+        let conn = Connection::open(&path).unwrap();
+        conn.pragma_update(None, "user_version", MIGRATIONS.len() as u32 + 1)
+            .unwrap();
+        assert!(!is_ours_to_open(&path));
+    }
+
     #[test]
     fn signing_in_as_a_client_and_turning_the_host_off_leave_each_other_be() {
         let store = Store::in_memory();

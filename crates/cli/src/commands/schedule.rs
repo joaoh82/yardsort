@@ -566,7 +566,7 @@ fn not_running_note(ys: &Yardsort) {
                 "This host does not fire schedules yet: yardsort-host is running it, not the app."
             );
         }
-        None => {
+        None | Some(presence::Holder::Keeper) => {
             sayln!();
             sayln!("Yardsort is not running. Schedules fire while it is open.");
         }

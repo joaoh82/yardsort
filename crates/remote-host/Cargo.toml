@@ -22,7 +22,8 @@ remote-proto = { path = "../remote-proto" }
 serde_json = "1"
 # An export is written beside its place, then put there whole.
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+# Threads for the keeper, which has no runtime of Tauri's to run on.
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 # The pairing link a QR code holds.
 url = "2"
 
@@ -35,5 +36,17 @@ yardsort-core = { path = "../core", features = ["testing"] }
 # A stand-in relay, served over a real socket, for the tests.
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "ws"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+# A database as a newer Yardsort leaves it.
+rusqlite = { version = "0.40", features = ["bundled"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+
+# Its own `main`: the daemon it starts is the test's executable, run again with a flag.
+[[test]]
+name = "windowless"
+harness = false
+
+# So is this one, whose window and keeper are both this executable again.
+[[test]]
+name = "keeper"
+harness = false
