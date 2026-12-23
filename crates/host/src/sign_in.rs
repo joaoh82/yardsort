@@ -93,7 +93,7 @@ pub async fn run(
         .redeem(&client, device, code)
         .await
         .map_err(|e| account::failed(e).message)?;
-    let home = HostHome::open(profile, None)?;
+    let home = HostHome::open(profile)?;
     let row = account::enable(&home, client, &described, &name, signed_in)
         .await
         .map_err(|f| f.message)?;
@@ -128,7 +128,7 @@ pub async fn sign_out(profile: Profile) -> Result<(), String> {
         // Not serving: do it here, holding the profile meanwhile.
         Err(why) if control::not_serving(&why) => {
             let _lock = hold(&profile, "sign out")?;
-            let home = HostHome::open(profile, None)?;
+            let home = HostHome::open(profile)?;
             account::disable(home.as_ref())
                 .await
                 .map_err(|f| f.message)?;

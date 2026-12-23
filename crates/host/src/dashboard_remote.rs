@@ -12,12 +12,13 @@ use std::time::{Duration, Instant};
 use host_dashboard::{PairAnswer, PairProject, Pairing, Remote, SigningIn};
 use remote_client::SIGN_IN_TIMEOUT;
 use remote_host::account::{self, Answer};
+use remote_host::windowless::Told;
 use remote_proto::account::{DeviceKind, NewDevice};
 use remote_proto::Platform;
 use tokio::runtime::Handle;
 use tokio::sync::{mpsc, oneshot};
 
-use crate::home::{HostHome, Told};
+use crate::home::HostHome;
 
 pub struct HostRemote {
     home: Arc<HostHome>,

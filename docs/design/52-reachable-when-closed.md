@@ -17,9 +17,9 @@ login.
 
 - **`yardsort-host serve` is this, without a window.** It connects to the profile's daemon, settles the
   records, drains the activity inbox, keeps the Notifications list, holds the link and syncs. What it
-  shares with the app is in `remote_host::account` and `yardsort_core::runtime`. Its own part is the
-  `Home` it gives them (`crates/host/src/home.rs`) and its loop (`serve.rs`). That crate is a stub on
-  Windows, for its control socket and signals; the `Home` itself has nothing that is only Unix's.
+  shares with the app is in `remote_host::account` and `yardsort_core::runtime`. Its own part was the
+  `Home` it gives them and its start, which slice 1 made shared. Its crate is a stub on Windows, for its
+  control socket and signals.
 - **One process per profile already holds the sign-in.** `app.lock` (`presence.rs`) is taken by the app or
   by `yardsort-host`, never both, and the operating system lets go of it however the process ends.
 - **A new copy already knows how to ask for the profile.** It writes `app.show` and goes on trying the
@@ -134,8 +134,11 @@ extension, so it could not be the place people rely on.
 
 ## 8 · Slices
 
-1. **A host with no window, shared.** `HostHome` and the serving loop move from `crates/host` to
-   `crates/remote-host`, building on Windows. `yardsort-host` uses them and behaves as before.
+1. **A host with no window, shared.** Built on 2026-12-23. What `yardsort-host` answered devices with and
+   how it started moved from `crates/host` to `remote_host::windowless`, which has nothing that is only
+   Unix's. `yardsort-host` keeps its control socket, dashboard and signals around it, and behaves as
+   before. Dropping a host now closes its store: the daemon's events used to keep it open, which did not
+   matter to a program that then exits, and does to one that hands the profile over.
 2. **The keeper and the hand-over.** The flag, the locks, `Holder::Keeper`, the link's few seconds
    measured. Tests with real processes on all three systems: close, crash (killed), reopen, two windows
    racing, an update's newer database, Remote off.

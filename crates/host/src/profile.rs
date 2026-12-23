@@ -2,7 +2,10 @@
 
 use std::path::PathBuf;
 
+use remote_host::account::Failure;
+use remote_host::windowless::Place;
 use yardsort_core::paths;
+use yardsort_core::remote::host::{CredentialStore, FileCredentials};
 
 /// A directory to keep the host's credential in. Without it, `<data dir>/credentials`: a computer
 /// with no desktop session has no credential store to ask.
@@ -46,8 +49,18 @@ impl Profile {
         pty_ipc::socket_candidates(&self.data_dir, "host")
     }
 
-    pub fn database(&self) -> PathBuf {
-        self.data_dir.join("yardsort.db")
+    /// What a host with no window needs of it. The credential is a file, not in a credential store.
+    pub fn place(&self) -> Place {
+        let credentials = self.credentials_dir.clone();
+        Place {
+            data_dir: self.data_dir.clone(),
+            settings: self.settings(),
+            credentials: Box::new(move || {
+                FileCredentials::new(&credentials)
+                    .map(|files| Box::new(files) as Box<dyn CredentialStore>)
+                    .map_err(|e| Failure::new("remote_credentials", e))
+            }),
+        }
     }
 
     pub fn settings(&self) -> PathBuf {

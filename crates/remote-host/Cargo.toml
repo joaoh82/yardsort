@@ -37,3 +37,8 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+
+# Its own `main`: the daemon it starts is the test's executable, run again with a flag.
+[[test]]
+name = "windowless"
+harness = false
