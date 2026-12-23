@@ -752,6 +752,7 @@ pub async fn enable<H: Home>(
             // A new sign-in lets the account's devices in. Whatever was chosen here stays, and a
             // computer that was signed in from before there was a choice goes on asking.
             ask_first: s.remote.ask_first.or(new.then_some(false)),
+            stay_reachable: s.remote.stay_reachable,
         }
     });
     *home.remote().session.lock().await = Some(session);

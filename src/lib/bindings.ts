@@ -409,6 +409,16 @@ export const commands = {
 	/**  The person was told that this computer now lets its account's devices in. */
 	remoteToldOpened: () => typedError<RemoteStatus, IpcError>(__TAURI_INVOKE("remote_told_opened")),
 	/**
+	 *  Set whether this computer stays reachable while the window is closed, from login. Also how its
+	 *  person says they were told that it does.
+	 */
+	remoteSetStayReachable: (stay: boolean) => typedError<RemoteStatus, IpcError>(__TAURI_INVOKE("remote_set_stay_reachable", { stay })),
+	/**
+	 *  The devices let in without asking while the window was closed, for it to say so now. Each is
+	 *  given once, and only while it is still let in.
+	 */
+	remoteLetInMeanwhile: () => typedError<RemoteDeviceLetIn[], IpcError>(__TAURI_INVOKE("remote_let_in_meanwhile")),
+	/**
 	 *  Every device signed in to this computer's account, by the server's word: this one first, then
 	 *  the computers, then the phones.
 	 */
@@ -3303,6 +3313,8 @@ export type PullRequestWatch = {
 export type QuitRequested = {
 	/**  The harness sessions still running, as ids the frontend can match to its tabs. */
 	agents: string[],
+	/**  The account's other devices go on reaching this computer once the window is closed. */
+	staysReachable: boolean,
 };
 
 /**
@@ -3519,6 +3531,10 @@ export type RemoteStatus = {
 	two: RemoteTwo | null,
 	/**  It was moved to letting its account's devices in, and its person has not been told. */
 	opened: boolean,
+	/**  It stays reachable while the window is closed. */
+	staysReachable: boolean,
+	/**  It came to stay reachable with an update, and its person has not been told. */
+	staysUntold: boolean,
 	/**  This computer as a host, while the account's other devices may use it. */
 	host: RemoteHost | null,
 	/**  The devices let in here. */

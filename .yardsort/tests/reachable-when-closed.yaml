@@ -1,0 +1,126 @@
+id: reachable-when-closed
+name: A computer stays reachable with Yardsort closed
+description: >-
+  Signs the real window in to the stand-in server and closes it. A pretend phone then signs in to the
+  same account and is let in, with no window open, and opening the window again says who that was. The
+  phone reaches the computer again after the window is killed, and after everything is, once the
+  program is run as a login runs it. Turned off in Settings, the computer goes offline with the
+  window. Linux only, since it stands in for the browser with xdg-open. A window opens three times
+  while it runs; nothing needs clicking, and nothing is added to what starts at your login.
+version: 1
+timeout: 45m
+
+setup:
+  - id: build_app
+    action: run
+    program: bun
+    args: [tauri, build, --debug, --no-bundle]
+    timeout: 20m
+  - id: build_stand_in
+    action: run
+    program: cargo
+    args: [build, -q, -p, yardsort-server, --example, stand-in]
+    timeout: 15m
+  - id: stand_in
+    action: start
+    program: sh
+    args:
+      - -c
+      # It stops when its input closes.
+      - tail -f /dev/null | target/debug/examples/stand-in > "{{ run.dir }}/stand-in.json"
+  - id: stand_in_ready
+    action: wait_for
+    program: grep
+    args: [-q, ready, "{{ run.dir }}/stand-in.json"]
+    timeout: 60s
+  - id: open_app
+    action: shell
+    line: sh .yardsort/tests/support/app.sh open
+  - id: window_up
+    action: wait_for
+    port: "{{ run.port }}"
+    timeout: 60s
+
+steps:
+  - id: turn_on
+    action: run
+    program: bun
+    args: [.yardsort/tests/support/window.ts, "{{ run.port }}", turn-on, "{{ run.dir }}"]
+    timeout: 90s
+  - id: asks_nobody
+    action: run
+    program: bun
+    args: [.yardsort/tests/support/window.ts, "{{ run.port }}", asks-nobody]
+  - id: close_the_window
+    action: shell
+    line: sh .yardsort/tests/support/app.sh shut
+  - id: phone_gets_in
+    action: run
+    program: bun
+    args: [.yardsort/tests/support/phone.ts, "{{ run.dir }}", gets-in, Smoke computer]
+    timeout: 90s
+    expect:
+      stdout_contains: with nobody asked
+  - id: open_it_again
+    action: shell
+    line: sh .yardsort/tests/support/app.sh open
+  - id: window_up_again
+    action: wait_for
+    port: "{{ run.port }}"
+    timeout: 60s
+  - id: window_says_who_got_in
+    action: run
+    program: bun
+    args:
+      - .yardsort/tests/support/window.ts
+      - "{{ run.port }}"
+      - sees
+      - Smoke test phone signed in to your account
+    timeout: 60s
+  - id: kill_the_window
+    action: shell
+    line: sh .yardsort/tests/support/app.sh crash
+  - id: phone_reaches_it_after_the_crash
+    action: run
+    program: bun
+    args: [.yardsort/tests/support/phone.ts, "{{ run.dir }}", reaches, Smoke computer]
+    timeout: 90s
+    expect:
+      stdout_contains: welcomed by
+  - id: log_in
+    action: shell
+    line: sh .yardsort/tests/support/app.sh log-in
+  - id: phone_reaches_it_from_login
+    action: run
+    program: bun
+    args: [.yardsort/tests/support/phone.ts, "{{ run.dir }}", reaches, Smoke computer]
+    timeout: 90s
+    expect:
+      stdout_contains: welcomed by
+  - id: open_it_to_turn_it_off
+    action: shell
+    line: sh .yardsort/tests/support/app.sh open
+  - id: window_up_to_turn_it_off
+    action: wait_for
+    port: "{{ run.port }}"
+    timeout: 60s
+  - id: turn_it_off
+    action: run
+    program: bun
+    args: [.yardsort/tests/support/window.ts, "{{ run.port }}", goes-offline-when-closed]
+    timeout: 60s
+  - id: close_it_for_good
+    action: shell
+    line: sh .yardsort/tests/support/app.sh shut
+  - id: phone_finds_it_offline
+    action: run
+    program: bun
+    args: [.yardsort/tests/support/phone.ts, "{{ run.dir }}", finds-it-offline, Smoke computer]
+    timeout: 60s
+    expect:
+      stdout_contains: is offline
+
+teardown:
+  - id: close_everything
+    action: shell
+    line: sh .yardsort/tests/support/app.sh stop-everything

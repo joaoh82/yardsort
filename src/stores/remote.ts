@@ -87,5 +87,12 @@ export function listenForPairingRequests(): Promise<() => void> {
   return Promise.all([
     ipc.onRemotePairingRequested((request) => useRemoteStore.getState().told(request)),
     ipc.onRemoteDeviceLetIn((device) => useRemoteStore.getState().letIn(device)),
-  ]).then((stops) => () => stops.forEach((stop) => stop()));
+  ]).then((stops) => {
+    // Let in while the window was closed, with nobody to tell: said now.
+    void ipc
+      .remoteLetInMeanwhile()
+      .then((devices) => devices.forEach((device) => useRemoteStore.getState().letIn(device)))
+      .catch(console.error);
+    return () => stops.forEach((stop) => stop());
+  });
 }

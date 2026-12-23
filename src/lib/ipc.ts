@@ -957,6 +957,10 @@ export const ipc = {
   remoteRemoveDevice: (deviceId: string) => unwrap(commands.remoteRemoveDevice(deviceId)),
   /** Whether a new device waits for an answer here. Turned off, those waiting now are let in. */
   remoteSetAskFirst: (ask: boolean) => unwrap(commands.remoteSetAskFirst(ask)),
+  /** Whether it stays reachable with the window closed. Also how the person says they were told. */
+  remoteSetStayReachable: (stay: boolean) => unwrap(commands.remoteSetStayReachable(stay)),
+  /** The devices let in without asking while the window was closed, each given once. */
+  remoteLetInMeanwhile: () => unwrap(commands.remoteLetInMeanwhile()),
   /** A code to type and a QR code, good once for five minutes. */
   remotePair: () => unwrap(commands.remotePair()),
   /**
@@ -1472,10 +1476,11 @@ export const ipc = {
   daemonStatus: () => unwrap(commands.daemonStatus()),
   /**
    * Closing the window asks the core first, which answers with this when agents are still
-   * working. The ids are PTY sessions, matching the terminal tabs.
+   * working. The ids are PTY sessions, matching the terminal tabs. `staysReachable` when the
+   * account's other devices go on reaching this computer.
    */
-  onQuitRequested: (handler: (agents: string[]) => void) =>
-    events.quitRequested.listen((event) => handler(event.payload.agents)),
+  onQuitRequested: (handler: (agents: string[], staysReachable: boolean) => void) =>
+    events.quitRequested.listen(({ payload }) => handler(payload.agents, payload.staysReachable)),
   /** Quit for real. `stopAgents` stops everything the daemon runs; otherwise it carries on. */
   appQuit: (stopAgents: boolean) => done(commands.appQuit(stopAgents)),
   /** The user changed their mind, so the next close should ask again. */

@@ -12,6 +12,40 @@ use crate::state::AppState;
 
 static KEEPER: Mutex<Option<Child>> = Mutex::new(None);
 
+/// Have this computer stay reachable with the window closed, from now on and from login, or not:
+/// as its settings say, and only while the account's devices may use it. Called as either changes,
+/// and at start.
+pub fn settle(app: &AppHandle) {
+    // Without a daemon the terminals go with the window, for this one run.
+    if !one_copy::has_the_profile(app) || !remote_host::keeper::possible() {
+        return;
+    }
+    let state = app.state::<AppState>();
+    let Ok(host) = state.store.remote_host() else {
+        return;
+    };
+    if state.settings.problem().is_some() {
+        // What was chosen is not known: a keeper would not stand in, and nothing is undone.
+        return;
+    }
+    let wanted = host.is_some() && state.settings.get().remote.stays_reachable();
+    crate::at_login::set(app, wanted);
+    if wanted {
+        start(app);
+    } else {
+        stop();
+    }
+}
+
+/// Whether a keeper takes over once this window is gone.
+pub fn takes_over() -> bool {
+    KEEPER
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+        .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+}
+
 /// Have a keeper waiting for this window to go. One that is there already is left alone.
 pub fn start(app: &AppHandle) {
     if !one_copy::has_the_profile(app) || !remote_host::keeper::possible() {

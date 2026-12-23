@@ -5,6 +5,7 @@
 
 mod activity;
 mod assist;
+mod at_login;
 mod changes;
 mod commands;
 mod computers;
@@ -59,7 +60,12 @@ pub use yardsort_core::env::print_env_and_exit_if_asked;
 
 /// Be this profile's keeper and never return, when asked to: see [`remote_host::keeper`].
 pub fn run_keeper_and_exit_if_asked() {
-    remote_host::keeper::run_and_exit_if_asked(|| Box::new(remote::credentials));
+    // Started by hand, or at a login, it finds the profile as the app does.
+    #[cfg(debug_assertions)]
+    if std::env::args_os().nth(1).as_deref() == Some(remote_host::keeper::FLAG.as_ref()) {
+        use_a_development_profile();
+    }
+    remote_host::keeper::run_and_exit_if_asked(|| Box::new(remote::credentials_asked_once));
 }
 
 use tauri::Manager;
@@ -190,6 +196,8 @@ fn ipc_builder() -> Builder<tauri::Wry> {
             remote::remote_share,
             remote::remote_keep,
             remote::remote_told_opened,
+            remote::remote_set_stay_reachable,
+            remote::remote_let_in_meanwhile,
             remote::remote_devices,
             remote::remote_remove_device,
             remote::remote_set_ask_first,

@@ -260,6 +260,9 @@ still working asks first**. The dialog names them and offers three answers:
 - **Stop them** — stop every agent, and the daemon with them.
 - **Cancel** — stay where you are.
 
+It also says so when your other devices can still use this computer afterwards, which they can whether
+the agents are stopped or not: see [When Yardsort is closed](remote.md#when-yardsort-is-closed).
+
 Nothing is stopped unless you say so. A shell sitting at a prompt is not counted as work, so a
 window with only shells in it simply closes.
 

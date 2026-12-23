@@ -704,7 +704,8 @@ remote ever talks to it directly. Instead:
   `--yardsort-keeper`, started by each window that keeps a link. It waits for the profile's lock, which
   the operating system gives it when the window closes or crashes, serves, and lets go when a window
   asks for the profile through `app.show` (`yardsort_core::one_copy`). The lock is what keeps the two
-  from presenting one sign-in at once ([52](52-reachable-when-closed.md)).
+  from presenting one sign-in at once ([52](52-reachable-when-closed.md)). At login the system starts one
+  too, from an entry the app writes (`src-tauri/src/at_login.rs`).
 - `yardsort_core::remote::host` is this machine as a host: its server, the devices its person
   approved here (kept only when they approve, and only ever removed by what the server says), and
   `CredentialStore`, behind which the app puts the OS credential store and a headless host a

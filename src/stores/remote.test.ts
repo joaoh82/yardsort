@@ -2,8 +2,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const native = vi.hoisted(() => ({ notify: vi.fn() }));
 vi.mock("@/lib/native", () => ({ native }));
+const core = vi.hoisted(() => ({
+  onRemotePairingRequested: vi.fn(),
+  onRemoteDeviceLetIn: vi.fn(),
+  remoteLetInMeanwhile: vi.fn(),
+}));
+vi.mock("@/lib/ipc", () => ({ hasCore: () => true, ipc: core }));
 
-import { useRemoteStore } from "./remote";
+import { listenForPairingRequests, useRemoteStore } from "./remote";
 
 const phone = {
   grantId: "g-1",
@@ -74,4 +80,15 @@ it("says a device was let in, once, until its person answers for it", () => {
   useRemoteStore.getState().known("d-3");
   expect(useRemoteStore.getState().joined).toEqual([]);
   focus.mockRestore();
+});
+
+it("says who was let in while the window was closed", async () => {
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const device = { grantId: "g-4", deviceId: "d-4", deviceName: "Ana's tablet" };
+  core.onRemotePairingRequested.mockResolvedValue(() => {});
+  core.onRemoteDeviceLetIn.mockResolvedValue(() => {});
+  core.remoteLetInMeanwhile.mockResolvedValue([device]);
+  await listenForPairingRequests();
+  await vi.waitFor(() => expect(useRemoteStore.getState().joined).toEqual([device]));
+  useRemoteStore.getState().known("d-4");
 });

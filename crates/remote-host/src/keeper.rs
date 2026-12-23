@@ -11,21 +11,25 @@
 //! the last window's. One left behind by a window before it may still be waiting: `keeper.newest`
 //! names the one that is meant, and any other exits as soon as it has its turn.
 //!
-//! **It takes the profile only for something to do.** With Remote off, or a database a newer
-//! Yardsort has upgraded, it exits and changes nothing.
+//! **It takes the profile only for something to do.** With Remote off, staying reachable turned off,
+//! or a database a newer Yardsort has upgraded, it exits and changes nothing.
+//!
+//! **From login it is started by the system**, with [`FLAG`] and nothing else: the entry that says so
+//! is the app's (`src-tauri/src/at_login.rs`). It then finds the profile as the app does.
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::Arc;
 use std::time::Duration;
 
-use yardsort_core::presence::{wait_alone, AppLock, Holder};
+use yardsort_core::presence::{self, wait_alone, AppLock, Holder};
+use yardsort_core::settings::SettingsFile;
 use yardsort_core::store::{self, Store};
-use yardsort_core::{daemon, legacy, one_copy};
+use yardsort_core::{daemon, legacy, one_copy, paths};
 
-use crate::account;
+use crate::account::{self, LetIn};
 use crate::log::note;
-use crate::windowless::{Credentials, Place, Windowless};
+use crate::windowless::{Credentials, Place, Told, Windowless};
 use crate::Status;
 
 /// Makes the app's executable be the keeper. See [`run_and_exit_if_asked`].
@@ -62,26 +66,36 @@ fn newest(data_dir: &Path) -> PathBuf {
 
 /// Run as the keeper and never return, when asked to. Called before anything Tauri does.
 ///
-/// `yardsort --yardsort-keeper <data directory> <settings.toml> <name>`, as [`spawn`] writes it.
-/// `credentials` is where the app keeps its sign-in.
+/// `yardsort --yardsort-keeper <data directory> <settings.toml> <name>`, as [`spawn`] writes it, or
+/// the flag alone, as the system runs it at login. `credentials` is where the app keeps its sign-in.
 pub fn run_and_exit_if_asked(credentials: impl Fn() -> Credentials) {
     let mut args = std::env::args_os().skip(1);
     if args.next().as_deref() != Some(std::ffi::OsStr::new(FLAG)) {
         return;
     }
-    let (Some(data_dir), Some(settings), Some(name)) = (args.next(), args.next(), args.next())
-    else {
-        eprintln!("{FLAG} is Yardsort's own: it is started by its window");
-        std::process::exit(2);
+    let given = (args.next(), args.next(), args.next());
+    let (data_dir, settings, name) = match given {
+        (Some(data_dir), Some(settings), Some(name)) => (
+            PathBuf::from(data_dir),
+            PathBuf::from(settings),
+            name.to_string_lossy().into_owned(),
+        ),
+        (None, ..) => match at_login() {
+            Some(found) => found,
+            None => std::process::exit(0),
+        },
+        _ => {
+            eprintln!("{FLAG} is Yardsort's own: it is started by its window, or at login");
+            std::process::exit(2);
+        }
     };
-    let data_dir = PathBuf::from(data_dir);
     crate::log::write_to(data_dir.join("remote.log"));
     let place = || Place {
         data_dir: data_dir.clone(),
-        settings: PathBuf::from(&settings),
+        settings: settings.clone(),
         credentials: credentials(),
     };
-    match run(&data_dir, &name.to_string_lossy(), &place) {
+    match run(&data_dir, &name, &place) {
         Ok(why) => note(&format!("keeper: {why}")),
         Err(error) => {
             note(&format!("keeper: {error}"));
@@ -91,6 +105,19 @@ pub fn run_and_exit_if_asked(credentials: impl Fn() -> Credentials) {
     std::process::exit(0);
 }
 
+/// The profile, its settings and the name to go by, for a keeper the system started. `None` when
+/// there is no profile, or some program has it already: a window starts a keeper of its own.
+fn at_login() -> Option<(PathBuf, PathBuf, String)> {
+    let data_dir = paths::data_dir()?;
+    let settings = paths::config_dir()?.join("settings.toml");
+    if !data_dir.join("yardsort.db").is_file() || presence::app_running(&data_dir) {
+        return None;
+    }
+    // As the last window's keeper, until another window names one.
+    let name = std::fs::read_to_string(newest(&data_dir)).unwrap_or_default();
+    Some((data_dir, settings, name))
+}
+
 /// Wait for the profile, serve while there is something to serve, and say why it ended.
 fn run(data_dir: &Path, name: &str, place: &dyn Fn() -> Place) -> Result<String, String> {
     let locked = |error: std::io::Error| format!("cannot wait for the profile: {error}");
@@ -98,7 +125,8 @@ fn run(data_dir: &Path, name: &str, place: &dyn Fn() -> Place) -> Result<String,
     let _alone = wait_alone(&data_dir.join("keeper.lock")).map_err(locked)?;
     let lock = AppLock::wait_as(data_dir, Holder::Keeper).map_err(locked)?;
     let why = loop {
-        if let Some(why) = nothing_to_do(data_dir, name) {
+        let place = place();
+        if let Some(why) = nothing_to_do(data_dir, &place.settings, name) {
             break why;
         }
         note("keeper: no window is open: keeping this computer reachable");
@@ -106,7 +134,7 @@ fn run(data_dir: &Path, name: &str, place: &dyn Fn() -> Place) -> Result<String,
             .enable_all()
             .build()
             .map_err(|e| e.to_string())?;
-        let ended = runtime.block_on(serve(data_dir, place()));
+        let ended = runtime.block_on(serve(data_dir, place));
         // Not waited for: a request to the server still under way changes nothing here.
         runtime.shutdown_background();
         match ended {
@@ -119,7 +147,7 @@ fn run(data_dir: &Path, name: &str, place: &dyn Fn() -> Place) -> Result<String,
 }
 
 /// Why this keeper should not touch the profile, if it should not.
-fn nothing_to_do(data_dir: &Path, name: &str) -> Option<String> {
+fn nothing_to_do(data_dir: &Path, settings: &Path, name: &str) -> Option<String> {
     if one_copy::asked(data_dir) {
         return Some(OPENING.into());
     }
@@ -129,6 +157,14 @@ fn nothing_to_do(data_dir: &Path, name: &str) -> Option<String> {
     let database = data_dir.join("yardsort.db");
     if !store::is_ours_to_open(&database) {
         return Some("the database is gone, or a newer Yardsort has upgraded it".into());
+    }
+    let settings = SettingsFile::load(settings.to_owned());
+    if let Some(problem) = settings.problem() {
+        // It may say not to.
+        return Some(format!("not without its settings: {problem}"));
+    }
+    if !settings.get().remote.stays_reachable() {
+        return Some("this computer is not to stay reachable with Yardsort closed".into());
     }
     match Store::open(&database).and_then(|store| store.remote_host()) {
         Ok(Some(_)) => None,
@@ -165,12 +201,14 @@ async fn serve(data_dir: &Path, place: Place) -> Ended {
             return Ended::Again(why);
         }
     };
+    let mut told = host.asking();
     account::connect(&host);
     // What the first device needs, found before it comes: this runs the login shell.
     let warming = Arc::clone(&host);
     tokio::task::spawn_blocking(move || warming.git().is_some());
 
     let ended = loop {
+        keep_let_in(data_dir, &mut told);
         if one_copy::asked(data_dir) {
             break Ended::Done(OPENING.into());
         }
@@ -188,5 +226,76 @@ async fn serve(data_dir: &Path, place: Place) -> Ended {
         tokio::time::sleep(one_copy::LOOK_EVERY).await;
     };
     let _ = tokio::time::timeout(LET_GO, account::let_go(host.as_ref())).await;
+    keep_let_in(data_dir, &mut told);
     ended
+}
+
+/// The devices let in while there was no window to say so, a line each, for the next one.
+fn let_in_file(data_dir: &Path) -> PathBuf {
+    data_dir.join("keeper.let-in")
+}
+
+fn keep_let_in(data_dir: &Path, told: &mut tokio::sync::broadcast::Receiver<Told>) {
+    use tokio::sync::broadcast::error::TryRecvError;
+    loop {
+        match told.try_recv() {
+            Ok(Told::LetIn(device)) => {
+                if let Err(error) = add_let_in(&let_in_file(data_dir), &device) {
+                    note(&format!("keeper: the window will not be told: {error}"));
+                }
+            }
+            // It waits at the server, and the window asks for it there.
+            Ok(Told::Asked(_)) | Err(TryRecvError::Lagged(_)) => {}
+            Err(TryRecvError::Empty | TryRecvError::Closed) => return,
+        }
+    }
+}
+
+fn add_let_in(file: &Path, device: &LetIn) -> std::io::Result<()> {
+    use std::io::Write;
+    let line = serde_json::json!([device.grant_id, device.device_id, device.device_name]);
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)?;
+    writeln!(file, "{line}")
+}
+
+/// The devices a keeper let in since this was last asked: a window tells its person of them.
+pub fn take_let_in(data_dir: &Path) -> Vec<LetIn> {
+    let file = let_in_file(data_dir);
+    let Ok(lines) = std::fs::read_to_string(&file) else {
+        return Vec::new();
+    };
+    let _ = std::fs::remove_file(&file);
+    lines
+        .lines()
+        .filter_map(|line| serde_json::from_str::<[String; 3]>(line).ok())
+        .map(|[grant_id, device_id, device_name]| LetIn {
+            grant_id,
+            device_id,
+            device_name,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn devices_let_in_with_no_window_are_told_to_the_next_one_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let device = |n: u8| LetIn {
+            grant_id: format!("g-{n}"),
+            device_id: format!("d-{n}"),
+            device_name: format!("Ana's \"phone\"\n{n}"),
+        };
+        assert!(take_let_in(dir.path()).is_empty());
+        for n in [1, 2] {
+            add_let_in(&let_in_file(dir.path()), &device(n)).unwrap();
+        }
+        assert_eq!(take_let_in(dir.path()), [device(1), device(2)]);
+        assert!(take_let_in(dir.path()).is_empty());
+    }
 }

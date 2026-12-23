@@ -98,6 +98,9 @@ A device cannot approve or answer one either until the window is open. Their dri
 **A computer that asks first** has nobody to ask. The request waits at the server and shows when the window
 opens, as it does for one that was offline.
 
+**A device let in with nobody there** is written to `keeper.let-in` in the profile, and the next window shows
+it as it shows one that got in while it was open: 51 §2 makes that notice how a stranger is seen.
+
 **The dashboard**, off in the app unless turned on, stops with the window as it does today.
 
 **Nothing here wakes a computer.** Asleep, it is offline. After a restart it is offline until somebody logs
@@ -109,6 +112,11 @@ in, because the sign-in is in the credential store that login unlocks.
 devices use this computer, and shown only with that on. It is on from the start, since that is what was
 decided; a computer that updates is told once, in the notice slice 3 of 51 already has a place for.
 
+It is `stay_reachable` under `[remote]`. Absent, the computer stays reachable and its person has not been
+told, so the notice needs nothing kept in the database; either answer to it writes the setting, and a new
+sign-in writes `true`, since the switch is in view. With a settings file that cannot be read, nothing takes
+over: it may say not to.
+
 On, the app writes one entry for its own user, and rewrites it at each start in case the app moved:
 
 | System  | Entry                                                           | Runs                                     |
@@ -117,16 +125,22 @@ On, the app writes one entry for its own user, and rewrites it at each start in 
 | macOS   | `~/Library/LaunchAgents/dev.yardsort.app.keeper.plist`          | The program inside the app               |
 | Windows | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, one value | The app                                  |
 
+The entry is the program and `--yardsort-keeper`, with no paths of the profile: the keeper finds them as the
+app does. It exits at once when some program has the profile already, since a window starts a keeper of its
+own. The value on Windows is called `Yardsort`, which Tauri's NSIS uninstaller removes. An entry a desktop's
+own settings turned off (`Hidden=true`, `X-GNOME-Autostart-enabled=false`) is left as it is.
+
 Not a systemd user unit on Linux: one can start before the desktop session, when the credential store is
 still locked. A desktop that ignores autostart entries gets the keeper the first time Yardsort is opened.
-Either way the keeper tries the credential store again for a while before it gives up.
+Either way the keeper goes on trying a credential store that does not answer. One that is there and gives
+nothing away was locked, and its person asked for the password: they are asked once, and then not until the
+window opens, since the link would otherwise ask every 15 seconds.
 
 Not Tauri's autostart plugin: it starts the app itself, and this needs the entry written, checked and
 removed without a window. A profile named by `YARDSORT_DATA_DIR` never writes an entry, so tests and
 development builds leave a person's login alone.
 
-Off removes the entry, and the keeper exits when it next gets the lock. Signing out or turning sharing off
-does the same.
+Off removes the entry and ends the keeper that waits. Signing out or turning sharing off does the same.
 
 **Closing the window says so.** The question asked when agents are still working gains a line: this
 computer stays reachable from your other devices. **Stop them** still stops the agents. With no agents
@@ -162,10 +176,11 @@ extension, so it could not be the place people rely on.
    1.1 seconds after one opened, over eight rounds of the two. Over the internet the round trips to the server, and the
    device's own wait before it tries again, come on top. Waiting, the keeper has about 22 MB of its own in a
    development build; serving, 25 MB.
-3. **From login, and the switch.** The three entries, the setting, the notice, the closing question, the
-   guides ([Remote](../guide/remote.md), [terminals](../guide/terminals-and-sessions.md),
-   [questions](../guide/questions.md), [settings](../guide/settings.md)) and a smoke test: a phone stand-in
-   keeps reaching a computer whose window is closed, then killed.
+3. **From login, and the switch.** Built on 2026-12-23. The entries are `src-tauri/src/at_login.rs`, and
+   `keeper::settle` there is what makes the entry and the waiting keeper follow the switch, the sign-in and
+   the sharing. The smoke test `reachable-when-closed` closes the window, lets a phone in, kills the window,
+   starts the keeper as a login does and turns it off. Found on the way: a locked credential store would have
+   asked for its password over and over, and a device let in with the window closed was never shown.
 4. **On real computers.** A login on each system, a sleep and a wake with the window closed, an update with
    the keeper running, and what it uses in memory.
 

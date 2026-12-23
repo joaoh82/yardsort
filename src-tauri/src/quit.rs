@@ -23,6 +23,8 @@ use crate::terminal::HARNESS_LABEL;
 pub struct QuitRequested {
     /// The harness sessions still running, as ids the frontend can match to its tabs.
     pub agents: Vec<String>,
+    /// The account's other devices go on reaching this computer once the window is closed.
+    pub stays_reachable: bool,
 }
 
 /// Whether the question has already been asked. A second attempt to close — the user clicking
@@ -46,7 +48,7 @@ pub fn may_close_now(app: &AppHandle) -> bool {
             let agents = running_agents(&app);
             // Nothing at stake, or nobody listening to be asked: go. Leaving the agents running
             // is the safe half of the choice anyway.
-            if agents.is_empty() || (QuitRequested { agents }).emit(&app).is_err() {
+            if agents.is_empty() || asked(&app, agents).is_err() {
                 app.exit(0);
             }
         });
@@ -55,6 +57,14 @@ pub fn may_close_now(app: &AppHandle) -> bool {
         return true;
     }
     false
+}
+
+fn asked(app: &AppHandle, agents: Vec<String>) -> tauri::Result<()> {
+    QuitRequested {
+        agents,
+        stays_reachable: crate::keeper::takes_over(),
+    }
+    .emit(app)
 }
 
 /// The still-running harness sessions. Shells are not counted: a shell sitting at a prompt is

@@ -2,6 +2,7 @@
 # The app under test, on this run's profile, with whatever it opens in a browser fetched instead.
 #
 #   sh .yardsort/tests/support/app.sh seed | open | again | close | copies | drives-runs | stop-everything
+#   sh .yardsort/tests/support/app.sh shut | crash | log-in
 #   sh .yardsort/tests/support/app.sh seed-a-test | seed-a-pull-request | ys [args…]
 #
 # Its profile, worktrees, sign-ins and stand-in browser are in the run's folder, or in
@@ -199,6 +200,26 @@ SHELL
     done
     echo "The app did not close." >&2
     exit 1
+    ;;
+  shut | crash)
+    # The window alone: what keeps the computer reachable without it is left to take over.
+    for pid in $(copies); do
+      if [ "$1" = crash ]; then kill -9 "$pid"; else kill "$pid"; fi
+    done
+    for _ in $(seq 100); do
+      [ -z "$(copies)" ] && echo "no window is open" && exit 0
+      sleep 0.2
+    done
+    echo "The app did not close." >&2
+    exit 1
+    ;;
+  log-in)
+    # As the system does when its person logs in, after a restart that ended everything.
+    for pid in $(everything); do kill -9 "$pid" 2>/dev/null; done
+    for _ in $(seq 50); do [ -z "$(everything)" ] && break; sleep 0.1; done
+    environment
+    setsid target/debug/yardsort --yardsort-keeper >> "$YS_RUN_DIR/app.log" 2>&1 < /dev/null &
+    echo "logged in, with no window"
     ;;
   stop-everything)
     for pid in $(everything); do kill "$pid"; done

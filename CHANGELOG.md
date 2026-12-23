@@ -7,9 +7,11 @@ has the downloads and the full commit lists.
 
 - **Your computer stays reachable when you close Yardsort.** Your phone and other computers can go on
   using a computer after its window is closed, or has crashed: a small background process takes the
-  connection over, and hands it back when you open Yardsort again. Workflows, smoke tests, schedules
-  and triggers still run only while it is open. See
-  [When Yardsort is closed](docs/guide/remote.md#when-yardsort-is-closed).
+  connection over, and hands it back when you open Yardsort again. It also starts when you log in, so
+  after a restart the computer is reachable before you open Yardsort. It is on for every computer your
+  other devices may use, and says so once; turn it off with **Stay reachable when Yardsort is closed** in
+  **Settings → Remote**. Workflows, smoke tests, schedules and triggers still run only while Yardsort is
+  open. See [When Yardsort is closed](docs/guide/remote.md#when-yardsort-is-closed).
 
 ## 0.43.0
 

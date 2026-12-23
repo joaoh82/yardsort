@@ -44,8 +44,9 @@ fn main() {
     yardsort_core::daemon::run_daemon_and_exit_if_asked();
     yardsort_core::activity::hook::run_hook_and_exit_if_asked();
     keeper::run_and_exit_if_asked(|| {
-        // Beside the data directory, which is the keeper's first argument.
-        reached(Path::new(&std::env::args_os().nth(2).unwrap()))
+        // Beside the data directory: the keeper's first argument, but for one started at login.
+        let given = std::env::args_os().nth(2).map(PathBuf::from);
+        reached(&given.or_else(yardsort_core::paths::data_dir).unwrap())
     });
     let mut args = std::env::args_os().skip(1);
     if args.next().is_some_and(|flag| flag == WINDOW) {
@@ -77,6 +78,8 @@ fn main() {
         superseded_keepers_give_way_to_the_last_windows,
         newer_databases_are_left_alone,
         unshared_computers_are_not_kept,
+        off_with_the_window_when_that_was_chosen,
+        logins_bring_the_computer_back_with_no_window,
         terminals_stopped_with_the_window_do_not_take_the_computer_offline,
         refreshes_under_way_are_finished_before_the_window_has_the_sign_in,
         signed_out_at_the_server_the_keeper_goes,
@@ -503,6 +506,51 @@ fn unshared_computers_are_not_kept(computer: &Computer) {
     window.close();
     computer.nobody_keeps_it("no other device may use this computer");
     assert_eq!(told(&computer.server).links.len(), 1);
+}
+
+/// Turned off in Settings → Remote, or perhaps so, in a file that cannot be read.
+fn off_with_the_window_when_that_was_chosen(computer: &Computer) {
+    for (n, (settings, why)) in [
+        (
+            "[remote]\nstay_reachable = false\n",
+            "not to stay reachable",
+        ),
+        ("[remote", "not without its settings"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut window = computer.open();
+        assert_eq!(window.says(), "ours");
+        soon("the link", || told(&computer.server).links.len() == n + 1);
+        std::fs::write(computer.data.join("settings.toml"), settings).unwrap();
+        window.close();
+        computer.nobody_keeps_it(why);
+    }
+    assert_eq!(told(&computer.server).links.len(), 2);
+}
+
+/// As the system starts it: the flag alone. Beside a window it has nothing to do.
+fn logins_bring_the_computer_back_with_no_window(computer: &Computer) {
+    let login = || {
+        Command::new(std::env::current_exe().unwrap())
+            .arg(keeper::FLAG)
+            .env("YARDSORT_DATA_DIR", &computer.data)
+            .stdin(Stdio::null())
+            .spawn()
+            .unwrap()
+    };
+    let mut at_login = login();
+    computer.answers_on_link(1, Holder::Keeper);
+
+    let mut window = computer.open();
+    assert_eq!(window.says(), "ours");
+    computer.answers_on_link(2, Holder::App);
+    assert!(at_login.wait().unwrap().success());
+
+    assert!(login().wait().unwrap().success(), "a window is open");
+    window.close();
+    computer.answers_on_link(3, Holder::Keeper);
 }
 
 /// "Stop them", as the window closes with agents working: the daemon answers for a few seconds

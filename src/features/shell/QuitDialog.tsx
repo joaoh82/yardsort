@@ -13,6 +13,7 @@ import { agentPlaces } from "./agentPlaces";
  */
 export function QuitDialog() {
   const agents = useQuitStore((s) => s.agents);
+  const staysReachable = useQuitStore((s) => s.staysReachable);
   const deciding = useQuitStore((s) => s.deciding);
   const tabs = useTerminalStore((s) => s.tabs);
   const projects = useProjectsStore((s) => s.projects);
@@ -51,6 +52,11 @@ export function QuitDialog() {
           They keep running in the background when you close Yardsort, and are waiting for you when
           you open it again.
         </p>
+        {staysReachable && (
+          <p className="mt-1 text-ink-muted">
+            Either way, your other devices can still use this computer.
+          </p>
+        )}
 
         <ul className="mt-3 min-h-0 flex-1 overflow-y-auto rounded bg-canvas p-3 text-detail">
           {where.map((agent) => (
