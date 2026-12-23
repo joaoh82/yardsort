@@ -342,7 +342,16 @@ pub fn spawn_detached(
     // settings directory would follow them too. Neither is a variable a child should carry.
     scrub_coordinator_env(command);
     detach(command);
-    command.spawn()
+    let started = command.spawn();
+    #[cfg(windows)]
+    if started
+        .as_ref()
+        .is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied)
+    {
+        stay_in_the_job(command);
+        return command.spawn();
+    }
+    started
 }
 
 /// A socket file left behind by a daemon that was killed cannot be connected to, and would stop
@@ -398,16 +407,27 @@ fn detach(command: &mut std::process::Command) {
     }
 }
 
-/// No console window, its own process group, and — where the job object allows it — out of any
-/// job that would otherwise kill it when the app it was launched from exits.
+/// No console window, its own process group, and out of any job that would otherwise kill it when
+/// the app it was launched from exits.
 #[cfg(windows)]
 fn detach(command: &mut std::process::Command) {
     use std::os::windows::process::CommandExt;
-    const DETACHED_PROCESS: u32 = 0x0000_0008;
-    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
     const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
-    command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB);
+    command.creation_flags(APART | CREATE_BREAKAWAY_FROM_JOB);
 }
+
+/// [`detach`], for a job that lets nothing out of it: Windows then refuses to start the process at
+/// all. In the job it still outlives this process, and goes when the job does. `cargo test` runs
+/// everything in one like that.
+#[cfg(windows)]
+fn stay_in_the_job(command: &mut std::process::Command) {
+    use std::os::windows::process::CommandExt;
+    command.creation_flags(APART);
+}
+
+/// `DETACHED_PROCESS` and `CREATE_NEW_PROCESS_GROUP`.
+#[cfg(windows)]
+const APART: u32 = 0x0000_0008 | 0x0000_0200;
 
 /// A lock file held for as long as the guard lives, so that two copies of Yardsort starting at
 /// the same moment do not start two daemons for the same profile.
