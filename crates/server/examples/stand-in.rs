@@ -126,6 +126,7 @@ async fn main() -> Result<(), String> {
             tickets_per_minute: generous,
             notices_per_minute: generous,
             sync_per_minute: generous,
+            operator_per_minute: generous,
         },
         yardsort_server::relay::Relay::default(),
         yardsort_server::config::DEFAULT_DEVICE_REDIRECTS

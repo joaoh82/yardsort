@@ -11,7 +11,8 @@ has the downloads and the full commit lists.
   started afresh, as after a restart. With `yardsort-host`, install the new service file too. See
   [Agents keep working](docs/guide/terminals-and-sessions.md#agents-keep-working-when-you-close-the-window).
 - **Server operators:** `POST /v1/operator/account` tells a billing or support service which
-  account a person's login is, the same id the entitlements service is asked about. Off unless
+  account a person's login is, the same id the entitlements service is asked about. It makes an
+  account only when asked (`"create": true`), so a deleted account stays deleted. Off unless
   `YARDSORT_OPERATOR_TOKEN` is set.
 
 ## 0.44.0

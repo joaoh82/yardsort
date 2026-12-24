@@ -301,8 +301,12 @@ That service usually needs to know which account a person's login is, for exampl
 in to a billing page. Set `YARDSORT_OPERATOR_TOKEN` (or `_FILE`) and the server answers
 `POST /v1/operator/account` with `{"subject": "…"}` (the person's subject at your identity
 provider) and that token as a bearer credential: `{"account": "…"}`, the same id the entitlements
-service is asked about. A person who has never signed in gets their account then, as signing in
-would make it. Unset, the endpoint answers 404; a missing or wrong token gets 401.
+service is asked about. A person with no account, because they never signed in or deleted it, is
+a 404, and nothing is made; add `"create": true` only while that person is signing in to your own
+page, and their account is made then, as signing in to an app would make it. Never send `create`
+from a webhook or a batch job, or a deleted account comes back. Unset token, the endpoint answers
+404; a missing or wrong token gets 401. One address may look up 600 accounts a minute, apart from
+the limit on signing in.
 
 ## What it keeps for sync
 

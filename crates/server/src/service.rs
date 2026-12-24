@@ -129,14 +129,18 @@ impl<R: Records> ControlService<R> {
     }
 
     /// Whether `presented` is the operator token. With none configured, the operator's endpoints
-    /// do not exist; a missing or wrong token is refused. Compared in constant time.
+    /// do not exist; a missing or wrong token is refused. Their digests are compared, in constant
+    /// time, so neither the token nor its length shows in how long a refusal takes.
     pub fn operator(&self, presented: Option<&str>) -> Result<(), RemoteError> {
         let Some(expected) = &self.operator else {
             return Err(RemoteError::new(ErrorCode::NotFound, "Not found."));
         };
         let matches = presented.is_some_and(|presented| {
+            use sha2::{Digest, Sha256};
             use subtle::ConstantTimeEq;
-            bool::from(presented.as_bytes().ct_eq(expected.expose().as_bytes()))
+            let presented = Sha256::digest(presented.as_bytes());
+            let expected = Sha256::digest(expected.expose().as_bytes());
+            bool::from(presented.ct_eq(&expected))
         });
         if matches {
             Ok(())
@@ -150,11 +154,13 @@ impl<R: Records> ControlService<R> {
 
     /// The server's account id for the person `subject` names at this server's identity provider,
     /// for an operator's billing or support service: the id the entitlements service is asked
-    /// about. Made if the person has never signed in, as signing in would. Ask [`Self::operator`]
-    /// first.
+    /// about. With `create`, made if the person has none, as signing in would make it; without,
+    /// a person with no account (never signed in, or deleted) is `not_found`, and nothing is
+    /// made. Ask [`Self::operator`] first.
     pub async fn operator_account(
         &self,
         subject: &str,
+        create: bool,
         now: i64,
     ) -> Result<AccountId, RemoteError> {
         let subject = subject.trim();
@@ -164,10 +170,20 @@ impl<R: Records> ControlService<R> {
                 "Name the person by their subject at the identity provider.",
             ));
         }
-        self.records
-            .account(self.provider.issuer(), subject, now)
-            .await
-            .map_err(|error| RemoteError::new(ErrorCode::Internal, error.to_string()))
+        let issuer = self.provider.issuer();
+        let found = if create {
+            self.records.account(issuer, subject, now).await.map(Some)
+        } else {
+            self.records.find_account(issuer, subject).await
+        };
+        match found {
+            Ok(Some(account)) => Ok(account),
+            Ok(None) => Err(RemoteError::new(
+                ErrorCode::NotFound,
+                "That person has no account here.",
+            )),
+            Err(error) => Err(RemoteError::new(ErrorCode::Internal, error.to_string())),
+        }
     }
 
     /// Write each revocation and deletion out to `journal`, and refuse every request while the

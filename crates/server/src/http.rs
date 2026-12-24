@@ -77,6 +77,9 @@ pub const NOTICES_PER_MINUTE: u32 = 60;
 /// pushes after each change and pulls when told,
 /// in batches; catching up after a long time offline is a few dozen pages.
 pub const SYNC_PER_MINUTE: u32 = 120;
+/// Account look-ups an operator's service may make a minute from one address: a billing service
+/// catching up on a burst of webhooks, or reconciling every customer at start.
+pub const OPERATOR_PER_MINUTE: u32 = 600;
 
 pub struct Options {
     /// The header a trusted proxy puts the client's address in (`Fly-Client-IP` on Fly.io). Set
@@ -90,6 +93,7 @@ pub struct Options {
     pub tickets_per_minute: u32,
     pub notices_per_minute: u32,
     pub sync_per_minute: u32,
+    pub operator_per_minute: u32,
 }
 
 impl Default for Options {
@@ -104,6 +108,7 @@ impl Default for Options {
             tickets_per_minute: TICKETS_PER_MINUTE,
             notices_per_minute: NOTICES_PER_MINUTE,
             sync_per_minute: SYNC_PER_MINUTE,
+            operator_per_minute: OPERATOR_PER_MINUTE,
         }
     }
 }
@@ -137,6 +142,7 @@ pub fn router<R: Records + Clone + 'static>(
     let tickets = gate("tickets", options.tickets_per_minute, Answer::Json, false);
     let notices = gate("notices", options.notices_per_minute, Answer::Json, true);
     let sync = gate("sync", options.sync_per_minute, Answer::Json, true);
+    let operator = gate("operator", options.operator_per_minute, Answer::Json, false);
     let synced = |route: axum::routing::MethodRouter<Service<R>>| {
         route.route_layer(middleware::from_fn_with_state(
             Arc::clone(&sync),
@@ -154,10 +160,8 @@ pub fn router<R: Records + Clone + 'static>(
         .route("/v1/server", get(describe::<R>))
         .route(
             "/v1/operator/account",
-            post(operator_account::<R>).route_layer(middleware::from_fn_with_state(
-                Arc::clone(&tokens),
-                limited::<R>,
-            )),
+            post(operator_account::<R>)
+                .route_layer(middleware::from_fn_with_state(operator, limited::<R>)),
         )
         .route(
             "/v1/login",
@@ -1007,6 +1011,11 @@ async fn delete_account<R: Records>(
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct OperatorAccountRequest {
     subject: String,
+    /// Make the account if the person has none. Only for a person signing in to the operator's
+    /// page right now, as signing in to an app would make it; a webhook or a reconcile must not,
+    /// or a person who deleted their account would get one back.
+    #[serde(default)]
+    create: bool,
 }
 
 /// The server's own id for that person's account.
@@ -1036,7 +1045,7 @@ async fn operator_account<R: Records>(
     };
     answer(
         service
-            .operator_account(&request.subject, now_ms())
+            .operator_account(&request.subject, request.create, now_ms())
             .await
             .map(|account| OperatorAccount { account: account.0 }),
     )

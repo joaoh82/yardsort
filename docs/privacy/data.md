@@ -96,8 +96,10 @@ email (`crates/server/src/entitlements.rs`).
 
 **An operator's service**, if one is configured (`YARDSORT_OPERATOR_TOKEN`, not set on
 production), can ask which server account belongs to a login's subject at the identity provider,
-and is answered the account's id and nothing else (`POST /v1/operator/account`). The managed
-service's billing will use it to tie a payment to an account.
+and is answered the account's id and nothing else (`POST /v1/operator/account`). It makes an
+account only when asked to while that person signs in to the operator's page, so a deleted account
+is never made again by it. The managed service's billing will use it to tie a payment to an
+account.
 
 **An export** of the account holds what the server keeps of it, apart from the push token's value
 and notices on their way; the email and name are the identity provider's and are not in it
