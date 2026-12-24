@@ -272,6 +272,12 @@ the window closed: see [When Yardsort is closed](remote.md#when-yardsort-is-clos
 per profile (see `YARDSORT_DATA_DIR` in [Settings](settings.md#environment-variables)), and the
 status bar shows its process id.
 
+**If Linux runs out of memory** and ends a program in one of your terminals, such as a large build, only
+that program stops. On a desktop that starts its applications through systemd, as most do, Yardsort
+moves the daemon to a systemd scope of its own for this, called `yardsort-terminals-` and the daemon's
+process id. `systemd-oomd`, which some distributions turn on, works differently: when memory stays
+short it can end a whole scope, and with it every agent.
+
 To go back to the old behaviour — terminals inside Yardsort, stopping when it does — start it
 with `YARDSORT_NO_DAEMON=1`.
 
