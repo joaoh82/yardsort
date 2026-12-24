@@ -182,7 +182,20 @@ extension, so it could not be the place people rely on.
    starts the keeper as a login does and turns it off. Found on the way: a locked credential store would have
    asked for its password over and over, and a device let in with the window closed was never shown.
 4. **On real computers.** A login on each system, a sleep and a wake with the window closed, an update with
-   the keeper running, and what it uses in memory.
+   the keeper running, and what it uses in memory. Begun on 2026-12-24, on the owner's Linux computer
+   (Hyprland, the 0.44.0 AppImage), with a phone and the live server. Times are from `remote.log`:
+
+   | What                                | The link was back                                                              |
+   | ----------------------------------- | ------------------------------------------------------------------------------ |
+   | The window closed                   | After 2 s, by the keeper                                                       |
+   | A restart, and a login              | 7 s after the keeper started, 4 s after the network was up; no window was open |
+   | The window opened                   | After 2 s, by the window                                                       |
+   | A sleep of 8 hours, window **open** | 12 s after waking, 6 s after the network was up                                |
+
+   The desktop ran the login entry through systemd, and nothing in the journal shows a password being asked
+   for. Waiting, the keeper uses 26 to 27 MB (Pss). The owner closed the slice there. **Not seen on a real
+   computer:** a sleep with the window closed, what the keeper uses while serving, macOS and Windows, and an update
+   with the keeper running, which needs a release after 0.44.0.
 
 No server change, no protocol minor and no phone build. It ships in a desktop release.
 
