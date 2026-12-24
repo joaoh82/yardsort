@@ -23,7 +23,7 @@ use crate::forge::{
 use crate::git::Git;
 use crate::state::{blocking, AppState};
 use crate::store::{Store, TrackedPullRequestRow};
-use crate::tracked::TrackedBy;
+use crate::tracked::{clone_in, cwd_of, row_in, TrackedBy, READ_LIMIT};
 
 /// How many of a project's tracked pull requests are read on each look, newest tracked first.
 const TRACKED_LIMIT: usize = 20;
@@ -33,9 +33,6 @@ const AT_ONCE: usize = 4;
 
 /// How long a merged or closed one is reused: final, or nearly — a reopening shows within this.
 const FINAL_FOR: Duration = Duration::from_secs(10 * 60);
-
-/// How long one read may take.
-const READ_LIMIT: Duration = Duration::from_secs(20);
 
 /// A pull request in another repository that a workspace follows, as the window sees it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -247,19 +244,6 @@ fn row_of(state: &AppState, workspace_id: &str, id: &str) -> IpcResult<TrackedPu
     row_in(&state.store, workspace_id, id)
 }
 
-fn row_in(store: &Store, workspace_id: &str, id: &str) -> IpcResult<TrackedPullRequestRow> {
-    store
-        .tracked_pull_requests(workspace_id)?
-        .into_iter()
-        .find(|row| row.id == id)
-        .ok_or_else(|| {
-            IpcError::new(
-                "not_tracked",
-                "That pull request is no longer tracked with this workspace.",
-            )
-        })
-}
-
 /// Follow the pull request at `url` with the workspace. Resolves to whether it is new: tracking
 /// one twice changes nothing.
 #[tauri::command]
@@ -372,19 +356,6 @@ fn summary_of(
             gh.pull_request_summary_at(&root, &row.url, super::pull_requests::SUMMARY_LIMIT)
         })
         .map_err(failed)
-}
-
-/// Where `gh` runs for a workspace's tracked pull requests: its project's checkout, or, when
-/// that has gone, anywhere — a link needs no repository around it.
-fn cwd_of(store: &Store, workspace_id: &str) -> IpcResult<PathBuf> {
-    let workspace = store
-        .workspace(workspace_id)?
-        .ok_or_else(|| IpcError::new("unknown_workspace", "That workspace no longer exists."))?;
-    Ok(store
-        .project(&workspace.project_id)?
-        .map(|project| PathBuf::from(project.root_path))
-        .filter(|root| root.is_dir())
-        .unwrap_or_else(std::env::temp_dir))
 }
 
 /// A tracked pull request as the forge has it this moment, with what is needed to act on it:
@@ -524,23 +495,6 @@ fn clone_for(
     Ok(clone)
 }
 
-/// [`clone_for`] in the project's checkout at `root`.
-fn clone_in(git: &Git, root: &std::path::Path, row: &TrackedPullRequestRow) -> IpcResult<PathBuf> {
-    let repo = crate::tracked::repo_from_key(&row.repo).ok_or_else(|| {
-        IpcError::new("not_tracked", "That pull request's repository is unknown.")
-    })?;
-    crate::tracked::clone_of(git, root, &repo).ok_or_else(|| {
-        IpcError::new(
-            "no_clone",
-            format!(
-                "This project's folder holds no clone of {}/{} to read the diff in. Its diff is on \
-                 GitHub.",
-                repo.owner, repo.name
-            ),
-        )
-    })
-}
-
 /// The files a tracked pull request changes, read in the project's nested clone of its
 /// repository: its commits are fetched there, into refs of Yardsort's own, as a project's own
 /// are fetched into the project's checkout. Nothing is checked out, and no branch moves. The
@@ -614,53 +568,6 @@ pub async fn tracked_pull_request_line_comments(
         gh.line_comments_in(&cwd, &repo, row.number).map_err(failed)
     })
     .await
-}
-
-/// A tracked pull request as a workflow run is about it (`context: tracked_pull_request`): read
-/// now by its link, and open. With where it is — its repository, the project's nested clone of
-/// it when there is one (a workflow that uses `pr.clone` is refused without, by the core) — and
-/// the conversation that opened it, which `session: origin` prefers.
-pub(crate) fn for_a_run(
-    state: &AppState,
-    workspace_id: &str,
-    id: &str,
-) -> IpcResult<yardsort_core::workflow::runs::PrFacts> {
-    let (_, _, row, pr) = fresh(state, workspace_id, id)?;
-    if pr.state != PullRequestState::Open {
-        return Err(IpcError::new(
-            "pull_request_missing",
-            format!("{} is not open.", name_of(&row)),
-        ));
-    }
-    let git = Git::new(&state.env())?;
-    let clone = match clone_for(state, &git, workspace_id, &row) {
-        Ok(clone) => Some(clone.to_string_lossy().into_owned()),
-        Err(error) if error.code == "no_clone" => None,
-        Err(error) => return Err(error),
-    };
-    Ok(yardsort_core::workflow::runs::PrFacts {
-        number: pr.number,
-        url: pr.url,
-        title: pr.title,
-        elsewhere: Some(yardsort_core::workflow::runs::Elsewhere {
-            repo: repo_name(&row),
-            clone,
-            opened_by: row.session_id,
-        }),
-        base: None,
-    })
-}
-
-/// `owner/name` of a tracked row's repository.
-fn repo_name(row: &TrackedPullRequestRow) -> String {
-    crate::tracked::repo_from_key(&row.repo)
-        .map(|repo| format!("{}/{}", repo.owner, repo.name))
-        .unwrap_or_else(|| row.repo.clone())
-}
-
-/// `owner/name#7`.
-fn name_of(row: &TrackedPullRequestRow) -> String {
-    format!("{}#{}", repo_name(row), row.number)
 }
 
 #[cfg(test)]

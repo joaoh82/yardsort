@@ -621,8 +621,10 @@ workflow_step_runs  run_id → workflow_runs (cascade), step_id, position, actio
 A run is rows, not a thread. `ys workflow run` queues one, after `workflow::runs::queue` has
 checked everything; the app carries it out. `workflow::engine::advance` is a pure function from a
 run's rows and a view of the world to conditional step moves and effects. `workflow::driver::tick`
-applies them, on a thread of the app's own (`src-tauri/src/workflows.rs`) that ticks every second
-and wakes when the host reports a session quiet or exited. The app holds `app.lock` in the data
+applies them, on a thread that ticks every second and wakes when the host reports a session quiet or
+exited. `yardsort_core::drivers` owns that thread and those of smoke tests, schedules and triggers,
+for whoever is their `Home`: today the app (`src-tauri/src/drivers.rs`), and see
+[53](53-runs-when-closed.md) for what comes next. The app holds `app.lock` in the data
 directory for as long as it runs (`presence`), which is how `ys` knows it is there and why only
 one app drives a profile's runs.
 

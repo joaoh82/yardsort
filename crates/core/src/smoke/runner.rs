@@ -1,4 +1,4 @@
-//! Carrying runs out: a thread per run in the app, started by a driver that ticks every second
+//! Carrying runs out: a thread per run, started by a driver that ticks every second
 //! and finds queued rows.
 //!
 //! One thread per run rather than a step-mover like the workflow driver's, because a step here
@@ -7,8 +7,8 @@
 //! move, so a cancel from `ys` is seen between steps, and while a step runs its process is
 //! looked at every quarter second for the same.
 //!
-//! What the window should know comes out as [`Notice`]s through the callback the app gives the
-//! driver; the core emits nothing itself.
+//! What a window should know comes out as [`Notice`]s through the callback the driver is given;
+//! the core emits nothing itself.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};

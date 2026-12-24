@@ -286,7 +286,7 @@ for what it does on the nights the clocks change, which the tests pin down again
 The daily, weekly and monthly kinds are turned into the cron expression they mean, so there is
 one engine.
 
-**The app** (`src-tauri/src/schedules/`). A `schedules` thread, started only in the app that
+**The thread** (`yardsort_core::drivers`). `schedules`, started only in the app that
 holds the profile's lock, ticks once a second: it works times of day out again when the
 machine's offset from UTC changes, fires what is due, wakes the run drivers, copies endings onto
 the history, and shows the notifications.

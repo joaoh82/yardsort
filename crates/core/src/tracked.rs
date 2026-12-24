@@ -9,13 +9,19 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::time::Duration;
 
 use serde_json::Value;
 
+use crate::env::ShellEnv;
 use crate::error::{IpcError, IpcResult};
-use crate::forge::{ForgeKind, Repo};
+use crate::forge::{ForgeError, ForgeKind, Gh, PullRequestState, Repo};
 use crate::git::Git;
 use crate::store::{NewTrackedPullRequest, Store, TrackedPullRequestRow};
+use crate::workflow::runs::{Elsewhere, PrFacts};
+
+/// How long one read of a tracked pull request may take.
+pub const READ_LIMIT: Duration = Duration::from_secs(20);
 
 /// How many of a project checkout's nested repositories the launch section names.
 const NAMED_REPOSITORIES: usize = 10;
@@ -195,6 +201,106 @@ pub fn clone_of(git: &Git, root: &Path, repo: &Repo) -> Option<std::path::PathBu
         })
         .or_else(|| clones.iter().find(|(_, repos)| repos.iter().any(named)))
         .map(|(clone, _)| clone.clone())
+}
+
+/// The tracked row `id` of the workspace, or the error that says it is gone.
+pub fn row_in(store: &Store, workspace_id: &str, id: &str) -> IpcResult<TrackedPullRequestRow> {
+    store
+        .tracked_pull_requests(workspace_id)?
+        .into_iter()
+        .find(|row| row.id == id)
+        .ok_or_else(|| {
+            IpcError::new(
+                "not_tracked",
+                "That pull request is no longer tracked with this workspace.",
+            )
+        })
+}
+
+/// Where `gh` runs for a workspace's tracked pull requests: its project's checkout, or, when
+/// that has gone, anywhere — a link needs no repository around it.
+pub fn cwd_of(store: &Store, workspace_id: &str) -> IpcResult<std::path::PathBuf> {
+    let workspace = store
+        .workspace(workspace_id)?
+        .ok_or_else(|| IpcError::new("unknown_workspace", "That workspace no longer exists."))?;
+    Ok(store
+        .project(&workspace.project_id)?
+        .map(|project| std::path::PathBuf::from(project.root_path))
+        .filter(|root| root.is_dir())
+        .unwrap_or_else(std::env::temp_dir))
+}
+
+/// The nested clone, in the project's checkout at `root`, a tracked pull request is read in.
+pub fn clone_in(
+    git: &Git,
+    root: &Path,
+    row: &TrackedPullRequestRow,
+) -> IpcResult<std::path::PathBuf> {
+    let repo = repo_from_key(&row.repo).ok_or_else(|| {
+        IpcError::new("not_tracked", "That pull request's repository is unknown.")
+    })?;
+    clone_of(git, root, &repo).ok_or_else(|| {
+        IpcError::new(
+            "no_clone",
+            format!(
+                "This project's folder holds no clone of {}/{} to read the diff in. Its diff is on \
+                 GitHub.",
+                repo.owner, repo.name
+            ),
+        )
+    })
+}
+
+/// A tracked pull request as a workflow run is about it (`context: tracked_pull_request`): read
+/// now by its link, and open. With where it is — its repository, the project's nested clone of
+/// it when there is one (a workflow that uses `pr.clone` is refused without) — and the
+/// conversation that opened it, which `session: origin` prefers. Blocking: it asks `gh`.
+pub fn for_a_run(
+    store: &Store,
+    env: &ShellEnv,
+    workspace_id: &str,
+    id: &str,
+) -> IpcResult<PrFacts> {
+    let failed = |error: ForgeError| IpcError::new(error.code(), error.to_string());
+    let row = row_in(store, workspace_id, id)?;
+    let cwd = cwd_of(store, workspace_id)?;
+    let pr = Gh::find(env)
+        .ok_or(ForgeError::NotInstalled)
+        .and_then(|gh| gh.pull_request_at(&cwd, &row.url, READ_LIMIT))
+        .map_err(failed)?;
+    let repo = repo_from_key(&row.repo).map_or_else(
+        || row.repo.clone(),
+        |repo| format!("{}/{}", repo.owner, repo.name),
+    );
+    if pr.state != PullRequestState::Open {
+        return Err(IpcError::new(
+            "pull_request_missing",
+            format!("{repo}#{} is not open.", row.number),
+        ));
+    }
+    // In the checkout itself: with that gone, `cwd` is a folder that has nothing to do with it.
+    let project = store
+        .workspace(workspace_id)?
+        .map(|workspace| store.project(&workspace.project_id))
+        .transpose()?
+        .flatten()
+        .ok_or_else(|| IpcError::new("unknown_project", "That project is no longer open."))?;
+    let clone = match clone_in(&Git::new(env)?, Path::new(&project.root_path), &row) {
+        Ok(clone) => Some(clone.to_string_lossy().into_owned()),
+        Err(error) if error.code == "no_clone" => None,
+        Err(error) => return Err(error),
+    };
+    Ok(PrFacts {
+        number: pr.number,
+        url: pr.url,
+        title: pr.title,
+        elsewhere: Some(Elsewhere {
+            repo,
+            clone,
+            opened_by: row.session_id,
+        }),
+        base: None,
+    })
 }
 
 /// The git repositories directly inside `root`, by folder name, sorted: the nested clones a

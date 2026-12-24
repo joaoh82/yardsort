@@ -8,7 +8,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use yardsort_core::smoke::deliver::{try_deliver, Delivery, Tried};
 use yardsort_core::smoke::runs::TestReview;
 use yardsort_core::smoke::{self, exec, report, runs, InputKind, Problem};
@@ -711,13 +711,13 @@ pub async fn test_run_send(
         match try_deliver(state.host.as_ref(), &delivery) {
             Tried::Delivered => Ok(TestSent { delivered: true }),
             Tried::NotYet => {
-                let runner = handle.try_state::<super::Runner>().ok_or_else(|| {
+                let drivers = crate::drivers::of(&handle).ok_or_else(|| {
                     IpcError::new(
                         "test_runner_absent",
                         "Another Yardsort on this profile carries runs out; send it from there.",
                     )
                 })?;
-                runner.later(delivery);
+                drivers.smoke.later(delivery);
                 Ok(TestSent { delivered: false })
             }
             Tried::Gone(why) => Err(IpcError::new("test_send_session", why)),

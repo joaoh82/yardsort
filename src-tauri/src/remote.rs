@@ -204,15 +204,15 @@ impl WorkflowGate for AppWorkflows {
         run_id: &str,
         step_id: &str,
     ) -> yardsort_core::store::StoreResult<Option<String>> {
-        match self.0.try_state::<crate::workflows::Driver>() {
-            Some(driver) => driver.code_for_phone(store, run_id, step_id),
+        match crate::drivers::of(&self.0) {
+            Some(drivers) => drivers.workflows.code_for_phone(store, run_id, step_id),
             None => Ok(None),
         }
     }
 
     fn wake(&self) {
-        if let Some(driver) = self.0.try_state::<crate::workflows::Driver>() {
-            driver.wake();
+        if let Some(drivers) = crate::drivers::of(&self.0) {
+            drivers.workflows.wake();
         }
     }
 }

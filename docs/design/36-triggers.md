@@ -568,8 +568,7 @@ requests and no presets yet.
 **The core** (`crates/core/src/trigger/`, `store/triggers.rs`, migration `0023`). `mod.rs` holds
 what a trigger may be and the checks at saving; `fire.rs` the three steps — `observe`, `tick`,
 `settle`; `sources.rs` where observations come from; `turns.rs` the folding of a quiet and a
-reported turn into one `agent.settled`. **The app** (`src-tauri/src/triggers/`): a `triggers`
-thread, started only in the app that holds the profile's lock, after the schedules thread, given
+reported turn into one `agent.settled`. **The thread** (`yardsort_core::drivers`): `triggers`, started only in the app that holds the profile's lock, after the schedules thread, given
 every host event, ticking once a second. **`ys trigger`** and **`ys workspace done`**. The
 workflow parser has the `event` namespace, `Facts` the depth, the event and the pinned session,
 and the driver keeps a pinned session as `origin`.

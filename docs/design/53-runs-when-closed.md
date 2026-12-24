@@ -67,7 +67,8 @@ and triggers stay on.
 ## 6 · Slices
 
 1. **The drivers leave the app.** One module in the core that owns the four threads, with a small trait for what
-   changed and what to tell. The app uses it and behaves as before.
+   changed and what to tell. The app uses it and behaves as before. **Built**: `yardsort_core::drivers`, whose
+   `Home` the app is in `src-tauri/src/drivers.rs`.
 2. **Nothing lost in the change of hands.** The table in section 2: the test's own process, the daemon's last burst,
    results kept in the store, and letting go between passes.
 3. **The keeper and the host drive.** `ys` queues for them, a phone approves and answers, the host's command, and the
