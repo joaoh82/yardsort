@@ -26,6 +26,11 @@
 //!   or more synced data. HTTPS, or plain HTTP to a loopback address.
 //! - `YARDSORT_ENTITLEMENTS_TOKEN` (or `_FILE`): sent to it as a bearer credential.
 //!
+//! The operator's endpoints are optional (`docs/design/46-remote-r7.md` §11). Unset, they answer
+//! that they do not exist.
+//! - `YARDSORT_OPERATOR_TOKEN` (or `_FILE`): the bearer credential a billing or support service
+//!   presents to `POST /v1/operator/account`, which answers the server's account id for a login.
+//!
 //! The journal is optional (`crate::journal`), and a server run for others should have one: without
 //! it, a database restored from a backup can let revoked devices back in and bring deleted
 //! accounts back. One of:
@@ -74,6 +79,8 @@ pub struct Settings {
     pub instance: Instance,
     pub push: PushSettings,
     pub entitlements: Option<EntitlementsSettings>,
+    /// What the operator's endpoints want presented. Unset, they are off.
+    pub operator_token: Option<Secret>,
     pub journal: Option<JournalSettings>,
 }
 
@@ -146,6 +153,7 @@ impl std::fmt::Debug for Settings {
                 "entitlements",
                 &self.entitlements.as_ref().map(|e| e.url.as_str()),
             )
+            .field("operator_token", &self.operator_token.is_some())
             .field("journal", &self.journal)
             .finish_non_exhaustive()
     }
@@ -223,6 +231,7 @@ impl Settings {
             database_url: database_url(&get)?,
             push: push_settings(&get),
             entitlements: entitlements_settings(&get)?,
+            operator_token: secret("YARDSORT_OPERATOR_TOKEN")?,
             journal: journal_settings(&get)?,
         })
     }
@@ -516,6 +525,19 @@ mod tests {
         assert!(plain.unwrap_err().to_string().contains("not HTTPS"));
         let alone = with(&[("YARDSORT_ENTITLEMENTS_TOKEN", "t")]);
         assert!(alone.unwrap_err().to_string().contains("without"));
+    }
+
+    #[test]
+    fn the_operator_endpoints_are_off_unless_a_token_is_given() {
+        assert!(settings(MINIMAL).unwrap().operator_token.is_none());
+        let mut pairs = MINIMAL.to_vec();
+        pairs.push(("YARDSORT_OPERATOR_TOKEN", "the-operator-token"));
+        let on = settings(&pairs).unwrap();
+        assert_eq!(
+            on.operator_token.as_ref().map(Secret::expose),
+            Some("the-operator-token")
+        );
+        assert!(!format!("{on:?}").contains("the-operator-token"));
     }
 
     #[test]

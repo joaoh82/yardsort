@@ -297,6 +297,13 @@ memory is each instance's own, so an instance started while the service is down 
 allowed yet. Nothing is asked before reading, signing out, removing a computer, exporting or
 deleting, and devices already signed in keep working whatever the answer.
 
+That service usually needs to know which account a person's login is, for example when they sign
+in to a billing page. Set `YARDSORT_OPERATOR_TOKEN` (or `_FILE`) and the server answers
+`POST /v1/operator/account` with `{"subject": "…"}` (the person's subject at your identity
+provider) and that token as a bearer credential: `{"account": "…"}`, the same id the entitlements
+service is asked about. A person who has never signed in gets their account then, as signing in
+would make it. Unset, the endpoint answers 404; a missing or wrong token gets 401.
+
 ## What it keeps for sync
 
 Sync between a person's computers is being built

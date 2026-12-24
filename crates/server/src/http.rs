@@ -153,6 +153,13 @@ pub fn router<R: Records + Clone + 'static>(
         .route("/health", get(|| async { "ok" }))
         .route("/v1/server", get(describe::<R>))
         .route(
+            "/v1/operator/account",
+            post(operator_account::<R>).route_layer(middleware::from_fn_with_state(
+                Arc::clone(&tokens),
+                limited::<R>,
+            )),
+        )
+        .route(
             "/v1/login",
             get(login::<R>).route_layer(middleware::from_fn_with_state(logins, limited::<R>)),
         )
@@ -992,6 +999,47 @@ async fn delete_account<R: Records>(
         Err(not) => return not.into_response(),
     };
     answer(service.delete_account(&caller, &request, now_ms()).await)
+}
+
+/// What an operator's service asks `POST /v1/operator/account`: a person, by their subject at this
+/// server's identity provider.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OperatorAccountRequest {
+    subject: String,
+}
+
+/// The server's own id for that person's account.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OperatorAccount {
+    account: String,
+}
+
+async fn operator_account<R: Records>(
+    State(service): State<Service<R>>,
+    headers: HeaderMap,
+    body: Result<Json<OperatorAccountRequest>, JsonRejection>,
+) -> Response {
+    let presented = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .map(str::trim);
+    // The token first, so a caller without it learns nothing from how the body is read.
+    if let Err(error) = service.operator(presented) {
+        return failure(error);
+    }
+    let request = match body_of(body, "The request names no subject.") {
+        Ok(request) => request,
+        Err(not) => return not.into_response(),
+    };
+    answer(
+        service
+            .operator_account(&request.subject, now_ms())
+            .await
+            .map(|account| OperatorAccount { account: account.0 }),
+    )
 }
 
 async fn export<R: Records>(

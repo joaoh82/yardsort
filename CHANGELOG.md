@@ -10,6 +10,9 @@ has the downloads and the full commit lists.
   it. Now only that program ends. It takes effect once the background process that holds your terminals has
   started afresh, as after a restart. With `yardsort-host`, install the new service file too. See
   [Agents keep working](docs/guide/terminals-and-sessions.md#agents-keep-working-when-you-close-the-window).
+- **Server operators:** `POST /v1/operator/account` tells a billing or support service which
+  account a person's login is, the same id the entitlements service is asked about. Off unless
+  `YARDSORT_OPERATOR_TOKEN` is set.
 
 ## 0.44.0
 

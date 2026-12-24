@@ -72,6 +72,8 @@ pub struct ControlService<R> {
     pub(crate) push: Arc<dyn PushProvider>,
     pub(crate) entitlements: Entitlements,
     pub(crate) journal: Arc<Journal>,
+    /// What the operator's endpoints want presented. `None`, they are off.
+    operator: Option<Secret>,
 }
 
 impl<R: Records> ControlService<R> {
@@ -102,6 +104,7 @@ impl<R: Records> ControlService<R> {
             push: Arc::new(DisabledPush),
             entitlements: Entitlements::none(),
             journal: Arc::new(Journal::none()),
+            operator: None,
         })
     }
 
@@ -116,6 +119,55 @@ impl<R: Records> ControlService<R> {
     pub fn with_entitlements(mut self, entitlements: Entitlements) -> Self {
         self.entitlements = entitlements;
         self
+    }
+
+    /// Turn on the operator's endpoints, for a service that presents `token`. Without, they answer
+    /// that they do not exist.
+    pub fn with_operator_token(mut self, token: Secret) -> Self {
+        self.operator = Some(token);
+        self
+    }
+
+    /// Whether `presented` is the operator token. With none configured, the operator's endpoints
+    /// do not exist; a missing or wrong token is refused. Compared in constant time.
+    pub fn operator(&self, presented: Option<&str>) -> Result<(), RemoteError> {
+        let Some(expected) = &self.operator else {
+            return Err(RemoteError::new(ErrorCode::NotFound, "Not found."));
+        };
+        let matches = presented.is_some_and(|presented| {
+            use subtle::ConstantTimeEq;
+            bool::from(presented.as_bytes().ct_eq(expected.expose().as_bytes()))
+        });
+        if matches {
+            Ok(())
+        } else {
+            Err(RemoteError::new(
+                ErrorCode::Unauthenticated,
+                "The operator token is missing or wrong.",
+            ))
+        }
+    }
+
+    /// The server's account id for the person `subject` names at this server's identity provider,
+    /// for an operator's billing or support service: the id the entitlements service is asked
+    /// about. Made if the person has never signed in, as signing in would. Ask [`Self::operator`]
+    /// first.
+    pub async fn operator_account(
+        &self,
+        subject: &str,
+        now: i64,
+    ) -> Result<AccountId, RemoteError> {
+        let subject = subject.trim();
+        if subject.is_empty() || subject.len() > 255 {
+            return Err(RemoteError::new(
+                ErrorCode::InvalidRequest,
+                "Name the person by their subject at the identity provider.",
+            ));
+        }
+        self.records
+            .account(self.provider.issuer(), subject, now)
+            .await
+            .map_err(|error| RemoteError::new(ErrorCode::Internal, error.to_string()))
     }
 
     /// Write each revocation and deletion out to `journal`, and refuse every request while the
