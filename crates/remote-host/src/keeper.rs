@@ -1,11 +1,13 @@
-//! The keeper: what keeps this computer reachable while Yardsort's window is closed.
+//! The keeper: what keeps this computer reachable while Yardsort's window is closed, and carries out
+//! its workflow runs, smoke tests, schedules and triggers meanwhile.
 //!
 //! It is the app's own executable, started again with [`FLAG`] by the window it stands in for. It
 //! sleeps for as long as that window has the profile. When the window closes or crashes, it takes
 //! the profile over and serves the account's devices as a host with no window does
 //! ([`crate::windowless`]). When a window opens, it lets go and exits. The two take turns with one
 //! sign-in, and the profile's lock is what makes sure of it ([`yardsort_core::presence`]). The design
-//! is in `docs/design/52-reachable-when-closed.md`.
+//! is in `docs/design/52-reachable-when-closed.md`, and of the work it does in
+//! `docs/design/53-runs-when-closed.md`.
 //!
 //! **Each window starts a keeper of its own**, so the profile is never open in an earlier build than
 //! the last window's. One left behind by a window before it may still be waiting: `keeper.newest`
@@ -29,7 +31,7 @@ use yardsort_core::{daemon, legacy, one_copy, paths};
 
 use crate::account::{self, LetIn};
 use crate::log::note;
-use crate::windowless::{Credentials, Place, Told, Windowless};
+use crate::windowless::{Credentials, Driving, Notify, Place, Told, Windowless};
 use crate::Status;
 
 /// Makes the app's executable be the keeper. See [`run_and_exit_if_asked`].
@@ -40,6 +42,10 @@ const TRY_AGAIN: Duration = Duration::from_secs(30);
 
 /// How long closing the link may take before a window that waits is let in all the same.
 const LET_GO: Duration = Duration::from_secs(3);
+
+/// How long a window that waits is kept from the profile while a workflow, a schedule or a trigger
+/// ends the pass it is in. A question to a slow forge can take longer.
+const STOP_WITHIN: Duration = Duration::from_secs(5);
 
 /// Whether this process may have a keeper: its terminals must outlive it.
 pub fn possible() -> bool {
@@ -67,8 +73,9 @@ fn newest(data_dir: &Path) -> PathBuf {
 /// Run as the keeper and never return, when asked to. Called before anything Tauri does.
 ///
 /// `yardsort --yardsort-keeper <data directory> <settings.toml> <name>`, as [`spawn`] writes it, or
-/// the flag alone, as the system runs it at login. `credentials` is where the app keeps its sign-in.
-pub fn run_and_exit_if_asked(credentials: impl Fn() -> Credentials) {
+/// the flag alone, as the system runs it at login. `credentials` is where the app keeps its sign-in,
+/// and `notify` shows a desktop notification as the app does.
+pub fn run_and_exit_if_asked(credentials: impl Fn() -> Credentials, notify: impl Fn() -> Notify) {
     let mut args = std::env::args_os().skip(1);
     if args.next().as_deref() != Some(std::ffi::OsStr::new(FLAG)) {
         return;
@@ -95,7 +102,7 @@ pub fn run_and_exit_if_asked(credentials: impl Fn() -> Credentials) {
         settings: settings.clone(),
         credentials: credentials(),
     };
-    match run(&data_dir, &name, &place) {
+    match run(&data_dir, &name, &place, &notify()) {
         Ok(why) => note(&format!("keeper: {why}")),
         Err(error) => {
             note(&format!("keeper: {error}"));
@@ -119,7 +126,12 @@ fn at_login() -> Option<(PathBuf, PathBuf, String)> {
 }
 
 /// Wait for the profile, serve while there is something to serve, and say why it ended.
-fn run(data_dir: &Path, name: &str, place: &dyn Fn() -> Place) -> Result<String, String> {
+fn run(
+    data_dir: &Path,
+    name: &str,
+    place: &dyn Fn() -> Place,
+    notify: &Notify,
+) -> Result<String, String> {
     let locked = |error: std::io::Error| format!("cannot wait for the profile: {error}");
     // One at a time: the one before, on its way out, still has its last things to put down.
     let _alone = wait_alone(&data_dir.join("keeper.lock")).map_err(locked)?;
@@ -129,12 +141,17 @@ fn run(data_dir: &Path, name: &str, place: &dyn Fn() -> Place) -> Result<String,
         if let Some(why) = nothing_to_do(data_dir, &place.settings, name) {
             break why;
         }
+        if let Err(error) = lock.carries_out(true) {
+            note(&format!(
+                "keeper: `ys` will not know that runs start: {error}"
+            ));
+        }
         note("keeper: no window is open: keeping this computer reachable");
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
             .map_err(|e| e.to_string())?;
-        let ended = runtime.block_on(serve(data_dir, place));
+        let ended = runtime.block_on(serve(data_dir, place, notify));
         // Not waited for: a request to the server still under way changes nothing here.
         runtime.shutdown_background();
         match ended {
@@ -182,7 +199,7 @@ enum Ended {
     Again(String),
 }
 
-async fn serve(data_dir: &Path, place: Place) -> Ended {
+async fn serve(data_dir: &Path, place: Place, notify: &Notify) -> Ended {
     let started = tokio::task::spawn_blocking(move || {
         Windowless::start(place, &|said| note(&format!("keeper: {said}")))
     });
@@ -202,6 +219,7 @@ async fn serve(data_dir: &Path, place: Place) -> Ended {
         }
     };
     let mut told = host.asking();
+    let driving = host.drive(Arc::clone(notify));
     account::connect(&host);
     // What the first device needs, found before it comes: this runs the login shell.
     let warming = Arc::clone(&host);
@@ -225,9 +243,25 @@ async fn serve(data_dir: &Path, place: Place) -> Ended {
         }
         tokio::time::sleep(one_copy::LOOK_EVERY).await;
     };
-    let _ = tokio::time::timeout(LET_GO, account::let_go(host.as_ref())).await;
+    // Both at once: a window may be waiting.
+    let link = tokio::time::timeout(LET_GO, account::let_go(host.as_ref()));
+    let (_, ()) = tokio::join!(link, stop(data_dir, driving));
     keep_let_in(data_dir, &mut told);
     ended
+}
+
+/// Have the pass under way end, for as long as it takes unless a window waits.
+async fn stop(data_dir: &Path, driving: Driving) {
+    let stopping = tokio::task::spawn_blocking(move || driving.stop());
+    let asked = tokio::time::Instant::now();
+    while !stopping.is_finished() {
+        if asked.elapsed() >= STOP_WITHIN && one_copy::asked(data_dir) {
+            // It ends with this process, which is next.
+            note("keeper: a workflow, schedule or trigger was still at work as a window opened");
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 }
 
 /// The devices let in while there was no window to say so, a line each, for the next one.

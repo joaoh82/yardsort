@@ -38,6 +38,8 @@ mod serve;
 mod sign_in;
 #[cfg(unix)]
 mod sync;
+#[cfg(unix)]
+mod waiting;
 
 fn main() {
     // Each of these can take over the process entirely: this executable doubles as the
@@ -132,8 +134,12 @@ mod cli {
         Devices,
         /// Take a device's access away, by the id or name `devices` shows.
         Revoke { device: String },
-        /// Whether the host is running, signed in and linked, and its terminals.
+        /// Whether the host is running, signed in and linked, its terminals, and what waits for you.
         Status,
+        /// What waits for you here, one at a time, and your answer to each: a smoke test nobody has
+        /// approved, a workflow that asks for your approval or an answer, a check a test leaves to
+        /// a person. Only from a terminal on this computer that no agent runs in.
+        Waiting,
         /// Sign this computer out at the server, which removes it there, and forget its sign-in.
         SignOut,
         /// Sync projects with your other computers: what syncs, and turning it on or off.
@@ -347,6 +353,7 @@ mod cli {
                 Command::Devices => devices(&profile).await,
                 Command::Revoke { device } => revoke(&profile, device).await,
                 Command::Status => status(&profile).await,
+                Command::Waiting => crate::waiting::run(&profile).await,
                 Command::SignOut => crate::sign_in::sign_out(profile).await,
                 Command::Sync(command) => sync(&profile, command).await,
                 Command::Memory(command) => memory(&profile, command).await,
@@ -757,6 +764,12 @@ mod cli {
             }
         }
         println!("Terminals: {}", status.terminals);
+        if status.waiting > 0 {
+            println!(
+                "Waiting for you: {} (`yardsort-host waiting`)",
+                status.waiting
+            );
+        }
         match status.dashboard {
             None => println!("Dashboard: off. Turn it on with `yardsort-host dashboard on`."),
             Some(dashboard) => {

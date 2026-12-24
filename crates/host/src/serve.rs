@@ -3,12 +3,14 @@
 //! It holds the profile's lock (as the app does, so the two never share a sign-in), connects to
 //! the profile's terminal daemon or starts one, settles the records, drains the activity inbox as
 //! it fills, keeps the Notifications list (`yardsort_core::notifications`) for the devices that
-//! read it, keeps the link to the server's relay when signed in, serves the dashboard on
+//! read it, carries out the profile's workflow runs, smoke tests, schedules and triggers, keeps the link to the server's relay when signed in, serves the dashboard on
 //! 127.0.0.1 unless told not to, and answers this computer's own commands on the control socket.
 //! Stopped (`SIGTERM`, `SIGINT`), it closes the link, the dashboard and the socket and exits; the
-//! daemon and the programs in it carry on, and the next `serve` finds them.
+//! daemon and the programs in it carry on, a smoke test under way too, and the next `serve` finds
+//! them.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use pty_host::SessionState;
 use remote_host::account::{self, Answer};
@@ -23,6 +25,9 @@ use crate::control::{
 };
 use crate::home::HostHome;
 use crate::profile::Profile;
+
+/// How long the pass under way of a workflow, a schedule or a trigger is waited for as this stops.
+const LET_GO: Duration = Duration::from_secs(5);
 
 pub async fn run(profile: Profile) -> Result<(), String> {
     let lock = AppLock::take_as(&profile.data_dir, Holder::Host)
@@ -45,6 +50,13 @@ pub async fn run(profile: Profile) -> Result<(), String> {
     })
     .await
     .map_err(|e| e.to_string())??;
+    lock.carries_out(true).map_err(|e| e.to_string())?;
+    // Nobody is at a screen here. The service's log is where it is seen, by its title alone: the
+    // text may hold a one-time code.
+    let driving = host.drive(Arc::new(|title: &str, _: Option<&str>| {
+        println!("Notification: {}", title.escape_debug());
+        Ok(())
+    }));
     let home = HostHome::around(profile, host);
 
     match home.store.remote_host() {
@@ -95,8 +107,12 @@ pub async fn run(profile: Profile) -> Result<(), String> {
         () = accepting => Ok(()),
     };
     println!("Stopping. The terminals and the programs in them keep running.");
+    let stopping = tokio::task::spawn_blocking(move || driving.stop_within(LET_GO));
     crate::dashboard::stop(&home).await;
     account::disconnect(home.as_ref()).await;
+    if !stopping.await.unwrap_or(false) {
+        eprintln!("yardsort-host: a workflow, schedule or trigger was still at work");
+    }
     let _ = std::fs::remove_file(&socket);
     drop(lock);
     outcome
@@ -182,6 +198,8 @@ async fn one(home: &Arc<HostHome>, ask: Ask) -> account::Result<Reply> {
             account::disable(home.as_ref()).await?;
             Reply::SignedOut
         }
+        Ask::Waiting => crate::waiting::list(home)?,
+        Ask::Decide { decision } => crate::waiting::decide(home, decision)?,
         Ask::SyncStatus => Reply::Sync(crate::sync::status(home).await),
         Ask::SyncPreview { project } => crate::sync::preview(home, &project)?,
         Ask::SyncOn { project } => crate::sync::turn_on(home, &project)?,
@@ -275,6 +293,7 @@ pub fn status(home: &HostHome) -> Status {
         pid: std::process::id(),
         remote,
         terminals,
+        waiting: crate::waiting::count(home),
         earlier_daemon,
         dashboard: crate::dashboard::status(home),
     }

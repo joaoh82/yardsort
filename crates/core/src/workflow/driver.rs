@@ -318,17 +318,19 @@ impl Driver {
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&key);
         }
-        if store.approval_is_open(run_id, step_id)? {
-            return Ok(self
-                .issue_approval_code(store, run_id, step_id, false)?
-                .map(|(code, _)| code));
+        let issued = if store.approval_is_open(run_id, step_id)? {
+            self.issue_approval_code(store, run_id, step_id, false)?
+        } else if store.question_is_open(run_id, step_id)? {
+            self.issue_answer_code(store, run_id, step_id, false)?
+        } else {
+            return Ok(None);
+        };
+        if let Some((code, _)) = issued {
+            return Ok(Some(code));
         }
-        if store.question_is_open(run_id, step_id)? {
-            return Ok(self
-                .issue_answer_code(store, run_id, step_id, false)?
-                .map(|(code, _)| code));
-        }
-        Ok(None)
+        // The runs' own thread issued one in between: that is the one shown on the computer.
+        let codes = self.codes.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(codes.get(&key).cloned())
     }
 
     fn holds_code(&self, run_id: &str, step_id: &str) -> bool {

@@ -78,3 +78,85 @@ pub fn stop() -> bool {
     let _ = child.wait();
     true
 }
+
+/// Show a desktop notification with no Tauri app to show it through, looking as the app's do. From
+/// a thread of its own: whoever has something to say does not wait for the system to show it.
+pub fn notifier() -> remote_host::windowless::Notify {
+    use std::sync::{mpsc, Arc, Mutex, PoisonError};
+
+    let (say, said) = mpsc::channel::<notify_rust::Notification>();
+    let started = std::thread::Builder::new()
+        .name("keeper-notifications".into())
+        .spawn(move || show_each(&said));
+    if let Err(error) = started {
+        eprintln!("no notification will be shown: {error}");
+    }
+    let say = Mutex::new(say);
+    Arc::new(move |title, body| {
+        let mut notification = notify_rust::Notification::new();
+        notification.summary(title).auto_icon();
+        if let Some(body) = body {
+            notification.body(body);
+        }
+        #[cfg(windows)]
+        if installed() {
+            notification.app_id(IDENTIFIER);
+        }
+        say.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .send(notification)
+            .map_err(|_| "Could not show the notification.".to_owned())
+    })
+}
+
+/// The app's identifier, as `tauri.conf.json` has it: whose notification the system says it is.
+#[cfg(any(windows, target_os = "macos", test))]
+const IDENTIFIER: &str = "dev.yardsort.app";
+
+/// Windows shows nothing for an identifier it has no installed app for, as a build's is.
+#[cfg(windows)]
+fn installed() -> bool {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let mut above = exe.ancestors().skip(1).filter_map(|dir| dir.file_name());
+    let profile = above.next();
+    let built = profile.is_some_and(|name| name == "debug" || name == "release");
+    !(built && above.next().is_some_and(|name| name == "target"))
+}
+
+fn show_each(said: &std::sync::mpsc::Receiver<notify_rust::Notification>) {
+    #[cfg(target_os = "macos")]
+    let _ = notify_rust::set_application(if cfg!(debug_assertions) {
+        "com.apple.Terminal"
+    } else {
+        IDENTIFIER
+    });
+    // On Linux some desktops take a notification away once the connection that sent it is gone, so
+    // the last few are kept. On macOS dropping one is what shows it.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut kept = std::collections::VecDeque::new();
+    for notification in said {
+        match notification.show() {
+            #[cfg(all(unix, not(target_os = "macos")))]
+            Ok(shown) => {
+                kept.push_back(shown);
+                if kept.len() > 16 {
+                    kept.pop_front();
+                }
+            }
+            #[cfg(not(all(unix, not(target_os = "macos"))))]
+            Ok(shown) => drop(shown),
+            Err(error) => eprintln!("could not show a notification: {error}"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Windows and macOS show a notification as this app's, or not at all.
+    #[test]
+    fn notifications_are_shown_as_the_installed_app() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(config["identifier"], super::IDENTIFIER);
+    }
+}

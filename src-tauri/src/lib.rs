@@ -67,7 +67,10 @@ pub fn run_keeper_and_exit_if_asked() {
     if std::env::args_os().nth(1).as_deref() == Some(remote_host::keeper::FLAG.as_ref()) {
         use_a_development_profile();
     }
-    remote_host::keeper::run_and_exit_if_asked(|| Box::new(remote::credentials_asked_once));
+    remote_host::keeper::run_and_exit_if_asked(
+        || Box::new(remote::credentials_asked_once),
+        keeper::notifier,
+    );
 }
 
 use tauri::Manager;

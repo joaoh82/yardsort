@@ -1,9 +1,10 @@
 //! Workflow runs for a signed-in phone.
 //!
-//! The desktop owns the engine. This answers the relay while that engine is running.
+//! Whoever has the profile runs the engine: the app, what stands in for it while its window is
+//! closed, or `yardsort-host`. This answers the relay while that engine is running.
 //! A decision uses the same code-checked write as a terminal. The desktop window and a
 //! phone cannot both apply, because the row is updated only while it is still undecided.
-//! A host token and a computer are refused before that write. The desktop process's own
+//! A host token and a computer are refused before that write. This process's own
 //! environment is not the caller, so it is not consulted here.
 //!
 //! The one-time code is returned only by `workflow.challenge`, and only to a phone. It is
@@ -34,7 +35,7 @@ use crate::workflow::{self, waits};
 
 use super::unreadable;
 
-/// What the desktop uses to hand a phone the current code and to wake the driver.
+/// What the engine's process uses to hand a phone the current code and to wake the driver.
 pub trait WorkflowGate: Send + Sync {
     /// The one-time code for this waiting step, or nothing when there is not one.
     fn challenge(&self, store: &Store, run_id: &str, step_id: &str) -> StoreResult<Option<String>>;

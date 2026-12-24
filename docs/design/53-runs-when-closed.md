@@ -86,7 +86,10 @@ and triggers stay on.
    seconds as the window closes. The daemon has to be of this version to remember a session's last work: one an
    update left running does not, and is then as before.
 3. **The keeper and the host drive.** `ys` queues for them, a phone approves and answers, the host's command, and the
-   desktop notification.
+   desktop notification. **Built.** The holder's word beside the lock also says whether it carries work out
+   (`presence::carried_out`), so `ys` is right about a host or a keeper from before this, and about one with the
+   switch off. The host's command is `yardsort-host waiting`: tests to approve, approvals, questions and a test's
+   `manual` steps. A decision is for what was shown, a test's file by its hash and a workflow's step by its attempt.
 4. **The switch**, the start at login, the closing question, the guides, and a smoke test that closes the window in the
    middle of a run and opens it again.
 5. **On a real computer.**

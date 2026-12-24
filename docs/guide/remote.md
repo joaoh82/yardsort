@@ -322,12 +322,12 @@ again by themselves. Nothing running in a terminal is affected.
 
 While the window is closed, a device can see your projects and workspaces, watch and type in
 terminals, start and resume agents, use Chat, read changes and pull requests, merge one, and get
-notifications. Synced projects keep syncing. What needs the window:
+notifications. Synced projects keep syncing. Workflows and smoke tests go on, schedules and triggers
+fire, and a device with a right to can approve and answer what waits for a person. This computer still shows
+a desktop notification when one needs you.
 
-- **Workflows, smoke tests, schedules and triggers** run only while Yardsort is open, so a device
-  cannot answer or approve one until then.
-- **A computer that asks first** has nobody to ask. A new device waits, and you are asked when you open
-  Yardsort.
+A computer that **asks first** has nobody to ask with the window closed. A new device waits, and you are
+asked when you open Yardsort.
 
 A device of your account that gets in meanwhile is shown when you open Yardsort, with **It was me** and
 **Remove it**.

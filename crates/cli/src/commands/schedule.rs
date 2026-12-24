@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 use yardsort_core::memory;
-use yardsort_core::presence;
 use yardsort_core::schedule::{
     self, clock, fire, when, Draft, IfMissed, ScheduleNotify, ScheduleSpec, ScheduleStanding,
     ScheduleTarget, TimeOfDay, Weekday,
@@ -552,25 +551,8 @@ fn list(ys: &Yardsort, out: &Output) -> Result<(), Failure> {
             ]
         }));
         table(&lines);
-        not_running_note(ys);
+        super::not_running_note(ys, "Schedules");
     })
-}
-
-/// Said under anything that shows when a schedule will next fire: it will not, with no app.
-fn not_running_note(ys: &Yardsort) {
-    match presence::holder(&ys.data_dir) {
-        Some(presence::Holder::App) => {}
-        Some(presence::Holder::Host) => {
-            sayln!();
-            sayln!(
-                "This host does not fire schedules yet: yardsort-host is running it, not the app."
-            );
-        }
-        None | Some(presence::Holder::Keeper) => {
-            sayln!();
-            sayln!("Yardsort is not running. Schedules fire while it is open.");
-        }
-    }
 }
 
 fn show(ys: &Yardsort, wanted: &str, out: &Output) -> Result<(), Failure> {
@@ -651,7 +633,7 @@ fn show(ys: &Yardsort, wanted: &str, out: &Output) -> Result<(), Failure> {
                 for at in &upcoming {
                     sayln!("  {}", clock::show(*at));
                 }
-                not_running_note(ys);
+                super::not_running_note(ys, "Schedules");
             }
         },
     )
@@ -766,7 +748,7 @@ fn add(ys: &Yardsort, asked: Asked, out: &Output) -> Result<(), Failure> {
                 asked.target_id
             );
         }
-        not_running_note(ys);
+        super::not_running_note(ys, "Schedules");
     })
 }
 
@@ -780,7 +762,7 @@ fn switch(ys: &Yardsort, wanted: &str, enabled: bool, out: &Output) -> Result<()
                 row.name,
                 row.next_at.map_or_else(|| "never".to_owned(), clock::show)
             );
-            not_running_note(ys);
+            super::not_running_note(ys, "Schedules");
         } else {
             sayln!(
                 "`{}` is off. `ys schedule resume` switches it back on.",

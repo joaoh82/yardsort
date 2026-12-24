@@ -629,10 +629,10 @@ run's rows and a view of the world to conditional step moves and effects. `workf
 applies them, on a thread that ticks every second and wakes when the host reports a session quiet or
 exited. A quiet nobody was there to hear is not lost: the daemon remembers each session's last stretch
 of work (`SessionInfo::last_work`), for workflows and triggers alike. `yardsort_core::drivers` owns that thread and those of smoke tests, schedules and triggers,
-for whoever is their `Home`: today the app (`src-tauri/src/drivers.rs`), and see
-[53](53-runs-when-closed.md) for what comes next. The app holds `app.lock` in the data
-directory for as long as it runs (`presence`), which is how `ys` knows it is there and why only
-one app drives a profile's runs.
+for whoever is their `Home`: the app (`src-tauri/src/drivers.rs`), or with no window the keeper and
+`yardsort-host` (`remote_host::windowless`), see [53](53-runs-when-closed.md). Whoever it is holds
+`app.lock` in the data directory (`presence`), which is why only one drives a profile's runs, and says
+beside it that it carries work out, which is how `ys` knows a run may be queued.
 
 ## Remote access (preview: sign-in, pairing, the relay and the phone app's first slices built)
 
@@ -705,7 +705,9 @@ remote ever talks to it directly. Instead:
   **Turn off**.
 - `remote_host::windowless` is a host with nobody at a screen, on all three systems: it finds or
   starts the profile's daemon, settles the records, drains the activity inbox, keeps the
-  Notifications list and starts agents for a device that asks. `yardsort-host serve` is that with an
+  Notifications list and starts agents for a device that asks. `Windowless::drive` makes it the `Home` of
+  `yardsort_core::drivers`, which carries work out, and is what lends a device the gates to approve and
+  answer it. `yardsort-host serve` is that with an
   operator's control socket and the dashboard around it. Whoever runs it holds the profile's lock,
   and dropping it closes the store and leaves the terminals running, for the next holder.
 - `remote_host::keeper` is that host while the app's window is closed: the app's executable again, with

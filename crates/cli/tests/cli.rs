@@ -2632,76 +2632,54 @@ fn a_run_is_refused_while_yardsort_is_closed_and_nothing_is_queued() {
     assert_eq!(listed.trim(), "[]");
 }
 
-/// On a computer with no screen, `yardsort-host` holds the profile, and nothing would carry a run
-/// out: refused, rather than queued for nobody.
+/// The app's window is not the only one to carry work out: what stands in for it while it is closed
+/// does, and so does `yardsort-host`. Each says when it does.
 #[test]
-fn nothing_is_queued_while_a_headless_host_holds_the_profile() {
+fn runs_are_queued_for_whoever_says_it_carries_them_out() {
     use yardsort_core::presence::{AppLock, Holder};
     let fx = Fixture::new();
     write_workflow(&fx, "ping.yaml", PING);
-    let made = make_workspace(&fx, "task");
-    let name = made["name"].as_str().unwrap();
-    let _host = AppLock::take_as(&fx.data_dir, Holder::Host)
-        .unwrap()
-        .expect("nobody else holds it");
-    let error = fx
-        .ys(&["workflow", "run", "ping", "--workspace", name])
-        .failed();
-    assert!(
-        error.contains("This host does not run workflows"),
-        "{error}"
-    );
-    assert!(error.contains("Nothing was queued"), "{error}");
-    assert_eq!(fx.ys(&["workflow", "runs", "--json"]).ok().trim(), "[]");
+    let mut queued = 0;
+    for (holder, refusal, note) in [
+        // One from before it did any of this says only its name.
+        (Holder::Host, "bring it up to date", "bring it up to date"),
+        (
+            Holder::Keeper,
+            "Yardsort is not running",
+            "Triggers fire while it is open",
+        ),
+    ] {
+        // One each: a workflow runs once at a time in a workspace.
+        let name = &format!("task-{queued}");
+        fx.ys(&["workspace", "new", &fx.project_name, name, "--no-agent"])
+            .ok();
+        let on_done = ["--on", "workspace.done", "--workflow", "ping"];
+        let add = [&["trigger", "add"], &on_done[..], &["--workspace", name]].concat();
+        let lock = AppLock::take_as(&fx.data_dir, holder)
+            .unwrap()
+            .expect("nobody else holds it");
+        let run = ["workflow", "run", "ping", "--workspace", name];
+        let error = fx.ys(&run).failed();
+        assert!(error.contains(refusal), "{holder:?}: {error}");
+        assert!(error.contains("Nothing was queued"), "{error}");
+        let runs = || fx.ys(&["workflow", "runs", "--json"]).ok();
+        let count = || {
+            let listed: serde_json::Value = serde_json::from_str(&runs()).unwrap();
+            listed.as_array().unwrap().len()
+        };
+        assert_eq!(count(), queued);
+        let added = fx.ys(&add).ok();
+        assert!(added.contains(note), "{holder:?}: {added}");
 
-    let added = fx
-        .ys(&[
-            "trigger",
-            "add",
-            "--on",
-            "workspace.done",
-            "--workflow",
-            "ping",
-            "--workspace",
-            name,
-        ])
-        .ok();
-    assert!(added.contains("does not fire triggers yet"), "{added}");
-    assert!(!added.contains("Yardsort is not running"), "{added}");
-}
-
-/// With the window closed, what keeps the computer reachable holds the profile. It carries nothing
-/// out either, and the person is told what they always were: open the app.
-#[test]
-fn with_only_the_keeper_there_the_app_is_not_open() {
-    use yardsort_core::presence::{AppLock, Holder};
-    let fx = Fixture::new();
-    write_workflow(&fx, "ping.yaml", PING);
-    let made = make_workspace(&fx, "task");
-    let name = made["name"].as_str().unwrap();
-    let _keeper = AppLock::take_as(&fx.data_dir, Holder::Keeper)
-        .unwrap()
-        .expect("nobody else holds it");
-    let error = fx
-        .ys(&["workflow", "run", "ping", "--workspace", name])
-        .failed();
-    assert!(error.contains("Yardsort is not running"), "{error}");
-    assert_eq!(fx.ys(&["workflow", "runs", "--json"]).ok().trim(), "[]");
-    let added = fx
-        .ys(&[
-            "trigger",
-            "add",
-            "--on",
-            "workspace.done",
-            "--workflow",
-            "ping",
-            "--workspace",
-            name,
-        ])
-        .ok();
-    assert!(added.contains("Triggers fire while it is open"), "{added}");
-    let done = fx.ys(&["workspace", "done", "--workspace", name]).ok();
-    assert!(done.contains("starts when it opens"), "{done}");
+        lock.carries_out(true).unwrap();
+        fx.ys(&run).ok();
+        queued += 1;
+        assert_eq!(count(), queued);
+        let added = fx.ys(&add).ok();
+        assert!(!added.contains(note), "{holder:?}: {added}");
+        let done = fx.ys(&["workspace", "done", "--workspace", name]).ok();
+        assert!(!done.contains("starts when it opens"), "{done}");
+    }
 }
 
 #[test]

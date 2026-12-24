@@ -644,9 +644,9 @@ two. `validate` needs no profile, so it works on any machine, in CI, or on a fil
 written. `list` also prints where the `workflows` folder is.
 
 `run` checks the workflow, the workspace and every input before it queues anything, and refuses
-while Yardsort is closed, because the app is what carries runs out. It refuses on a
-[computer with no screen](headless-host.md#projects-and-agents) too, where `yardsort-host` has the
-profile and carries no runs out yet; so do `ys test run` and `ys schedule run`. Inside a workspace's folder,
+while nothing is there to carry a run out: Yardsort, or `yardsort-host serve` on a
+[computer with no screen](headless-host.md#workflows-tests-schedules-and-triggers). So do `ys test run` and
+`ys schedule run`. Inside a workspace's folder,
 or in an agent's terminal there, `--workspace` can be left out. It prints the run's id and
 returns at once. A workflow that names `{{ pr.* }}` before any `wait_pr_activity` needs the
 GitHub CLI (`gh`), logged in, and an open pull request for the workspace's branch. One whose

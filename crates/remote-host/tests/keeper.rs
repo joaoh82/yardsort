@@ -4,7 +4,7 @@
 //!
 //! It has a `main` of its own, because the window, the keeper and the daemon are all this same
 //! executable run again with a flag. The window is the app's without its webview: the same claim on
-//! the profile, the same link, and the same way of starting a keeper.
+//! the profile, the same link, the same drivers, and the same way of starting a keeper.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -21,16 +21,19 @@ use axum::{Json, Router};
 use futures_util::StreamExt;
 use remote_host::account;
 use remote_host::keeper;
-use remote_host::windowless::{Credentials as Reached, Place, Windowless};
+use remote_host::windowless::{Credentials as Reached, Notify, Place, Windowless};
 use remote_proto::account::{Credentials, Secret, TokenRequest};
 use remote_proto::relay::{ChannelOpen, Greeting, LinkFrame};
 use remote_proto::{DeviceId, GrantId, HostId, ProjectGrant, Scope};
 use remote_proto::{ErrorCode, RemoteError};
 use serde_json::json;
+use yardsort_core::forge::PullRequest;
 use yardsort_core::one_copy::{self, Claim};
-use yardsort_core::presence::{holder, Holder};
+use yardsort_core::presence::{carried_out, holder, Holder};
 use yardsort_core::remote::host::{keep_approved, refresh_entry, CredentialStore, FileCredentials};
-use yardsort_core::store::{RemoteHostRow, Store};
+use yardsort_core::schedule::{Draft, IfMissed, ScheduleNotify, ScheduleSpec, ScheduleTarget};
+use yardsort_core::store::{RemoteHostRow, Store, WorkspaceRow};
+use yardsort_core::workflow::{runs, waits};
 
 const HOST: &str = "7f3c1a2b-0d4e-4f5a-8b6c-1d2e3f4a5b6c";
 const DEVICE: &str = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
@@ -43,11 +46,12 @@ fn main() {
     yardsort_core::env::print_env_and_exit_if_asked();
     yardsort_core::daemon::run_daemon_and_exit_if_asked();
     yardsort_core::activity::hook::run_hook_and_exit_if_asked();
-    keeper::run_and_exit_if_asked(|| {
-        // Beside the data directory: the keeper's first argument, but for one started at login.
+    // Beside the data directory: the keeper's first argument, but for one started at login.
+    let kept = || {
         let given = std::env::args_os().nth(2).map(PathBuf::from);
-        reached(&given.or_else(yardsort_core::paths::data_dir).unwrap())
-    });
+        given.or_else(yardsort_core::paths::data_dir).unwrap()
+    };
+    keeper::run_and_exit_if_asked(|| reached(&kept()), || noting(&kept(), "keeper"));
     let mut args = std::env::args_os().skip(1);
     if args.next().is_some_and(|flag| flag == WINDOW) {
         window(Path::new(&args.next().unwrap()));
@@ -83,6 +87,8 @@ fn main() {
         terminals_stopped_with_the_window_do_not_take_the_computer_offline,
         refreshes_under_way_are_finished_before_the_window_has_the_sign_in,
         signed_out_at_the_server_the_keeper_goes,
+        work_goes_on_whoever_has_the_profile,
+        times_that_come_as_the_profile_changes_hands_fire_once,
     ];
 }
 
@@ -110,6 +116,22 @@ fn reached(data_dir: &Path) -> Reached {
     Box::new(move || Ok(Box::new(FileCredentials::new(&kept).unwrap()) as Box<dyn CredentialStore>))
 }
 
+/// Shows a notification by adding a line to a file: who shows it, and what it says.
+fn noting(data_dir: &Path, who: &'static str) -> Notify {
+    let shown = data_dir.join("shown");
+    Arc::new(move |title, body| {
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&shown)
+            .unwrap();
+        let body = body.unwrap_or_default().replace('\n', " ");
+        // One write, so that a reader never sees half a line.
+        file.write_all(format!("{who}: {title} | {body}\n").as_bytes())
+            .map_err(|e| e.to_string())
+    })
+}
+
 /// What the app does, but for its webview: have the profile or give way, serve, and leave a keeper
 /// waiting. It closes when told to, all at once, as the app's process does.
 fn window(data_dir: &Path) -> ! {
@@ -129,6 +151,7 @@ fn window(data_dir: &Path) -> ! {
         credentials: reached(data_dir),
     };
     let host = Windowless::start(place, &|said| panic!("nothing should go wrong: {said}")).unwrap();
+    let driving = host.drive(noting(data_dir, "window"));
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime.block_on(async { account::connect(&host) });
     let mut keepers = vec![keeper::spawn(data_dir, &settings).unwrap()];
@@ -140,6 +163,7 @@ fn window(data_dir: &Path) -> ! {
             _ => break,
         }
     }
+    driving.stop_within(Duration::from_secs(5));
     std::process::exit(0)
 }
 
@@ -372,6 +396,8 @@ impl Drop for Computer {
             eprintln!("--- remote.log\n{}", self.log());
             let said = std::fs::read_to_string(self.data.join("keeper.log"));
             eprintln!("--- keeper.log\n{}", said.unwrap_or_default());
+            let shown = std::fs::read_to_string(self.data.join("shown"));
+            eprintln!("--- shown\n{}", shown.unwrap_or_default());
         }
         let _ = std::fs::write(self.data.join("keeper.newest"), "none");
         let until = Instant::now() + SOON;
@@ -608,4 +634,219 @@ fn signed_out_at_the_server_the_keeper_goes(computer: &Computer) {
     told(&computer.server).signed_out = true;
     window.close();
     computer.nobody_keeps_it("signed out at the server");
+}
+
+/// Says so, waits for a yes, and says so again. It needs no agent and no program.
+const RELEASE: &str = "id: release
+name: Release
+version: 1
+trigger:
+  kind: manual
+steps:
+  - id: before
+    action: notify
+    title: before the yes
+  - id: sign-off
+    needs: [before]
+    action: approve
+    prompt: Ship it?
+  - id: after
+    needs: [sign-off]
+    action: notify
+    title: after the yes
+";
+
+/// Ends by itself, at once.
+const PING: &str = "id: ping
+name: Ping
+version: 1
+trigger:
+  kind: manual
+steps:
+  - id: tell
+    action: notify
+    title: ping
+";
+
+/// Queues what needs no agent and no pull request, as `ys` does.
+struct NoAgents;
+
+impl runs::Look for NoAgents {
+    fn harness(&self, _: &str) -> Result<String, String> {
+        Err("No agents here.".into())
+    }
+
+    fn pull_request(&self, _: &WorkspaceRow) -> Result<Option<PullRequest>, String> {
+        Ok(None)
+    }
+}
+
+/// A workspace on this computer, and the workflow in it that waits for a person.
+struct Work {
+    store: Store,
+    data: PathBuf,
+    workspace: String,
+}
+
+impl Work {
+    fn on(computer: &Computer) -> Self {
+        let data = computer.data.clone();
+        let project = data.parent().unwrap().join("project");
+        std::fs::create_dir(&project).unwrap();
+        std::fs::create_dir(data.join("workflows")).unwrap();
+        std::fs::write(data.join("workflows/release.yaml"), RELEASE).unwrap();
+        std::fs::write(data.join("workflows/ping.yaml"), PING).unwrap();
+        // On Linux the code is left out of the notification unless this says otherwise.
+        std::fs::write(
+            data.join("settings.toml"),
+            "[workflows]\napproval_code_in_notification = true\n",
+        )
+        .unwrap();
+        let store = Store::open(&data.join("yardsort.db")).unwrap();
+        store
+            .add_project("project", &project.to_string_lossy())
+            .unwrap();
+        let workspace = store.workspaces().unwrap().remove(0).id;
+        Self {
+            store,
+            data,
+            workspace,
+        }
+    }
+
+    fn queue(&self) -> String {
+        let request = runs::Request {
+            workflow_id: "release",
+            workspace_id: &self.workspace,
+            inputs: &std::collections::BTreeMap::new(),
+            requested_by: "cli",
+            unattended: false,
+            origin_record: None,
+            depth: 0,
+            event: None,
+            tracked: None,
+        };
+        runs::queue(&self.store, &self.data, &request, &NoAgents).unwrap()
+    }
+
+    /// The lines `who` has shown with `what` in them.
+    fn shown(&self, who: &str, what: &str) -> Vec<String> {
+        let all = std::fs::read_to_string(self.data.join("shown")).unwrap_or_default();
+        all.lines()
+            .filter(|line| line.starts_with(who) && line.contains(what))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn status(&self, run: &str) -> String {
+        self.store.workflow_run(run).unwrap().unwrap().status
+    }
+}
+
+fn work_goes_on_whoever_has_the_profile(computer: &Computer) {
+    let work = Work::on(computer);
+    assert!(!carried_out(&computer.data), "nobody is there");
+    let mut window = computer.open();
+    assert_eq!(window.says(), "ours");
+    let begun = work.queue();
+    soon("the window to ask for a yes", || {
+        work.shown("window", "Ship it?").len() == 1
+    });
+    assert_eq!(work.shown("window", "before the yes").len(), 1);
+
+    window.crash();
+    soon("the keeper to carry work out", || {
+        holder(&computer.data) == Some(Holder::Keeper) && carried_out(&computer.data)
+    });
+    // The window's code died with it: the keeper shows one of its own, and it is the one that works.
+    soon("the keeper to ask for the yes", || {
+        work.shown("keeper", "Your code is").len() == 1
+    });
+    let asked = work.shown("keeper", "Your code is").remove(0);
+    let code = asked.split("Your code is ").nth(1).unwrap();
+    let code = code.split(['.', ' ']).next().unwrap();
+    let written = waits::decide_with_code(
+        &work.store,
+        &begun,
+        "sign-off",
+        "approved",
+        None,
+        "cli",
+        code,
+    )
+    .unwrap();
+    assert_eq!(
+        yardsort_core::workflow::approval_refusal(&written, &begun, "sign-off"),
+        None
+    );
+    soon("the run to end", || work.status(&begun) == "succeeded");
+    assert_eq!(work.shown("keeper", "after the yes").len(), 1);
+
+    // Begun with no window at all, and found by the next one.
+    let queued = work.queue();
+    soon("the keeper to begin the second run", || {
+        work.shown("keeper", "before the yes").len() == 1
+    });
+    let mut second = computer.open();
+    assert_eq!(second.says(), "ours");
+    soon("the window to ask for the second yes", || {
+        work.shown("window", "Your code is").len() == 2
+    });
+    assert_eq!(work.shown("", "before the yes").len(), 2, "no step twice");
+    assert_eq!(work.shown("", "after the yes").len(), 1);
+    assert_eq!(work.status(&queued), "running");
+}
+
+/// Two schedules, each due in the very moment one holder goes and the next has yet to come.
+fn times_that_come_as_the_profile_changes_hands_fire_once(computer: &Computer) {
+    let work = Work::on(computer);
+    let due_in = |ms: i64| {
+        let at = yardsort_core::store::now_ms() + ms;
+        let draft = Draft {
+            name: None,
+            target: ScheduleTarget::Workflow,
+            target_id: "ping",
+            workspace_id: &work.workspace,
+            new_workspace: None,
+            inputs: &std::collections::BTreeMap::new(),
+            spec: &ScheduleSpec::Once { at },
+            missed: IfMissed::Skip,
+            notify: ScheduleNotify::Never,
+        };
+        let now = yardsort_core::schedule::clock::now();
+        let added =
+            yardsort_core::schedule::add(&work.store, &work.data, &NoAgents, &draft, "cli", &now);
+        (added.unwrap().id, at)
+    };
+    let until = |at: i64| {
+        let left = at - yardsort_core::store::now_ms();
+        std::thread::sleep(Duration::from_millis(left.max(0) as u64));
+    };
+    let fired_once = |schedule: &str, runs: usize| {
+        soon("the schedule to fire", || {
+            !work.store.schedule_runs(schedule, 9).unwrap().is_empty()
+        });
+        // Long enough for whoever has it now to fire it again, if it would.
+        std::thread::sleep(Duration::from_millis(2500));
+        let fired = work.store.schedule_runs(schedule, 9).unwrap();
+        let outcomes: Vec<_> = fired.iter().map(|run| run.outcome.as_str()).collect();
+        assert_eq!(outcomes, ["started"], "{:?}", fired[0].note);
+        assert_eq!(work.store.workflow_runs(None, 9).unwrap().len(), runs);
+        assert_eq!(work.shown("", "ping").len(), runs);
+    };
+
+    let mut window = computer.open();
+    assert_eq!(window.says(), "ours");
+    let (closing, at) = due_in(1200);
+    until(at - 20);
+    window.close();
+    fired_once(&closing, 1);
+    assert_eq!(holder(&computer.data), Some(Holder::Keeper));
+
+    let (opening, at) = due_in(1200);
+    until(at - 50);
+    let mut window = computer.open();
+    assert_eq!(window.says(), "ours");
+    fired_once(&opening, 2);
+    assert_eq!(holder(&computer.data), Some(Holder::App));
 }

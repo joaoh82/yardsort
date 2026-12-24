@@ -22,23 +22,45 @@ use yardsort_core::presence::{self, Holder};
 
 use crate::{Failure, Yardsort};
 
-/// The app carries runs out. Queued with nobody to run it, a run would only sit there, and a host
-/// with no screen does not run them yet. `not_running` says what to do when nothing holds the
-/// profile.
+/// Queued with nobody to carry it out, a run would only sit there. The app does, and so does what
+/// stands in for it while its window is closed, and `yardsort-host`. `not_running` says what to do
+/// when none is there.
 pub fn someone_carries_it_out(ys: &Yardsort, not_running: &str) -> Result<(), Failure> {
+    if presence::carried_out(&ys.data_dir) {
+        return Ok(());
+    }
+    Err(match presence::holder(&ys.data_dir) {
+        Some(Holder::Host) => Failure::new(EARLIER_HOST),
+        _ => Failure::new(not_running),
+    })
+}
+
+/// Whether what was noted waits for the app to open: nothing that would act on it is running.
+pub fn nothing_is_open(data_dir: &std::path::Path) -> bool {
+    !presence::carried_out(data_dir)
+}
+
+/// Whether this is a computer with no screen, where what waits for a person is answered with
+/// `yardsort-host waiting` or from a phone.
+pub fn no_screen(ys: &Yardsort) -> bool {
+    presence::holder(&ys.data_dir) == Some(Holder::Host)
+}
+
+/// Said under anything about when `what` ("Schedules", "Triggers") next fire, when nothing would
+/// fire them.
+pub fn not_running_note(ys: &Yardsort, what: &str) {
+    if presence::carried_out(&ys.data_dir) {
+        return;
+    }
+    sayln!();
     match presence::holder(&ys.data_dir) {
-        Some(Holder::App) => Ok(()),
-        Some(Holder::Host) => Err(Failure::new(HEADLESS)),
-        // What keeps this computer reachable while the app is closed carries nothing out.
-        Some(Holder::Keeper) | None => Err(Failure::new(not_running)),
+        Some(Holder::Host) => sayln!(
+            "The yardsort-host running here is from before it fired {}: bring it up to date.",
+            what.to_lowercase()
+        ),
+        _ => sayln!("Yardsort is not running. {what} fire while it is open."),
     }
 }
 
-/// Whether what was noted waits for the app to open: nothing has the profile, or only what keeps
-/// this computer reachable does.
-pub fn nothing_is_open(data_dir: &std::path::Path) -> bool {
-    matches!(presence::holder(data_dir), None | Some(Holder::Keeper))
-}
-
-pub const HEADLESS: &str = "This host does not run workflows, smoke tests or schedules yet: \
-                            yardsort-host is running it, not the app. Nothing was queued.";
+const EARLIER_HOST: &str = "The yardsort-host running here is from before it ran workflows, smoke \
+                            tests and schedules: bring it up to date. Nothing was queued.";

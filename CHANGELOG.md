@@ -5,6 +5,10 @@ has the downloads and the full commit lists.
 
 ## 0.46.0
 
+- **A computer with no screen runs workflows, smoke tests, schedules and triggers.** `yardsort-host serve`
+  carries them out by the same rules as the app. Approve and answer from your phone, or there with the new
+  `yardsort-host waiting`, which no agent can use. See
+  [Workflows, tests, schedules and triggers](docs/guide/headless-host.md#workflows-tests-schedules-and-triggers).
 - **A smoke test goes on when you close Yardsort.** Each run is a process of its own, so closing the
   window, a crash or a restart no longer ends it, and Yardsort shows how it went when you open it
   again. An update on Windows still ends one. See [Smoke tests](docs/guide/smoke-tests.md).

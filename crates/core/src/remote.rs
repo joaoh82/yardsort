@@ -178,14 +178,13 @@ pub struct HostFacade<'a> {
     /// Why the terminal operations are not answered, when a device should hear it: they would
     /// be, but for something that passes. Said in `host.describe`, and as their refusal.
     pub terminals_later: Option<TerminalsLater>,
-    /// Workflow runs are answered. The desktop sets this. A headless host does not drive
-    /// workflows, so it leaves this false and the operations are unsupported.
+    /// Workflow runs are answered: something here carries them out.
     pub workflow: bool,
     /// Where agents keep their conversations and open questions. Without it, `conversation.read`
     /// and `approval.answer` are unsupported.
     pub conversations: Option<&'a Conversations>,
-    /// What is told once a device decided a waiting smoke test run. Without it — a headless
-    /// host, which queues no runs — `test.waiting` and `test.decide` are unsupported.
+    /// What is told once a device decided a waiting smoke test run. Without it `test.waiting` and
+    /// `test.decide` are unsupported.
     pub tests: Option<&'a dyn TestGate>,
     /// What the host last read of its projects' pull requests. Without it `pull.list` and
     /// `pull.describe` are unsupported.

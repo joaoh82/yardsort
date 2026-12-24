@@ -373,8 +373,13 @@ fn start_run(
     out.emit(&answer, || {
         let short = memory::short_id(&queued.id);
         if queued.awaiting_approval {
+            let place = if super::no_screen(ys) {
+                "with `yardsort-host waiting`, in a terminal of your own, or from your phone"
+            } else {
+                "in Yardsort"
+            };
             sayln!(
-                "Queued `{id}` in {} as run {short}: waiting for you to approve it in Yardsort.",
+                "Queued `{id}` in {} as run {short}: waiting for you to approve it {place}.",
                 workspace.name
             );
         } else {

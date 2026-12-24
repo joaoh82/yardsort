@@ -45,6 +45,8 @@ uuid = { version = "1", features = ["v4"] }
 thiserror = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
+# What that plugin shows a notification with: the keeper, with no Tauri app, uses it directly.
+notify-rust = "4.18"
 tauri-plugin-updater = "2"
 # Assist talks to TypeSafe over the TLS stack the updater already brings.
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "system-proxy"] }
