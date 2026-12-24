@@ -25,7 +25,6 @@ impl Watch for NoWatch {
     fn stop(&self) -> Option<Stop> {
         None
     }
-    fn output_grew(&self, _step_id: &str) {}
 }
 
 /// A stop signal that fires a cancel once `at` has passed, to end a step mid-flight.
@@ -36,7 +35,6 @@ impl Watch for CancelAt {
     fn stop(&self) -> Option<Stop> {
         (Instant::now() >= self.at).then_some(Stop::Cancelled)
     }
-    fn output_grew(&self, _step_id: &str) {}
 }
 
 /// A one-page app on a free port. `/` greets and carries an input, a `<select>`, a key-listening

@@ -5,9 +5,9 @@
 //! the two as the moment a session settled. A trigger must not fire twice for the one turn, so
 //! [`Turns`] folds them: a turn ends once between one burst of work and the next.
 //!
-//! The quiet half is held in memory only. After a restart, a turn that ended while nobody
-//! watched is known by the row its harness wrote, when its harness writes one; a quiet while
-//! the app was closed is not a row anywhere and is not recovered.
+//! The quiet half is held in memory only. A turn that ended while nobody listened is known by the
+//! row its harness wrote, when it writes one, and otherwise by the last stretch of work the
+//! terminal daemon remembers ([`super::sources::catch_up`]).
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
@@ -54,6 +54,11 @@ impl Turns {
         }
     }
 
+    /// Whether a burst of output this long was work, whose end is a turn's.
+    pub fn is_work(&self, busy_ms: u32) -> bool {
+        busy_ms >= self.threshold_ms
+    }
+
     /// Take in a host event at `now`.
     pub fn observe(&self, event: &HostEvent, now: i64) -> Option<Change> {
         match event {
@@ -68,7 +73,7 @@ impl Turns {
                     terminal: id.0.clone(),
                 })
             }
-            HostEvent::Quiet { id, busy_ms } if *busy_ms >= self.threshold_ms => {
+            HostEvent::Quiet { id, busy_ms } if self.is_work(*busy_ms) => {
                 self.ended(&id.0, now).then(|| Change::Settled {
                     terminal: id.0.clone(),
                 })

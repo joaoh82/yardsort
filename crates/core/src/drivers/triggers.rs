@@ -18,7 +18,6 @@ use pty_host::HostEvent;
 
 use super::{git, run_queued, Change as Moved, Home, Looking, Wake, Woken, Workflows, TICK};
 use crate::schedule::clock;
-use crate::smoke::deliver::{self, Delivery, Tried};
 use crate::trigger::fire::Observation;
 use crate::trigger::turns::{Change, Turns};
 use crate::trigger::{fire, sources, watch};
@@ -34,9 +33,6 @@ pub struct Triggers {
     heard: Mutex<Vec<(Change, i64)>>,
     /// What looks at pull requests found since the last look.
     forge: Mutex<Vec<Observation>>,
-    /// **Tell the agent**: what agents are to be told about `ys workspace done`, each once it
-    /// is quiet. Tried at every look, which the host's quiet events wake.
-    tells: Mutex<Vec<Delivery>>,
 }
 
 impl Triggers {
@@ -46,7 +42,6 @@ impl Triggers {
             turns: Turns::default(),
             heard: Mutex::new(Vec::new()),
             forge: Mutex::new(Vec::new()),
-            tells: Mutex::new(Vec::new()),
         }
     }
 
@@ -63,32 +58,13 @@ impl Triggers {
         }
     }
 
-    /// Tell these agents, each once it is quiet.
-    pub fn tell(&self, deliveries: Vec<Delivery>) {
-        self.tells
+    /// A look at a pull request found these: the trigger thread gathers them.
+    pub(super) fn found(&self, seen: Vec<Observation>) {
+        self.forge
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .extend(deliveries);
+            .extend(seen);
         self.wake();
-    }
-
-    /// Type what can be typed now; keep what waits for a busy agent. An agent that ended, or
-    /// that cannot be typed into, is not told.
-    fn deliver(&self, host: &dyn pty_host::TerminalHost) {
-        let waiting =
-            std::mem::take(&mut *self.tells.lock().unwrap_or_else(PoisonError::into_inner));
-        let mut kept = Vec::new();
-        for delivery in waiting {
-            match deliver::try_deliver(host, &delivery) {
-                Tried::Delivered => {}
-                Tried::NotYet => kept.push(delivery),
-                Tried::Gone(why) => eprintln!("triggers: could not tell an agent: {why}"),
-            }
-        }
-        let mut tells = self.tells.lock().unwrap_or_else(PoisonError::into_inner);
-        // Anything asked for while this ran goes behind what is still waiting.
-        kept.append(&mut tells);
-        *tells = kept;
     }
 
     /// Look now rather than at the next tick.
@@ -117,14 +93,7 @@ pub(super) fn watch_pull_requests(home: &dyn Home, triggers: &Triggers, woken: &
             let now = clock::now().timestamp_millis();
             match watch::look_at_watched(store, &Looking::at(home), &git, &watched, now) {
                 Ok(seen) if seen.is_empty() => {}
-                Ok(seen) => {
-                    triggers
-                        .forge
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .extend(seen);
-                    triggers.wake();
-                }
+                Ok(seen) => triggers.found(seen),
                 Err(error) => eprintln!(
                     "triggers: cannot look at {}'s pull request {}: {}",
                     watched.workspace.name,
@@ -141,6 +110,8 @@ pub(super) fn look(home: &dyn Home, workflows: &Workflows, triggers: &Triggers, 
     // What the list looked like the last time round, so a trigger `ys` added, switched or
     // removed is shown without waiting for one to fire.
     let mut stamp = None;
+    // What agents did while nobody listened: the window closing, say, and the next opening.
+    let mut caught_up = false;
     while woken.wait(TICK) {
         // Git says what a worktree's HEAD is and whether it is clean. Without git nothing a
         // trigger starts could run anyway.
@@ -149,9 +120,17 @@ pub(super) fn look(home: &dyn Home, workflows: &Workflows, triggers: &Triggers, 
         };
         let now = clock::now().timestamp_millis();
         let mut changed = false;
-        triggers.deliver(home.terminals());
 
         let mut seen = Vec::new();
+        if !caught_up {
+            match sources::catch_up(store, &triggers.turns, &git, &home.terminals().list(), now) {
+                Ok(missed) => {
+                    seen.extend(missed);
+                    caught_up = true;
+                }
+                Err(error) => eprintln!("triggers: cannot catch up: {}", error.message),
+            }
+        }
         let heard = std::mem::take(
             &mut *triggers
                 .heard
@@ -225,6 +204,22 @@ pub(super) fn look(home: &dyn Home, workflows: &Workflows, triggers: &Triggers, 
 
         if changed {
             home.changed(Moved::Triggers);
+        }
+    }
+}
+
+/// Gather what a look at a pull request found once nobody was left to hear it. That look has
+/// already noted it as seen, so the next would not say it again.
+pub(super) fn gather_rest(home: &dyn Home, triggers: &Triggers) {
+    let rest = std::mem::take(
+        &mut *triggers
+            .forge
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner),
+    );
+    for observation in &rest {
+        if let Err(error) = fire::observe(home.store(), observation) {
+            eprintln!("triggers: cannot gather an event: {}", error.message);
         }
     }
 }

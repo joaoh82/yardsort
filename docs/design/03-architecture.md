@@ -588,14 +588,19 @@ template language is `template.rs`, both at the crate root.
 Migration 0019 adds runs: `test_runs` and `test_step_runs` as rows, `test_approvals` by content
 hash, and `project_test_env`. `smoke::runs::queue` is the one door, whoever asks; a file whose
 hash nobody approved is queued as `awaiting_approval`, and only the app moves it on.
-`smoke::runner` is a thread per run in the app, started by a driver the workflow driver's thread
-ticks under the same profile lock: it picks a free port, carries out setup, steps and teardown
+`smoke::runner` is a process per run, this executable started again with a flag (`smoke::apart`) by a
+driver the workflow driver's thread ticks under the same profile lock, so a run goes on when the
+window closes: it picks a free port, carries out setup, steps and teardown
 through `smoke::exec` (a process, a shell line, a server kept until the end, a wait, a request),
 writes each process's output to `test-runs/<run>/` under the data directory, and moves every
 step by a conditional row update so a cancel from `ys` is seen between steps and, while a step
 runs, every quarter second. `process.rs` is a child in a process group (Unix) or a job object
-(Windows), ended whole; the project setup command uses it too. A restart ends runs found running
-and kills the servers they left by pid and start time. `smoke::report` is the verdict in words,
+(Windows), ended whole; the project setup command uses it too. The process holds a lock file of its
+run, `run.lock` in the run's folder, for as long as it lives: a run found running whose lock nobody
+holds was interrupted, and the driver ends it and kills the servers it left by pid and start time.
+What a window shows of a run is read from its rows and output files (`smoke::progress`), whoever
+started it. A message for a busy agent waits in `waiting_messages` (migration 0051) and leaves it just
+before it is typed. `smoke::report` is the verdict in words,
 for `ys test wait` and, later, a workflow step. Browser steps are not run yet; see
 [32-smoke-tests](32-smoke-tests.md).
 
@@ -622,7 +627,8 @@ A run is rows, not a thread. `ys workflow run` queues one, after `workflow::runs
 checked everything; the app carries it out. `workflow::engine::advance` is a pure function from a
 run's rows and a view of the world to conditional step moves and effects. `workflow::driver::tick`
 applies them, on a thread that ticks every second and wakes when the host reports a session quiet or
-exited. `yardsort_core::drivers` owns that thread and those of smoke tests, schedules and triggers,
+exited. A quiet nobody was there to hear is not lost: the daemon remembers each session's last stretch
+of work (`SessionInfo::last_work`), for workflows and triggers alike. `yardsort_core::drivers` owns that thread and those of smoke tests, schedules and triggers,
 for whoever is their `Home`: today the app (`src-tauri/src/drivers.rs`), and see
 [53](53-runs-when-closed.md) for what comes next. The app holds `app.lock` in the data
 directory for as long as it runs (`presence`), which is how `ys` knows it is there and why only

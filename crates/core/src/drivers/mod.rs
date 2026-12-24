@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pty_host::{HostEvent, TerminalHost};
 
@@ -32,7 +32,6 @@ mod workflows;
 mod tests;
 
 pub use look::Looking;
-pub use smoke::SmokeTests;
 pub use triggers::Triggers;
 pub use workflows::{approval_code_for, remember_approval_code, Workflows};
 
@@ -88,10 +87,11 @@ pub enum Change {
 /// The threads, and the way to each. Dropped, they are told to end; [`Drivers::stop`] waits.
 pub struct Drivers {
     pub workflows: Arc<Workflows>,
-    pub smoke: Arc<SmokeTests>,
     pub triggers: Arc<Triggers>,
-    schedules: Arc<Wake>,
-    pull_requests: Arc<Wake>,
+    home: Arc<dyn Home>,
+    schedules: Wake,
+    pull_requests: Wake,
+    smoke_progress: Wake,
     stopping: Arc<AtomicBool>,
     threads: Mutex<Vec<JoinHandle<()>>>,
 }
@@ -112,24 +112,26 @@ impl Drivers {
         let (schedules_wake, schedules_woken) = bell();
         let (triggers_wake, triggers_woken) = bell();
         let (pulls_wake, pulls_woken) = bell();
+        let (progress_wake, progress_woken) = bell();
         let drivers = Self {
             workflows: Arc::new(Workflows::new(runs_wake)),
-            smoke: Arc::new(SmokeTests::new(Arc::clone(&home))),
             triggers: Arc::new(Triggers::new(triggers_wake)),
-            schedules: Arc::new(schedules_wake),
-            pull_requests: Arc::new(pulls_wake),
+            home: home.clone(),
+            schedules: schedules_wake,
+            pull_requests: pulls_wake,
+            smoke_progress: progress_wake,
             stopping,
             threads: Mutex::new(Vec::new()),
         };
 
         // Smoke test runs are started from the workflows' own ticks.
-        let (at, runs, tests) = (
-            home.clone(),
-            drivers.workflows.clone(),
-            drivers.smoke.clone(),
-        );
+        let (at, runs) = (home.clone(), drivers.workflows.clone());
         drivers.spawn("workflows", move || {
-            workflows::drive(&at, &runs, &tests, &runs_woken)
+            workflows::drive(&at, &runs, &runs_woken)
+        });
+        let at = home.clone();
+        drivers.spawn("smoke-progress", move || {
+            smoke::watch(&*at, &progress_woken)
         });
         let (at, runs) = (home.clone(), drivers.workflows.clone());
         drivers.spawn("schedules", move || {
@@ -179,17 +181,36 @@ impl Drivers {
         self.schedules.wake();
         self.triggers.wake();
         self.pull_requests.wake();
+        self.smoke_progress.wake();
     }
 
-    /// Stop looking, and wait for each thread to end the pass it is in. A smoke test under way is
-    /// not waited for: it goes with this process.
+    /// Stop looking, and wait for each thread to end the pass it is in, so that whoever has the
+    /// profile next finds nothing half done. A smoke test under way goes on in its own process.
     pub fn stop(&self) {
+        self.stop_within(Duration::MAX);
+    }
+
+    /// [`Drivers::stop`], for a program that cannot wait on a slow forge to end. False when a
+    /// thread was still at work after `limit`: it goes on until this process ends.
+    pub fn stop_within(&self, limit: Duration) -> bool {
+        let asked = Instant::now();
         self.tell_to_stop();
         let threads =
             std::mem::take(&mut *self.threads.lock().unwrap_or_else(PoisonError::into_inner));
+        let mut all = true;
         for thread in threads {
-            let _ = thread.join();
+            while !thread.is_finished() && asked.elapsed() < limit {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            if thread.is_finished() {
+                let _ = thread.join();
+            } else {
+                all = false;
+            }
         }
+        // A look at a pull request can end after the pass that would have heard of it.
+        triggers::gather_rest(&*self.home, &self.triggers);
+        all
     }
 }
 

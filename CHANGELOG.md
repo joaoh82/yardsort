@@ -3,6 +3,16 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
+## 0.46.0
+
+- **A smoke test goes on when you close Yardsort.** Each run is a process of its own, so closing the
+  window, a crash or a restart no longer ends it, and Yardsort shows how it went when you open it
+  again. An update on Windows still ends one. See [Smoke tests](docs/guide/smoke-tests.md).
+- **Nothing is missed while Yardsort is closed for a moment.** An agent that finishes its work then is
+  noticed when Yardsort opens, by the workflow waiting for it and by triggers, whether or not its
+  harness reports turns. A test result waiting for a busy agent is typed once the agent is quiet, even
+  if Yardsort was closed in between.
+
 ## 0.44.0
 
 - **Your computer stays reachable when you close Yardsort.** Your phone and other computers can go on

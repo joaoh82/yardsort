@@ -4827,7 +4827,7 @@ fn carry_out_test_runs(fx: &Fixture) {
         source: EnvSource::Process,
         warning: None,
     });
-    let driver = yardsort_core::smoke::runner::Driver::new(std::sync::Arc::new(|_| {}));
+    let driver = yardsort_core::smoke::runner::Driver::in_this_process();
     driver.tick(&store, &fx.data_dir, &env).unwrap();
     driver.join();
 }

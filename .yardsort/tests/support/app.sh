@@ -31,7 +31,7 @@ BROWSER
   if [ -x "$app/loginshell" ]; then export SHELL="$app/loginshell"; fi
 }
 
-# On this profile: the daemon and the keeper too, which are the same program.
+# On this profile: the daemon, the keeper and a smoke test's run too, which are the same program.
 everything() {
   for pid in $(pgrep -x yardsort); do
     if grep -qz "^YARDSORT_DATA_DIR=$profile\$" "/proc/$pid/environ" 2>/dev/null; then echo "$pid"; fi
@@ -40,7 +40,8 @@ everything() {
 
 copies() {
   for pid in $(everything); do
-    if ! grep -qz -e --yardsort-daemon -e --yardsort-keeper "/proc/$pid/cmdline" 2>/dev/null; then
+    if ! grep -qz -e --yardsort-daemon -e --yardsort-keeper -e --yardsort-test-run \
+      "/proc/$pid/cmdline" 2>/dev/null; then
       echo "$pid"
     fi
   done

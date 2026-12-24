@@ -58,6 +58,7 @@ mod workspaces {
 pub use yardsort_core::activity::hook::run_hook_and_exit_if_asked;
 pub use yardsort_core::daemon::run_daemon_and_exit_if_asked;
 pub use yardsort_core::env::print_env_and_exit_if_asked;
+pub use yardsort_core::smoke::run_and_exit_if_asked as run_smoke_test_and_exit_if_asked;
 
 /// Be this profile's keeper and never return, when asked to: see [`remote_host::keeper`].
 pub fn run_keeper_and_exit_if_asked() {
@@ -476,6 +477,7 @@ pub fn run() {
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 dashboard::leaving(app);
+                drivers::stop(app);
                 one_copy::leaving();
             }
             // A start that failed has no window left, only its dialog. Stay until it is closed.

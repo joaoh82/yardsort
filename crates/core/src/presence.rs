@@ -88,6 +88,17 @@ pub fn wait_alone(path: &Path) -> std::io::Result<File> {
     Ok(file)
 }
 
+/// Have `path` for this process alone, for as long as what is returned is kept. `Ok(None)` when
+/// another already does.
+pub fn try_alone(path: &Path) -> std::io::Result<Option<File>> {
+    let file = open(path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(error),
+    }
+}
+
 fn wait(file: &File) -> std::io::Result<()> {
     loop {
         match file.lock() {

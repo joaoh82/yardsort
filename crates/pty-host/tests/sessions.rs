@@ -377,7 +377,9 @@ fn a_burst_of_output_is_reported_as_busy_then_quiet() {
     assert!(seen.len() >= 4, "{seen:?}");
     assert_eq!(seen[0], "busy");
     assert!(seen.windows(2).all(|pair| pair[0] != pair[1]), "{seen:?}");
-    assert!(!host.info(&session.id).unwrap().busy);
+    let info = host.info(&session.id).unwrap();
+    assert!(!info.busy);
+    assert_eq!(info.last_work, None, "a line or two is not work");
 }
 
 #[test]
@@ -388,7 +390,8 @@ fn a_session_says_how_long_its_burst_of_output_has_lasted() {
         PtyHost::new(Arc::new(move |event| {
             let _ = tx.lock().unwrap().send(event);
         }))
-        .with_quiet_after(Duration::from_millis(1_500)),
+        .with_quiet_after(Duration::from_millis(1_500))
+        .with_work_after(Duration::from_millis(1_000)),
     );
     // Keep printing — never quiet for as long as the quiet period — for a few seconds, then stop.
     let script = if cfg!(windows) {
@@ -417,14 +420,25 @@ fn a_session_says_how_long_its_burst_of_output_has_lasted() {
         info.busy_ms
     );
 
-    loop {
-        if let HostEvent::Quiet { .. } = next(&events) {
-            break;
+    assert_eq!(info.last_work, None, "its first burst is not over");
+
+    let lasted = loop {
+        if let HostEvent::Quiet { busy_ms, .. } = next(&events) {
+            break busy_ms;
         }
-    }
+    };
     let info = host.info(&session.id).unwrap();
     assert!(!info.busy);
     assert_eq!(info.busy_ms, 0, "a quiet session has no burst to time");
+    let work = info
+        .last_work
+        .expect("what the event said, for one who missed it");
+    assert_eq!(work.busy_ms, lasted);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    let ago = now.as_millis() as i64 - work.quiet_at;
+    assert!((0..5_000).contains(&ago), "told just now: {ago} ms ago");
 }
 
 #[test]

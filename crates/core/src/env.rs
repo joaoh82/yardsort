@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 
 /// Makes this executable print its environment and exit. See [`print_env_and_exit_if_asked`].
@@ -16,7 +16,7 @@ const PRINT_ENV_FLAG: &str = "--yardsort-print-env";
 const BEGIN: &[u8] = b"\0YARDSORT-ENV-BEGIN\0";
 const END: &[u8] = b"\0YARDSORT-ENV-END\0";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum EnvSource {
     /// Captured from the user's login shell.
@@ -25,7 +25,7 @@ pub enum EnvSource {
     Process,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShellEnv {
     pub vars: BTreeMap<String, String>,
     pub source: EnvSource,

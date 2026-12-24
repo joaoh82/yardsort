@@ -200,6 +200,9 @@ pub(crate) async fn restart(app: &AppHandle) -> IpcResult<()> {
     crate::dashboard::stop_before_restart(app).await;
     // The new copy takes over from this one, and starts a keeper of its own.
     crate::keeper::stop();
+    // Off this thread, which is the async runtime's: a pass can take seconds to end.
+    let drives = app.clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::drivers::stop(&drives)).await;
     crate::one_copy::leaving();
     #[cfg(target_os = "linux")]
     if let Some(appimage) = app.env().appimage.clone() {

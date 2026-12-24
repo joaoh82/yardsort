@@ -34,9 +34,6 @@ pub const MAX_BODY_BYTES: usize = 256 * 1024;
 /// How often a running process is looked at: for its exit, the stop signal and its output.
 const POLL: Duration = Duration::from_millis(100);
 
-/// How often the window is told that a step's output grew, at most.
-const OUTPUT_NOTICE_EVERY: Duration = Duration::from_millis(500);
-
 /// Why a step should stop before it is done.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop {
@@ -59,8 +56,6 @@ pub fn output_cap_words() -> String {
 pub trait Watch {
     /// Whether to stop now, and why.
     fn stop(&self) -> Option<Stop>;
-    /// A step's output file grew: whoever shows it should look again.
-    fn output_grew(&self, step_id: &str);
     /// A `browser` step just launched its browser: its pid and start fingerprint, so a restart
     /// after a crash can kill it. Recorded on the step at once, not kept for the step's end,
     /// since the browser outlives the app on Unix. Does nothing by default.
@@ -378,6 +373,11 @@ impl Files {
     }
 }
 
+/// How much a step's processes have written so far: its stdout and its stderr file.
+pub(super) fn written(output_dir: &Path, step_id: &str) -> (u64, u64) {
+    Files::for_step(output_dir, step_id).size()
+}
+
 /// How a process came to its end.
 enum Waited {
     Exited(std::process::ExitStatus),
@@ -387,24 +387,16 @@ enum Waited {
 }
 
 /// Wait for a process, looking at it every [`POLL`]: its exit, the deadline, the stop signal
-/// and its output. It is killed, with everything it started, when it must stop.
+/// and how much it wrote. It is killed, with everything it started, when it must stop.
 fn wait_for_process(
     group: &mut Group,
     deadline: Option<Instant>,
     watch: &dyn Watch,
-    step_id: &str,
     files: &Files,
 ) -> Waited {
-    let mut last_size = files.size();
-    let mut last_notice = Instant::now();
     loop {
         match group.try_wait() {
-            Ok(Some(status)) => {
-                if files.size() != last_size {
-                    watch.output_grew(step_id);
-                }
-                return Waited::Exited(status);
-            }
+            Ok(Some(status)) => return Waited::Exited(status),
             Ok(None) => {}
             Err(_) => return Waited::Exited(Default::default()),
         }
@@ -420,11 +412,6 @@ fn wait_for_process(
         if size.0 > MAX_OUTPUT_BYTES || size.1 > MAX_OUTPUT_BYTES {
             group.kill_tree();
             return Waited::OutputCapped;
-        }
-        if size != last_size && last_notice.elapsed() >= OUTPUT_NOTICE_EVERY {
-            last_size = size;
-            last_notice = Instant::now();
-            watch.output_grew(step_id);
         }
         std::thread::sleep(POLL);
     }
@@ -470,7 +457,6 @@ pub fn carry_out(
                 stdin.as_deref(),
                 timeout(*timeout_secs),
                 watch,
-                step_id,
                 &files,
                 &rendered(expect, ctx.vars),
             )
@@ -502,7 +488,6 @@ pub fn carry_out(
                 None,
                 timeout(*timeout_secs),
                 watch,
-                step_id,
                 &files,
                 &rendered(expect, ctx.vars),
             )
@@ -679,7 +664,6 @@ fn run_process(
     stdin: Option<&str>,
     timeout_secs: u64,
     watch: &dyn Watch,
-    step_id: &str,
     files: &Files,
     expect: &ProcessExpect,
 ) -> StepEnd {
@@ -706,7 +690,7 @@ fn run_process(
     }
     let outputs = files.outputs();
     let deadline = Instant::now() + Duration::from_secs(timeout_secs);
-    match wait_for_process(&mut group, Some(deadline), watch, step_id, files) {
+    match wait_for_process(&mut group, Some(deadline), watch, files) {
         Waited::Exited(status) => {
             let exit = status.code().map(i64::from);
             let notes = check_process(expect, &status, files);
@@ -983,7 +967,7 @@ fn command_once(
         Ok(group) => group,
         Err(error) => return Once::Broken(format!("`{program}` could not start: {error}")),
     };
-    match wait_for_process(&mut group, Some(deadline), watch, step_id, &files) {
+    match wait_for_process(&mut group, Some(deadline), watch, &files) {
         Waited::Exited(status) if status.success() => Once::Ready,
         Waited::Exited(status) => Once::NotYet(format!("it exited with {status}")),
         Waited::TimedOut => Once::NotYet("it was still running at the limit".to_owned()),

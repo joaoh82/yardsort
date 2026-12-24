@@ -1191,6 +1191,7 @@ impl Hands for Talks {
             busy: false,
             busy_ms: 0,
             idle_ms: 0,
+            last_work: None,
         })
     }
 
@@ -1716,6 +1717,7 @@ impl Hands for SlowTalk {
             busy: false,
             busy_ms: 0,
             idle_ms: 0,
+            last_work: None,
         })
     }
 
@@ -2300,6 +2302,8 @@ struct QuietHost {
     pastes: Mutex<Vec<String>>,
     /// The next paste is refused because someone else holds the session.
     hold: AtomicBool,
+    /// What the host remembers of the session's last stretch of work.
+    last_work: Mutex<Option<pty_host::Work>>,
 }
 
 impl QuietHost {
@@ -2307,6 +2311,7 @@ impl QuietHost {
         Self {
             pastes: Mutex::new(Vec::new()),
             hold: AtomicBool::new(false),
+            last_work: Mutex::default(),
         }
     }
 
@@ -2326,6 +2331,7 @@ impl QuietHost {
             busy: false,
             busy_ms: 0,
             idle_ms: 1_000,
+            last_work: None,
         }
     }
 }
@@ -2364,7 +2370,10 @@ impl pty_host::TerminalHost for QuietHost {
     }
     fn info(&self, id: &pty_host::SessionId) -> pty_host::Result<SessionInfo> {
         if id.0 == "pty-9" {
-            Ok(Self::session())
+            Ok(SessionInfo {
+                last_work: *self.last_work.lock().unwrap(),
+                ..Self::session()
+            })
         } else {
             Err(pty_host::HostError::UnknownSession(id.clone()))
         }
@@ -2453,6 +2462,55 @@ fn quiet(driver: &Driver) {
         id: pty_host::SessionId("pty-9".into()),
         busy_ms: 1,
     });
+}
+
+/// The agent finishes as one program lets the profile go and the next has not begun to listen:
+/// nobody hears it go quiet, and its harness reports nothing.
+#[test]
+fn an_agent_that_settled_while_nobody_listened_is_known_from_the_host() {
+    let (_dir, store, run) = clarify_run(
+        r#"id: clarify
+name: Wait
+version: 1
+trigger:
+  kind: manual
+steps:
+  - id: start
+    action: start_session
+    harness: claude
+    prompt: Do the work.
+  - id: done
+    needs: [start]
+    action: wait_session
+    session: "{{ steps.start.session }}"
+    until: settled
+"#,
+    );
+    let host = QuietHost::new();
+    let hands = Asking::new();
+    let work = |busy_ms, quiet_at| {
+        *host.last_work.lock().unwrap() = Some(pty_host::Work { busy_ms, quiet_at });
+    };
+    // From before the step: a session that was used already.
+    work(20_000, now_ms() - 60_000);
+    Driver::default()
+        .tick(&store, &host, &hands, &git())
+        .unwrap();
+    assert_eq!(step(&store, &run, "done").status, "waiting");
+
+    let next = Driver::default();
+    next.tick(&store, &host, &hands, &git()).unwrap();
+    assert_eq!(step(&store, &run, "done").status, "waiting", "not yet");
+    work(500, now_ms() + 1);
+    next.tick(&store, &host, &hands, &git()).unwrap();
+    assert_eq!(
+        step(&store, &run, "done").status,
+        "waiting",
+        "an echo is not work"
+    );
+    work(20_000, now_ms() + 1);
+    next.tick(&store, &host, &hands, &git()).unwrap();
+    assert_eq!(step(&store, &run, "done").status, "succeeded");
 }
 
 #[test]

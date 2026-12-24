@@ -14,28 +14,40 @@ commands behind the views stay where they are. That is less than 52 §5 guessed.
 
 `remote_host::windowless` has the rest: the store, the settings, the login environment, the daemon and its events.
 
-## 2 · What does not survive a change of hands today
+## 2 · What does not survive a change of hands
+
+As it was before slice 2, which built the last column.
 
 The window and the keeper take turns with a profile, so whatever one is doing, the other must be able to go on
 with. Opening Yardsort must never spoil a run.
 
-| What                                           | When its process goes                                                                 | What this plan does                                                                         |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| A workflow run                                 | Carries on: it is rows, and the next process reads them                               | Nothing more                                                                                |
-| A workflow step being done, as an agent starts | Fails, rather than being done twice                                                   | The one that lets go finishes the pass it is in first                                       |
-| An agent that went quiet during the change     | Missed, unless its harness reports turns: the quiet is an event nobody heard          | The daemon says how long a session's last burst was, and the next process asks as it starts |
-| A one-time approval code                       | Replaced, as it was only in memory, and told of again                                 | The same                                                                                    |
-| A smoke test                                   | Ended as interrupted: it is a thread in the process, and its servers are its children | A process of its own for each run (section 3)                                               |
-| A result waiting to be typed into a busy agent | Lost                                                                                  | Kept in the store                                                                           |
+| What                                           | When its process goes                                                                 | What this plan does                                                                    |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| A workflow run                                 | Carries on: it is rows, and the next process reads them                               | Nothing more                                                                           |
+| A workflow step being done, as an agent starts | Fails, rather than being done twice                                                   | The one that lets go finishes the pass it is in first                                  |
+| An agent that went quiet during the change     | Missed, unless its harness reports turns: the quiet is an event nobody heard          | The daemon says when a session's last stretch of work ended, and the next process asks |
+| A one-time approval code                       | Replaced, as it was only in memory, and told of again                                 | The same                                                                               |
+| A smoke test                                   | Ended as interrupted: it is a thread in the process, and its servers are its children | A process of its own for each run (section 3)                                          |
+| A result waiting to be typed into a busy agent | Lost                                                                                  | Kept in the store                                                                      |
 
 ## 3 · A smoke test in a process of its own
 
 The app's executable re-run with a flag, as the daemon and the keeper are; `yardsort-host` does the same with its
-own. It opens the store itself, as a run's thread does today, and holds a lock file of its run for as long as it
+own. It opens the store itself, as a run's thread did, and holds a lock file of its run for as long as it
 lives. Whoever has the profile starts it, and tells the window of its progress from the rows and the output files.
 
-`recover` then ends only a run whose lock nobody holds. So a test goes on when the window closes, which it does not
-today, and when it opens. On Windows the servers it starts are in its job object, not the window's.
+Only a run whose lock nobody holds is ended as interrupted, and that is looked for at every tick, not once at the
+start. So a test goes on when the window closes, and when it opens. On Windows the servers it starts are in its job
+object, not the window's.
+
+As built:
+
+- The login environment goes to the process over its standard input: it holds the user's own variables, and any
+  program can read another's arguments.
+- The process refuses to run for another version than its own. An update may have replaced the executable, and the new
+  one would bring the database up to date under a window that cannot read it then.
+- A run whose process cannot be started, or ends without taking it, is carried out on a thread, as every run once was.
+- On Windows the installer ends every process of the executable it replaces, so an update there ends a run.
 
 ## 4 · Who drives
 
@@ -70,7 +82,9 @@ and triggers stay on.
    changed and what to tell. The app uses it and behaves as before. **Built**: `yardsort_core::drivers`, whose
    `Home` the app is in `src-tauri/src/drivers.rs`.
 2. **Nothing lost in the change of hands.** The table in section 2: the test's own process, the daemon's last burst,
-   results kept in the store, and letting go between passes.
+   results kept in the store, and letting go between passes. **Built.** A pass that a slow forge holds up is given five
+   seconds as the window closes. The daemon has to be of this version to remember a session's last work: one an
+   update left running does not, and is then as before.
 3. **The keeper and the host drive.** `ys` queues for them, a phone approves and answers, the host's command, and the
    desktop notification.
 4. **The switch**, the start at login, the closing question, the guides, and a smoke test that closes the window in the

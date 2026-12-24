@@ -468,8 +468,8 @@ fn running_agents(
 #[tauri::command]
 #[specta::specta]
 pub async fn trigger_tell_agents(app: AppHandle, session_ids: Vec<String>) -> IpcResult<u32> {
-    let deliveries = blocking(app.clone(), move |state| {
-        let mut deliveries = Vec::new();
+    let count = blocking(app.clone(), move |state| {
+        let mut count = 0;
         for id in &session_ids {
             let Some(session) = state.store.session(id)? else {
                 continue;
@@ -477,23 +477,19 @@ pub async fn trigger_tell_agents(app: AppHandle, session_ids: Vec<String>) -> Ip
             let (true, Some(pty)) = (session.running, session.pty_session_id) else {
                 continue;
             };
-            deliveries.push(Delivery {
-                run_id: String::new(),
+            state.store.keep_waiting(&Delivery {
+                run_id: None,
                 session_id: pty,
                 text: DONE_SECTION.to_owned(),
-            });
+            })?;
+            count += 1;
         }
-        Ok(deliveries)
+        Ok(count)
     })
     .await?;
-    let count = deliveries.len() as u32;
-    let drivers = crate::drivers::of(&app).ok_or_else(|| {
-        IpcError::new(
-            "triggers_elsewhere",
-            "Another Yardsort on this profile listens for triggers; tell the agent from there.",
-        )
-    })?;
-    drivers.triggers.tell(deliveries);
+    if let Some(drivers) = crate::drivers::of(&app) {
+        drivers.workflows.wake();
+    }
     Ok(count)
 }
 

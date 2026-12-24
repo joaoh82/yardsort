@@ -323,7 +323,14 @@ pub fn spawn_detached(
     command: &mut std::process::Command,
     log_path: &Path,
 ) -> std::io::Result<std::process::Child> {
-    command.stdin(std::process::Stdio::null());
+    spawn_apart(command.stdin(std::process::Stdio::null()), log_path)
+}
+
+/// [`spawn_detached`], with whatever the caller gives it to read.
+pub(crate) fn spawn_apart(
+    command: &mut std::process::Command,
+    log_path: &Path,
+) -> std::io::Result<std::process::Child> {
     // A process with no terminal has nowhere to complain to, so it is given a log. Handing the
     // child the file is simpler than having it reopen its own output, and works the same on
     // every platform. A daemon started by hand keeps the terminal it was started from.

@@ -766,8 +766,9 @@ artifact in the same change as the decision, or in the same change as sending th
 back, so a restart does not write it later. A loop's attempt count is kept, and a
 rewind that already happened is not applied again. The
 one-time approval code is replaced, because it was only in memory, and you are told. Wrong
-tries are kept: five of them stay locked until **Show a new code**. An agent that settled while Yardsort was
-closed is only noticed if its harness reported the finished turn.
+tries are kept: five of them stay locked until **Show a new code**. An agent that finished its work while
+Yardsort was closed is noticed when you open it, and the run goes on from there. A smoke test the
+workflow started [goes on meanwhile](smoke-tests.md#running-a-test).
 
 ## Requesting a code review
 

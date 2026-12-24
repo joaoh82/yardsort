@@ -693,7 +693,6 @@ pub async fn test_run_send(
     run_id: String,
     session_id: String,
 ) -> IpcResult<TestSent> {
-    let handle = app.clone();
     blocking(app, move |state| {
         let row = run_row(&state.store, &run_id)?;
         if !row.ended() {
@@ -704,20 +703,15 @@ pub async fn test_run_send(
         }
         let steps = state.store.test_steps(&row.id)?;
         let delivery = Delivery {
-            run_id: row.id.clone(),
+            run_id: Some(row.id.clone()),
             session_id,
             text: report::for_agent(&row, &steps),
         };
         match try_deliver(state.host.as_ref(), &delivery) {
             Tried::Delivered => Ok(TestSent { delivered: true }),
             Tried::NotYet => {
-                let drivers = crate::drivers::of(&handle).ok_or_else(|| {
-                    IpcError::new(
-                        "test_runner_absent",
-                        "Another Yardsort on this profile carries runs out; send it from there.",
-                    )
-                })?;
-                drivers.smoke.later(delivery);
+                // Typed once the agent is quiet, by whoever has the profile then.
+                state.store.keep_waiting(&delivery)?;
                 Ok(TestSent { delivered: false })
             }
             Tried::Gone(why) => Err(IpcError::new("test_send_session", why)),

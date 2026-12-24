@@ -9,10 +9,11 @@ use std::time::{Duration, Instant};
 
 use pty_host::{HostEvent, SessionInfo, TermSize};
 
-use super::{git, Change, Home, SmokeTests, Wake, Woken, TICK};
+use super::{git, smoke, Change, Home, Wake, Woken, TICK};
 use crate::activity::LaunchedBy;
 use crate::forge::Gh;
 use crate::launch::{HarnessRequest, Launch, Launcher};
+use crate::smoke::runner;
 use crate::store::{Store, StoreResult};
 use crate::usage::logs::Sources;
 use crate::workflow::driver::{self, BranchPr, Conversation, Hands, OpenPr, PrAsk};
@@ -87,12 +88,8 @@ impl Workflows {
     }
 }
 
-pub(super) fn drive(
-    home: &Arc<dyn Home>,
-    workflows: &Workflows,
-    smoke: &SmokeTests,
-    woken: &Woken,
-) {
+pub(super) fn drive(home: &Arc<dyn Home>, workflows: &Workflows, woken: &Woken) {
+    let tests = runner::Driver::new();
     // The user's folder as last seen. A file changed outside the window — `ys workflow save`
     // from the Floor Manager, say — is shown without waiting for a run to move.
     let mut folder = None;
@@ -115,7 +112,7 @@ pub(super) fn drive(
             Ok(false) => {}
             Err(error) => eprintln!("workflows: cannot read runs: {}", error.message),
         }
-        smoke.tick(&**home);
+        smoke::tick(&**home, &tests);
     }
 }
 

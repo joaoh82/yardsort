@@ -60,6 +60,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0048_triggers_go_with_their_workspace.sql"),
     include_str!("../migrations/0049_session_instructions.sql"),
     include_str!("../migrations/0050_one_sign_in.sql"),
+    include_str!("../migrations/0051_waiting_messages.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -749,6 +750,8 @@ pub use pr_watches::*;
 
 mod triggers;
 pub use triggers::*;
+
+mod waiting;
 
 mod sync;
 pub use sync::*;
@@ -2924,6 +2927,20 @@ impl Store {
             )
             .optional()?
             .is_some())
+    }
+
+    /// When the agent in a terminal last reported a finished turn, for harnesses that report
+    /// turns: surer than any quiet.
+    pub fn turn_completed_at(&self, pty_id: &str) -> StoreResult<Option<i64>> {
+        let Some(run) = self.run_by_pty(pty_id)? else {
+            return Ok(None);
+        };
+        Ok(self
+            .events_of_kinds(&run.workspace_id, &["turn.completed"])?
+            .into_iter()
+            .filter(|event| event.run_id.as_deref() == Some(run.id.as_str()))
+            .map(|event| event.received_at)
+            .max())
     }
 
     /// A workspace's events of the given kinds, oldest first. For a join that reads one or
@@ -6870,9 +6887,10 @@ steps:
             // 0043 sync's three empty tables, 0044 six nullable columns to memory entries,
             // 0045 an empty table of other hosts' workspaces, 0046 an empty table of
             // notifications, 0047 a nullable email to the Remote sign-ins, 0048 a SQL
-            // trigger that removes a deleted workspace's triggers, and 0049 a column with a
-            // default to sessions.
-            assert_eq!(MIGRATIONS.len(), 50);
+            // trigger that removes a deleted workspace's triggers, 0049 a column with a default
+            // to sessions, 0050 Remote's own columns for one sign-in, and 0051 an empty table of
+            // messages waiting for a busy agent.
+            assert_eq!(MIGRATIONS.len(), 51);
             upgrade(&mut conn, &MIGRATIONS[..30], None).unwrap();
             conn.execute(
                 "INSERT INTO workflow_runs
@@ -6979,9 +6997,10 @@ steps:
             // 0043 sync's three empty tables, 0044 six nullable columns to memory entries,
             // 0045 an empty table of other hosts' workspaces, 0046 an empty table of
             // notifications, 0047 a nullable email to the Remote sign-ins, 0048 a SQL
-            // trigger that removes a deleted workspace's triggers, and 0049 a column with a
-            // default to sessions.
-            assert_eq!(MIGRATIONS.len(), 50);
+            // trigger that removes a deleted workspace's triggers, 0049 a column with a default
+            // to sessions, 0050 Remote's own columns for one sign-in, and 0051 an empty table of
+            // messages waiting for a busy agent.
+            assert_eq!(MIGRATIONS.len(), 51);
             upgrade(&mut conn, &MIGRATIONS[..31], None).unwrap();
             conn.execute(
                 "INSERT INTO workflow_runs

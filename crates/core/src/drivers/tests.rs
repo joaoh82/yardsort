@@ -203,6 +203,68 @@ fn a_trigger_hears_its_event_and_its_run_is_carried_out() {
     assert!(home.heard(&Change::Triggers));
 }
 
+/// A look at a pull request can end after the last pass of the thread that would have heard of it.
+#[test]
+fn what_was_found_as_they_stopped_is_gathered_before_they_are_gone() {
+    let home = Alone::new();
+    let store = &home.fx.store;
+    let workspace = &home.fx.workspace.id;
+    let now = crate::store::now_ms();
+    trigger::add(
+        store,
+        &home.fx.data_dir,
+        &Accepting::default(),
+        &Draft {
+            name: None,
+            preset: None,
+            workspace_id: workspace,
+            session_id: None,
+            events: &[TriggerEvent::PrMerged],
+            filters: &Filters::default(),
+            target: ScheduleTarget::Workflow,
+            target_id: "ping",
+            inputs: &BTreeMap::new(),
+            quiet_ms: 0,
+            cap: trigger::DEFAULT_CAP,
+            notify: ScheduleNotify::default(),
+        },
+        "app",
+        now - 1_000,
+    )
+    .unwrap();
+    let first = Drivers::start(home.clone());
+    first.tell_to_stop();
+    until("its threads to end", || {
+        let threads = first.threads.lock().unwrap();
+        threads.iter().all(JoinHandle::is_finished)
+    });
+    first.triggers.found(vec![trigger::fire::Observation {
+        event: TriggerEvent::PrMerged,
+        workspace_id: workspace.clone(),
+        session_id: None,
+        terminal: None,
+        agent_run: None,
+        at: now,
+        facts: BTreeMap::from([
+            ("url".into(), "https://forge.test/app/pull/7".into()),
+            ("number".into(), "7".into()),
+        ]),
+        depth: 0,
+        target_id: None,
+        status: None,
+        post: None,
+        tracked: None,
+    }]);
+    first.stop();
+    assert!(store.workflow_runs(None, 10).unwrap().is_empty());
+
+    let second = Drivers::start(home.clone());
+    until("its run", || {
+        !store.workflow_runs(None, 10).unwrap().is_empty()
+    });
+    second.stop();
+}
+
 #[test]
 fn nothing_is_carried_out_once_they_are_stopped_and_the_next_to_start_takes_it_up() {
     let home = Alone::new();

@@ -45,10 +45,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 pub use control::{Controller, Holds, Lease, LeaseRef, TakeOver};
-use session::Session;
+use session::{Pace, Session};
 pub use types::{
     AttachmentId, ExitInfo, HostError, HostEvent, LaunchPlan, Numbered, OutputSeq, PendingPrompt,
-    Result, SessionId, SessionInfo, SessionState, TermSize,
+    Result, SessionId, SessionInfo, SessionState, TermSize, Work,
 };
 
 /// Receives a session's output: first one snapshot, then live batches. Return `false` to detach.
@@ -69,10 +69,14 @@ pub type EventSink = Arc<dyn Fn(HostEvent) + Send + Sync>;
 /// silence really does mean "waiting for you".
 pub const DEFAULT_QUIET_AFTER: Duration = Duration::from_secs(3);
 
+/// How long a burst of output must last to be remembered as work ([`SessionInfo::last_work`]).
+/// Less is the echo of a keystroke or of a paste, or a program repainting itself.
+pub const DEFAULT_WORK_AFTER: Duration = Duration::from_secs(8);
+
 pub struct PtyHost {
     sessions: Mutex<HashMap<SessionId, Arc<Session>>>,
     events: EventSink,
-    quiet_after: Duration,
+    pace: Pace,
     holds: Holds,
 }
 
@@ -81,14 +85,24 @@ impl PtyHost {
         Self {
             sessions: Mutex::new(HashMap::new()),
             events,
-            quiet_after: DEFAULT_QUIET_AFTER,
+            pace: Pace {
+                quiet_after: DEFAULT_QUIET_AFTER,
+                work_after: DEFAULT_WORK_AFTER,
+            },
             holds: Holds::default(),
         }
     }
 
     /// Use a different quiet period for sessions spawned from now on.
     pub fn with_quiet_after(mut self, quiet_after: Duration) -> Self {
-        self.quiet_after = quiet_after;
+        self.pace.quiet_after = quiet_after;
+        self
+    }
+
+    /// Remember shorter bursts as work in sessions spawned from now on: a test's, whose agents
+    /// do not print for eight seconds.
+    pub fn with_work_after(mut self, work_after: Duration) -> Self {
+        self.pace.work_after = work_after;
         self
     }
 
@@ -102,7 +116,7 @@ impl PtyHost {
     /// Start `plan.program` in a new PTY.
     pub fn spawn(&self, plan: LaunchPlan) -> Result<SessionInfo> {
         let pending = plan.prompt.clone();
-        let session = Session::spawn(plan, Arc::clone(&self.events), self.quiet_after, self.holds)?;
+        let session = Session::spawn(plan, Arc::clone(&self.events), self.pace, self.holds)?;
         let info = session.info();
         self.lock().insert(info.id.clone(), Arc::clone(&session));
         // Delivery runs here rather than in the client, so the message still arrives if whoever

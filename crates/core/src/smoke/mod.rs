@@ -8,12 +8,14 @@
 //! the runner's business, and a file from a repository never runs without the user having seen
 //! it. See `docs/design/32-smoke-tests.md`.
 
+mod apart;
 pub mod browser;
 pub mod describe;
 mod parse;
 
 pub mod deliver;
 pub mod exec;
+pub mod progress;
 pub mod report;
 pub mod runner;
 pub mod runs;
@@ -26,6 +28,7 @@ use serde::Serialize;
 use specta::Type;
 
 pub use crate::yaml::{Invalid, Problem};
+pub use apart::run_and_exit_if_asked;
 pub use parse::{is_env_name, parse};
 
 /// The schema version this build reads. A file asking for a later one is listed, not run.

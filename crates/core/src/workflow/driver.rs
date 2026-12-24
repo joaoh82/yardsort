@@ -572,9 +572,9 @@ enum Open {
     Found(PrFacts),
 }
 
-/// When each session last went quiet after real work, from the host's events. Kept in memory:
-/// after a restart, a session that settled while nobody watched is known by the turn it
-/// reported, when its harness reports turns.
+/// When each session last went quiet after real work, from the host's events. Kept in memory: one
+/// that settled while nobody watched is known by what the host remembers of it
+/// ([`SessionInfo::last_work`]), and by the turn it reported, when its harness reports turns.
 #[derive(Debug)]
 struct Settled {
     threshold_ms: u32,
@@ -603,6 +603,13 @@ impl Settled {
             HostEvent::Exited { .. } => true,
             HostEvent::Busy { .. } => false,
         }
+    }
+
+    /// When the host says it last did, whether or not this driver was there to hear it.
+    fn remembered(&self, info: &SessionInfo) -> Option<i64> {
+        info.last_work
+            .filter(|work| work.busy_ms >= self.threshold_ms)
+            .map(|work| work.quiet_at)
     }
 
     fn get(&self, pty_id: &str) -> Option<i64> {
@@ -1545,7 +1552,8 @@ impl World for Seen<'_> {
                 .driver
                 .settled
                 .get(pty_id)
-                .max(self.turn_completed_at(pty_id)),
+                .max(self.driver.settled.remembered(&info))
+                .max(self.store.turn_completed_at(pty_id).ok().flatten()),
         }
     }
 
@@ -2184,21 +2192,6 @@ fn live_terminal(host: &dyn TerminalHost, workspace_id: &str, record: &str) -> O
                 && session.labels.get(RECORD_LABEL).map(String::as_str) == Some(record)
         })
         .map(|session| session.id.0)
-}
-
-impl Seen<'_> {
-    /// When the agent in this session last reported a finished turn, for harnesses that report
-    /// turns: surer than any quiet.
-    fn turn_completed_at(&self, pty_id: &str) -> Option<i64> {
-        let run = self.store.run_by_pty(pty_id).ok().flatten()?;
-        self.store
-            .events_of_kinds(&run.workspace_id, &["turn.completed"])
-            .ok()?
-            .into_iter()
-            .filter(|event| event.run_id.as_deref() == Some(run.id.as_str()))
-            .map(|event| event.received_at)
-            .max()
-    }
 }
 
 #[cfg(test)]

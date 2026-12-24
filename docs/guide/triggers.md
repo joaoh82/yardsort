@@ -21,8 +21,8 @@ composer offers the [ready-made ones](#ready-made-triggers) for each new workspa
 Three things to know before you make one:
 
 - **Triggers fire while Yardsort is open.** What happened while it was closed — an agent that ran
-  `ys workspace done` or `ys event emit`, a run that ended, a turn its agent reported, a review
-  posted — is found when it next opens, and acted on once.
+  `ys workspace done` or `ys event emit`, a run that ended, an agent that finished its last turn, a
+  review posted — is found when it next opens, and acted on once.
 - **Only what happens after you make it counts.** A trigger never fires for something that
   happened before it was saved, or while it was switched off.
 - **A trigger approves nothing.** A smoke test file nobody has approved waits for you, as it does

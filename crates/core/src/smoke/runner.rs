@@ -1,33 +1,41 @@
-//! Carrying runs out: a thread per run, started by a driver that ticks every second
-//! and finds queued rows.
+//! Carrying runs out: a process per run ([`super::apart`]), started by a driver that ticks every
+//! second and finds queued rows.
 //!
-//! One thread per run rather than a step-mover like the workflow driver's, because a step here
+//! One process per run rather than a step-mover like the workflow driver's, because a step here
 //! is a child process whose output must be read as it comes, and a `manual` step is the only
-//! one that waits on anything but a process. The thread moves each step as a conditional row
-//! move, so a cancel from `ys` is seen between steps, and while a step runs its process is
-//! looked at every quarter second for the same.
+//! one that waits on anything but a process. It moves each step as a conditional row move, so a
+//! cancel from `ys` is seen between steps, and while a step runs its process is looked at every
+//! quarter second for the same.
 //!
-//! What a window should know comes out as [`Notice`]s through the callback the driver is given;
-//! the core emits nothing itself.
+//! Whoever carries a run out holds a lock of the run's own ([`RunLock`]) for as long as it lives. A
+//! run found `running` with nobody holding it was interrupted; any other is left alone, whoever
+//! started it. That is what lets a run go on while the program that has the profile changes.
+//!
+//! What a window should know is read from the rows and the output files, by whoever has one
+//! ([`super::progress`]). Nothing here tells anybody anything.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use super::apart;
 use super::exec::{self, Context, StepEnd, Stop, Vars, Watch};
 use super::{Action, Phase, Step, Test};
 use crate::env::ShellEnv;
 use crate::error::IpcResult;
+use crate::presence;
 use crate::store::{now_ms, StepChange, Store, TestRunRow};
 use crate::workflow::runs::Place;
 
 /// Ended runs older than this are removed, with their output folders.
 pub const KEEP_RUNS_FOR: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
-/// What a run's end says when the app stopped during it.
+/// What a run's end says when the process carrying it out went before it was over.
 pub const INTERRUPTED: &str = "Yardsort stopped during the run.";
 
 /// Where runs keep their output, under the data directory.
@@ -35,52 +43,101 @@ pub fn runs_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("test-runs")
 }
 
-/// Something about runs changed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Notice {
-    /// A run or a step changed state: whoever lists runs should look again.
-    Runs,
-    /// A step's output file grew: whoever tails it should read on.
-    Output { run_id: String, step_id: String },
-}
-
-pub type Notify = Arc<dyn Fn(Notice) + Send + Sync>;
-
 /// How often old runs are looked for after the first tick, so a shorter retention set while
 /// the app runs takes effect that day.
 const PRUNE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// What a driver keeps between ticks. The app holds one for as long as it runs.
+/// Held by whoever carries a run out. The operating system lets it go when the process ends,
+/// however it ends.
+struct RunLock {
+    _file: File,
+}
+
+impl RunLock {
+    /// Take the run's lock. None when somebody carries it out.
+    fn take(data_dir: &Path, run_id: &str) -> std::io::Result<Option<Self>> {
+        let path = runs_dir(data_dir).join(run_id).join("run.lock");
+        Ok(presence::try_alone(&path)?.map(|file| Self { _file: file }))
+    }
+
+    /// Take it to keep. It can look held for an instant when nobody has it: by a driver asking, or
+    /// by a program some thread there is just starting, which has the file until it runs.
+    fn keep(data_dir: &Path, run_id: &str) -> std::io::Result<Option<Self>> {
+        let asked = Instant::now();
+        loop {
+            let lock = Self::take(data_dir, run_id)?;
+            if lock.is_some() || asked.elapsed() > Duration::from_secs(1) {
+                return Ok(lock);
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+/// What a driver keeps between ticks. Whoever has the profile holds one.
+#[derive(Default)]
 pub struct Driver {
-    threads: Mutex<HashMap<String, JoinHandle<()>>>,
-    recovered: AtomicBool,
+    going: Mutex<HashMap<String, Going>>,
+    /// Runs whose process went without taking them: they are carried out in this one.
+    refused: Mutex<HashSet<String>>,
+    /// Carry every run out in this process. For tests, whose executable is not Yardsort's.
+    here: bool,
     pruned_at: Mutex<Option<Instant>>,
-    notify: Notify,
     /// The runs that were active at the last tick. One that is gone since was ended from
-    /// outside — `ys test cancel` — which is a change too.
+    /// outside, by its own process or by `ys test cancel`, which is a change too.
     active: Mutex<HashSet<String>>,
 }
 
+/// A run this driver started.
+enum Going {
+    Apart(Child),
+    Here(JoinHandle<()>),
+}
+
+impl Going {
+    fn ended(&mut self) -> bool {
+        match self {
+            Self::Apart(child) => !matches!(child.try_wait(), Ok(None)),
+            Self::Here(thread) => thread.is_finished(),
+        }
+    }
+}
+
 impl Driver {
-    pub fn new(notify: Notify) -> Self {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A driver that carries runs out on threads of this process, and they end with it.
+    pub fn in_this_process() -> Self {
         Self {
-            threads: Mutex::new(HashMap::new()),
-            recovered: AtomicBool::new(false),
-            pruned_at: Mutex::new(None),
-            notify,
-            active: Mutex::new(HashSet::new()),
+            here: true,
+            ..Self::default()
         }
     }
 
-    /// Start every queued run that is not going yet, and notice what ended. True when anything
-    /// about a run changed, so whoever shows runs knows to look again.
+    /// Start every queued run that is not going yet, and notice what ended. True when a run
+    /// started, ended or was found interrupted, so whoever shows runs knows to look again.
     ///
-    /// The first tick ends the runs the previous app stopped during, kills what they left
-    /// running, and removes old runs.
+    /// The first tick, and one a day after it, removes old runs.
     pub fn tick(&self, store: &Store, data_dir: &Path, env: &Arc<ShellEnv>) -> IpcResult<bool> {
         let mut touched = false;
-        if !self.recovered.swap(true, Ordering::SeqCst) {
-            touched |= recover(store)?;
+        let mut going = self.going.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut refused = self.refused.lock().unwrap_or_else(PoisonError::into_inner);
+        going.retain(|id, run| {
+            if !run.ended() {
+                return true;
+            }
+            touched = true;
+            if matches!(run, Going::Apart(_)) {
+                refused.insert(id.clone());
+            }
+            false
+        });
+        for run in store.active_test_runs()? {
+            if run.status == "running" && !going.contains_key(&run.id) {
+                touched |= end_if_interrupted(store, data_dir, &run.id)?;
+            }
         }
         {
             let mut pruned_at = self
@@ -92,106 +149,117 @@ impl Driver {
                 *pruned_at = Some(Instant::now());
             }
         }
-        {
-            let mut threads = self.threads.lock().unwrap_or_else(PoisonError::into_inner);
-            let before = threads.len();
-            threads.retain(|_, thread| !thread.is_finished());
-            touched |= threads.len() != before;
-        }
         let runs = store.active_test_runs()?;
-        let ids: HashSet<String> = runs.iter().map(|run| run.id.clone()).collect();
-        if *self.active.lock().unwrap_or_else(PoisonError::into_inner) != ids {
-            touched = true;
-        }
         for run in runs.iter().filter(|run| run.status == "queued") {
-            let mut threads = self.threads.lock().unwrap_or_else(PoisonError::into_inner);
-            if threads.contains_key(&run.id) {
+            if going.contains_key(&run.id) {
                 continue;
             }
-            let job = Job {
-                database: data_dir.join("yardsort.db"),
-                data_dir: data_dir.to_path_buf(),
-                run_id: run.id.clone(),
-                env: Arc::clone(env),
-                notify: Arc::clone(&self.notify),
-            };
-            let spawned = std::thread::Builder::new()
-                .name(format!("smoke-{}", crate::memory::short_id(&run.id)))
-                .spawn(move || carry_out(job));
-            match spawned {
-                Ok(thread) => {
-                    threads.insert(run.id.clone(), thread);
+            match self.start(data_dir, &run.id, env, refused.contains(&run.id)) {
+                Ok(Some(started)) => {
+                    going.insert(run.id.clone(), started);
                     touched = true;
                 }
-                Err(error) => {
-                    eprintln!(
-                        "smoke tests: cannot start a thread for run {}: {error}",
-                        run.id
-                    );
-                }
+                // Another program's process has it, and is about to say so.
+                Ok(None) => {}
+                Err(error) => eprintln!("smoke tests: cannot start run {}: {error}", run.id),
             }
         }
-        *self.active.lock().unwrap_or_else(PoisonError::into_inner) = store
-            .active_test_runs()?
-            .into_iter()
-            .map(|run| run.id)
-            .collect();
+        let ids: HashSet<String> = runs.into_iter().map(|run| run.id).collect();
+        refused.retain(|id| ids.contains(id));
+        let mut active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+        touched |= *active != ids;
+        *active = ids;
         Ok(touched)
     }
 
-    /// How many runs this driver is carrying out now.
-    pub fn going(&self) -> usize {
-        self.threads
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .values()
-            .filter(|thread| !thread.is_finished())
-            .count()
+    /// Start one queued run: in a process of its own, or in this one when that cannot be, which
+    /// is how every run was carried out once. It then ends with this process.
+    fn start(
+        &self,
+        data_dir: &Path,
+        run_id: &str,
+        env: &Arc<ShellEnv>,
+        refused: bool,
+    ) -> std::io::Result<Option<Going>> {
+        if RunLock::take(data_dir, run_id)?.is_none() {
+            return Ok(None);
+        }
+        if !self.here && !refused {
+            match apart::spawn(data_dir, run_id, env) {
+                Ok(child) => return Ok(Some(Going::Apart(child))),
+                Err(error) => eprintln!(
+                    "smoke tests: run {run_id} ends with this process, as it cannot have its \
+                     own: {error}"
+                ),
+            }
+        }
+        let job = Job {
+            data_dir: data_dir.to_path_buf(),
+            run_id: run_id.to_owned(),
+            env: Arc::clone(env),
+        };
+        std::thread::Builder::new()
+            .name(format!("smoke-{}", crate::memory::short_id(run_id)))
+            .spawn(move || carry_out(&job))
+            .map(|thread| Some(Going::Here(thread)))
     }
 
-    /// Wait for every run going now to end. For tests, and for the app on its way out.
+    /// Wait for every run this driver started to end. For tests.
     pub fn join(&self) {
-        let threads: Vec<JoinHandle<()>> = self
-            .threads
+        let going: Vec<Going> = self
+            .going
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .drain()
-            .map(|(_, thread)| thread)
+            .map(|(_, run)| run)
             .collect();
-        for thread in threads {
-            let _ = thread.join();
+        for run in going {
+            match run {
+                Going::Apart(mut child) => {
+                    let _ = child.wait();
+                }
+                Going::Here(thread) => {
+                    let _ = thread.join();
+                }
+            }
         }
     }
 }
 
-/// Runs found `running` were interrupted by the app stopping: they are ended, and the processes
-/// they left are killed if they are still the same processes. That is every `start` server, and
-/// a `browser` step that was running when the app died — its browser outlives the app on Unix.
-/// True when any run was interrupted.
-fn recover(store: &Store) -> IpcResult<bool> {
-    let interrupted = store.end_interrupted_test_runs(INTERRUPTED)?;
-    for run in &interrupted {
-        for step in store.test_steps(&run.id)? {
-            if step.action != "start" && step.action != "browser" {
-                continue;
-            }
-            let outputs = step.outputs();
-            let (Some(pid), Some(print)) = (
-                outputs.get("pid").and_then(|p| p.parse::<u32>().ok()),
-                outputs.get("process"),
-            ) else {
-                continue;
-            };
-            if crate::process::kill_orphan(pid, print) {
-                eprintln!(
-                    "smoke tests: stopped `{}` of run {}, left running when Yardsort stopped",
-                    step.step_id,
-                    crate::memory::short_id(&run.id)
-                );
-            }
+/// A run found `running` that nobody carries out was interrupted: it is ended, and the processes
+/// it left are killed if they are still the same processes. That is every `start` server, and a
+/// `browser` step that was running, whose browser outlives the run's process on Unix. True when it
+/// was.
+fn end_if_interrupted(store: &Store, data_dir: &Path, run_id: &str) -> IpcResult<bool> {
+    let lock = RunLock::take(data_dir, run_id).unwrap_or_else(|error| {
+        eprintln!("smoke tests: cannot tell whether run {run_id} goes on: {error}");
+        None
+    });
+    // With the lock in hand the row is final: whoever carried the run out ended it before
+    // letting go, or never will.
+    if lock.is_none() || !store.end_interrupted_test_run(run_id, INTERRUPTED)? {
+        return Ok(false);
+    }
+    for step in store.test_steps(run_id)? {
+        if step.action != "start" && step.action != "browser" {
+            continue;
+        }
+        let outputs = step.outputs();
+        let (Some(pid), Some(print)) = (
+            outputs.get("pid").and_then(|p| p.parse::<u32>().ok()),
+            outputs.get("process"),
+        ) else {
+            continue;
+        };
+        if crate::process::kill_orphan(pid, print) {
+            eprintln!(
+                "smoke tests: stopped `{}` of run {}, left running when Yardsort stopped",
+                step.step_id,
+                crate::memory::short_id(run_id)
+            );
         }
     }
-    Ok(!interrupted.is_empty())
+    Ok(true)
 }
 
 /// Remove ended runs older than each project keeps them for — [`KEEP_RUNS_FOR`] unless the
@@ -235,13 +303,11 @@ pub fn prune(store: &Store, data_dir: &Path) {
     }
 }
 
-/// What a run's thread is given.
-struct Job {
-    database: PathBuf,
-    data_dir: PathBuf,
-    run_id: String,
-    env: Arc<ShellEnv>,
-    notify: Notify,
+/// What carrying a run out takes.
+pub(super) struct Job {
+    pub(super) data_dir: PathBuf,
+    pub(super) run_id: String,
+    pub(super) env: Arc<ShellEnv>,
 }
 
 /// A `start` step's process, the files it writes, and whether it has been seen to end.
@@ -257,21 +323,12 @@ struct Watching<'a> {
     run_id: &'a str,
     deadline: Instant,
     servers: &'a Mutex<Vec<Server>>,
-    notify: &'a Notify,
     /// Teardown steps are not stopped by a cancel or the run's limit: they are what makes a
     /// stopped run leave nothing behind.
     teardown: bool,
     /// The store is asked at most this often.
     last_asked: Mutex<Instant>,
     cancelled: AtomicBool,
-    /// How big each server's output files were when the window was last told, and when.
-    server_sizes: Mutex<Sizes>,
-}
-
-/// How big each server's output files were when the window was last told, and when.
-struct Sizes {
-    by_step: HashMap<String, (u64, u64)>,
-    told_at: Instant,
 }
 
 impl Watch for Watching<'_> {
@@ -308,13 +365,6 @@ impl Watch for Watching<'_> {
         self.police_servers()
     }
 
-    fn output_grew(&self, step_id: &str) {
-        (self.notify)(Notice::Output {
-            run_id: self.run_id.to_owned(),
-            step_id: step_id.to_owned(),
-        });
-    }
-
     fn browser_launched(&self, step_id: &str, pid: u32, fingerprint: Option<&str>) {
         // Put the pid and fingerprint on the step now, while it is still `running`, so a restart
         // after a crash can find and kill the browser (see `recover`). The step's own end
@@ -346,7 +396,6 @@ impl Watching<'_> {
     /// step runs and while a `manual` step waits, which may be a long time.
     fn police_servers(&self) -> Option<Stop> {
         let mut servers = self.servers.lock().unwrap_or_else(PoisonError::into_inner);
-        self.servers_wrote(&servers);
         for server in servers.iter_mut() {
             if server.ended.is_some() {
                 continue;
@@ -375,26 +424,6 @@ impl Watching<'_> {
         }
         None
     }
-
-    /// A server's log grows while other steps run; the window is told every half second, so
-    /// the tab tailing it reads on.
-    fn servers_wrote(&self, servers: &[Server]) {
-        let mut sizes = self
-            .server_sizes
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if sizes.told_at.elapsed() < Duration::from_millis(500) {
-            return;
-        }
-        sizes.told_at = Instant::now();
-        for server in servers {
-            let size = |path: &Path| std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-            let now = (size(&server.started.stdout), size(&server.started.stderr));
-            if sizes.by_step.insert(server.started.step_id.clone(), now) != Some(now) {
-                self.output_grew(&server.started.step_id);
-            }
-        }
-    }
 }
 
 /// How a phase ended.
@@ -407,8 +436,18 @@ enum PhaseEnd {
     Gone,
 }
 
-fn carry_out(job: Job) {
-    let store = match Store::open(&job.database) {
+/// Carry out one queued run, from here to its end. Does nothing when somebody already does.
+pub(super) fn carry_out(job: &Job) {
+    // Held to the end of this function, past everything the run leaves being put away.
+    let _lock = match RunLock::keep(&job.data_dir, &job.run_id) {
+        Ok(Some(lock)) => lock,
+        Ok(None) => return,
+        Err(error) => {
+            eprintln!("smoke tests: run {}: cannot lock it: {error}", job.run_id);
+            return;
+        }
+    };
+    let store = match Store::open(&job.data_dir.join("yardsort.db")) {
         Ok(store) => store,
         Err(error) => {
             eprintln!(
@@ -418,16 +457,15 @@ fn carry_out(job: Job) {
             return;
         }
     };
-    if let Err(error) = run(&store, &job) {
+    if let Err(error) = run(&store, job) {
         eprintln!("smoke tests: run {}: {}", job.run_id, error.message);
     }
-    (job.notify)(Notice::Runs);
 }
 
 /// What a run leaves until it is over, and what happens to it however the run ends: the
-/// servers are stopped and the scratch folder removed, and a run the thread could not see to
+/// servers are stopped and the scratch folder removed, and a run that could not be seen to
 /// the end of — a store error, a panic — is ended as errored rather than left `running`,
-/// which nothing else would end before the next app start.
+/// with a reason better than the one a driver would find for it later.
 struct Leftovers<'a> {
     store: &'a Store,
     run_id: &'a str,
@@ -534,7 +572,6 @@ fn run(store: &Store, job: &Job) -> IpcResult<()> {
     if !store.start_test_run(&row.id, port, &output_dir.to_string_lossy())? {
         return Ok(()); // Cancelled between the tick and now.
     }
-    (job.notify)(Notice::Runs);
     // From here the run is running, and whatever happens it must stop being so.
     let mut left = Leftovers {
         store,
@@ -745,14 +782,9 @@ fn phase(
         run_id: &row.id,
         deadline,
         servers,
-        notify: &job.notify,
         teardown: which == Phase::Teardown,
         last_asked: Mutex::new(Instant::now() - Duration::from_secs(1)),
         cancelled: AtomicBool::new(false),
-        server_sizes: Mutex::new(Sizes {
-            by_step: HashMap::new(),
-            told_at: Instant::now() - Duration::from_secs(1),
-        }),
     };
     let mut end = PhaseEnd::Passed;
     for (index, step) in steps.iter().enumerate() {
@@ -824,7 +856,6 @@ fn phase(
             )? {
                 return Ok(PhaseEnd::Gone);
             }
-            (job.notify)(Notice::Runs);
             match wait_for_answer(store, &row.id, &step.id, &watching)? {
                 Answer::Given { passed, outputs } => {
                     vars.steps.insert(step.id.clone(), outputs);
@@ -838,7 +869,6 @@ fn phase(
                 }
                 Answer::Gone => return Ok(PhaseEnd::Gone),
             }
-            (job.notify)(Notice::Runs);
             continue;
         }
         if !mark(
@@ -854,7 +884,6 @@ fn phase(
         )? {
             return Ok(PhaseEnd::Gone);
         }
-        (job.notify)(Notice::Runs);
         let ctx = Context {
             env: &job.env,
             worktree,
@@ -889,7 +918,6 @@ fn phase(
         )? {
             return Ok(PhaseEnd::Gone);
         }
-        (job.notify)(Notice::Runs);
         vars.steps.insert(step.id.clone(), done.outputs);
         if let Some(stop) = &done.stopped {
             note_server_stop(store, &row.id, stop, servers)?;

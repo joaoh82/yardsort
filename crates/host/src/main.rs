@@ -41,11 +41,13 @@ mod sync;
 
 fn main() {
     // Each of these can take over the process entirely: this executable doubles as the
-    // environment probe, as the terminal daemon, and as the hook an agent runs to report what it
-    // is doing, as the app's does. So a host's daemon is the same build as the host.
+    // environment probe, as the terminal daemon, as the hook an agent runs to report what it is
+    // doing, and as what carries out one smoke test, as the app's does. So a host's daemon is the
+    // same build as the host.
     yardsort_core::env::print_env_and_exit_if_asked();
     yardsort_core::daemon::run_daemon_and_exit_if_asked();
     yardsort_core::activity::hook::run_hook_and_exit_if_asked();
+    yardsort_core::smoke::run_and_exit_if_asked();
     #[cfg(unix)]
     std::process::exit(cli::main());
     #[cfg(not(unix))]

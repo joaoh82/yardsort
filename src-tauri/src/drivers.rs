@@ -8,6 +8,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use pty_host::TerminalHost;
 use tauri::{AppHandle, Manager};
@@ -28,6 +29,20 @@ use crate::workflows::SessionStarted;
 /// Start driving. Only for the copy holding the profile (`one_copy`), once its state is managed.
 pub fn start(app: &AppHandle) {
     app.manage(Drivers::start(Arc::new(AppHome(app.clone()))));
+}
+
+/// How long this copy waits, as it ends, for the threads to finish what they are doing. A question
+/// to a slow forge can take longer, and is not worth a window that will not close.
+const LET_GO: Duration = Duration::from_secs(5);
+
+/// Stop driving, before the profile is let go: whoever has it next starts where this ended. Smoke
+/// tests under way go on, in processes of their own.
+pub fn stop(app: &AppHandle) {
+    if let Some(drivers) = of(app) {
+        if !drivers.stop_within(LET_GO) {
+            eprintln!("a workflow, schedule or trigger was still at work as Yardsort closed");
+        }
+    }
 }
 
 /// The threads, in the copy that drives.

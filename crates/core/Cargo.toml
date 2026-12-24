@@ -75,6 +75,11 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_
 [dev-dependencies]
 chrono-tz = "0.10"
 
+# Its processes are itself, run again with a flag.
+[[test]]
+name = "smoke_apart"
+harness = false
+
 [features]
 # Test fixtures (real git repositories in temp dirs) shared with the app's own tests.
 testing = []
