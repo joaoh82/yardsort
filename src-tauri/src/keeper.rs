@@ -1,8 +1,9 @@
-//! This window's keeper: the process that keeps the computer reachable once the window is gone
-//! ([`remote_host::keeper`]). Started once there is something for it to keep, and by the copy that
+//! This window's keeper: the process that keeps the computer reachable, and its schedules, triggers
+//! and runs going, once the window is gone ([`remote_host::keeper`]). Started once there is something for it to keep, and by the copy that
 //! has the profile only, since the profile's lock is what it waits for.
 
 use std::process::Child;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use tauri::{AppHandle, Manager};
@@ -12,46 +13,109 @@ use crate::state::AppState;
 
 static KEEPER: Mutex<Option<Child>> = Mutex::new(None);
 
-/// Have this computer stay reachable with the window closed, from now on and from login, or not:
-/// as its settings say, and only while the account's devices may use it. Called as either changes,
-/// and at start.
+/// None is to be started: the program it would run is being replaced, or a new copy takes over. A run
+/// that ends meanwhile would otherwise start one.
+static STOOD_DOWN: AtomicBool = AtomicBool::new(false);
+
+/// Whether one is started at login, as this window last left it.
+static AT_LOGIN: Mutex<Option<bool>> = Mutex::new(None);
+
+/// What a keeper would do here with the window closed, as the settings and the profile are now.
+#[derive(Clone, Copy)]
+struct Reasons {
+    /// The account's devices reach this computer.
+    devices: bool,
+    /// Something fires by itself.
+    fires: bool,
+    /// That, or a run is under way.
+    work: bool,
+}
+
+/// `None` while it cannot be known.
+fn reasons(state: &AppState) -> Option<Reasons> {
+    if state.settings.problem().is_some() {
+        // What was chosen is not known: a keeper would not stand in, and nothing is undone.
+        return None;
+    }
+    let settings = state.settings.get();
+    let shared = state.store.remote_host().ok()?.is_some();
+    let runs = settings.general.runs_when_closed();
+    Some(Reasons {
+        devices: shared && settings.remote.stays_reachable(),
+        fires: runs && state.store.fires_by_itself().ok()?,
+        work: runs && state.store.has_work().ok()?,
+    })
+}
+
+/// Have a keeper stand in for this window, from now on and from login, or not: as the settings say,
+/// and only while the account's devices may use this computer or it has work of its own. Called as
+/// either changes, and at start.
 pub fn settle(app: &AppHandle) {
     // Without a daemon the terminals go with the window, for this one run.
     if !one_copy::has_the_profile(app) || !remote_host::keeper::possible() {
         return;
     }
-    let state = app.state::<AppState>();
-    let Ok(host) = state.store.remote_host() else {
+    let Some(now) = reasons(&app.state::<AppState>()) else {
         return;
     };
-    if state.settings.problem().is_some() {
-        // What was chosen is not known: a keeper would not stand in, and nothing is undone.
-        return;
-    }
-    let wanted = host.is_some() && state.settings.get().remote.stays_reachable();
-    crate::at_login::set(app, wanted);
-    if wanted {
+    at_login(app, now, true);
+    if now.devices || now.work {
         start(app);
     } else {
         stop();
     }
 }
 
-/// Whether a keeper takes over once this window is gone.
-pub fn takes_over() -> bool {
-    KEEPER
+/// A schedule, a trigger or a run changed: have a keeper if there is work for one now. One that is
+/// there stays when the work is done, since more may come: it looks for itself once the window goes.
+/// Called as this window closes too, for what changed a moment ago.
+pub fn work_changed(app: &AppHandle) {
+    if !one_copy::has_the_profile(app) || !remote_host::keeper::possible() {
+        return;
+    }
+    let Some(now) = reasons(&app.state::<AppState>()) else {
+        return;
+    };
+    at_login(app, now, false);
+    if now.work {
+        start(app);
+    }
+}
+
+/// A run under way alone starts nothing at login: with the agents it had gone, it waits for its
+/// person.
+fn at_login(app: &AppHandle, now: Reasons, again: bool) {
+    let wanted = now.devices || now.fires;
+    let mut is = AT_LOGIN.lock().unwrap_or_else(PoisonError::into_inner);
+    if again || *is != Some(wanted) {
+        crate::at_login::set(app, wanted);
+        *is = Some(wanted);
+    }
+}
+
+/// What goes on once this window is gone: that devices reach this computer, and that its work is
+/// carried out.
+pub fn goes_on(state: &AppState) -> (bool, bool) {
+    let waiting = KEEPER
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_mut()
-        .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+        .is_some_and(|child| matches!(child.try_wait(), Ok(None)));
+    match reasons(state) {
+        Some(now) if waiting => (now.devices, now.work),
+        _ => (false, false),
+    }
 }
 
 /// Have a keeper waiting for this window to go. One that is there already is left alone.
-pub fn start(app: &AppHandle) {
+fn start(app: &AppHandle) {
     if !one_copy::has_the_profile(app) || !remote_host::keeper::possible() {
         return;
     }
     let mut keeper = KEEPER.lock().unwrap_or_else(PoisonError::into_inner);
+    if STOOD_DOWN.load(Ordering::SeqCst) {
+        return;
+    }
     let waiting = keeper
         .as_mut()
         .is_some_and(|child| matches!(child.try_wait(), Ok(None)));
@@ -61,15 +125,33 @@ pub fn start(app: &AppHandle) {
     let state = app.state::<AppState>();
     match remote_host::keeper::spawn(&state.data_dir, state.settings.path()) {
         Ok(child) => *keeper = Some(child),
-        // This computer is then offline with the window closed, and nothing else changes.
-        Err(error) => eprintln!("nothing will keep this computer reachable: {error}"),
+        // This computer is then offline with the window closed, and its work waits for the next one.
+        Err(error) => eprintln!("nothing will stand in for this window: {error}"),
     }
 }
 
-/// End this window's keeper: an update replaces the program it runs, or a new copy is about to
-/// have the profile. Whether there was one.
-pub fn stop() -> bool {
+/// End this window's keeper and start no other: an update replaces the program it runs, or a new copy
+/// is about to have the profile. Whether there was one.
+pub fn stand_down() -> bool {
+    // Under the lock, so that one being started is there to be stopped.
     let mut keeper = KEEPER.lock().unwrap_or_else(PoisonError::into_inner);
+    STOOD_DOWN.store(true, Ordering::SeqCst);
+    end(&mut keeper)
+}
+
+/// This window carries on after all, and `kept` says whether it had a keeper.
+pub fn stand_by_again(app: &AppHandle, kept: bool) {
+    STOOD_DOWN.store(false, Ordering::SeqCst);
+    if kept {
+        start(app);
+    }
+}
+
+fn stop() {
+    end(&mut KEEPER.lock().unwrap_or_else(PoisonError::into_inner));
+}
+
+fn end(keeper: &mut Option<Child>) -> bool {
     let Some(mut child) = keeper.take() else {
         return false;
     };
@@ -77,6 +159,33 @@ pub fn stop() -> bool {
     let _ = child.kill();
     let _ = child.wait();
     true
+}
+
+/// Notifications handed over and not shown yet, and when the last one was shown.
+static TO_SHOW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static LAST_SHOWN: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+/// How long a notification is given to be shown before its process ends.
+const SHOWN_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// How long one stays there to be read. On Linux some desktops take a notification away with the
+/// process that showed it.
+#[cfg(all(unix, not(target_os = "macos")))]
+const LEFT_FOR: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+const LEFT_FOR: std::time::Duration = std::time::Duration::ZERO;
+
+/// Before this process ends, with nothing of the profile held any more: let what it said last be
+/// shown, and read.
+pub fn stay_for_what_was_shown() {
+    let asked = std::time::Instant::now();
+    while TO_SHOW.load(Ordering::SeqCst) > 0 && asked.elapsed() < SHOWN_WITHIN {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let last = *LAST_SHOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(shown) = last {
+        std::thread::sleep(LEFT_FOR.saturating_sub(shown.elapsed()));
+    }
 }
 
 /// Show a desktop notification with no Tauri app to show it through, looking as the app's do. From
@@ -102,10 +211,14 @@ pub fn notifier() -> remote_host::windowless::Notify {
         if installed() {
             notification.app_id(IDENTIFIER);
         }
+        TO_SHOW.fetch_add(1, Ordering::SeqCst);
         say.lock()
             .unwrap_or_else(PoisonError::into_inner)
             .send(notification)
-            .map_err(|_| "Could not show the notification.".to_owned())
+            .map_err(|_| {
+                TO_SHOW.fetch_sub(1, Ordering::SeqCst);
+                "Could not show the notification.".to_owned()
+            })
     })
 }
 
@@ -135,7 +248,13 @@ fn show_each(said: &std::sync::mpsc::Receiver<notify_rust::Notification>) {
     #[cfg(all(unix, not(target_os = "macos")))]
     let mut kept = std::collections::VecDeque::new();
     for notification in said {
-        match notification.show() {
+        let outcome = notification.show();
+        if outcome.is_ok() {
+            *LAST_SHOWN.lock().unwrap_or_else(PoisonError::into_inner) =
+                Some(std::time::Instant::now());
+        }
+        TO_SHOW.fetch_sub(1, Ordering::SeqCst);
+        match outcome {
             #[cfg(all(unix, not(target_os = "macos")))]
             Ok(shown) => {
                 kept.push_back(shown);

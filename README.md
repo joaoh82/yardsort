@@ -60,7 +60,8 @@ It is modeled on tools like Conductor and Superset, with the requirement they do
 - **Plain git, no lock-in.** Workspaces are ordinary worktrees and branches. Inspect or undo
   anything with `git`. Worktrees made elsewhere can be imported, and never appear uninvited.
 - **Closing the window doesn't stop them.** Terminals live in a small background process, so
-  agents keep working while Yardsort is closed — or after it crashes. Open it again and every
+  agents keep working while Yardsort is closed — or after it crashes — and so do workflows, smoke
+  tests, schedules and triggers. Open it again and every
   screen is repainted where it got to. Closing with work in flight asks first.
 - **Pick up where you left off.** For conversations that really did end, press **Resume** — it is
   intact. **Fork** one to try a different approach without losing the first.
@@ -479,8 +480,8 @@ tell the agent** does both.
 ![Tests: every project's smoke tests in one list, each with the verdict of its last run and the workspace it ran in, a Runs tab, filters, and Describe it](docs/images/tests.png)
 
 A test or a workflow can also run on a [schedule](docs/guide/schedules.md): once at a time you
-pick, or on a routine such as every weekday at nine, in a workspace you already have, while
-Yardsort is open. A workflow's schedule can instead make a new workspace for each run. Yardsort
+pick, or on a routine such as every weekday at nine, in a workspace you already have, whether Yardsort
+is open or closed, while the computer is awake and you are logged in. A workflow's schedule can instead make a new workspace for each run. Yardsort
 never removes those: the schedule keeps up to a number you set, then waits for you to archive or
 delete one.
 
@@ -513,8 +514,7 @@ workspace listens for `ys workspace done` is told to run it in its first message
 one will do before you save it. Agents answer reviews as your account, so only posts from other
 accounts count unless you say so. A trigger stops after three runs for one pull request, agent or
 workspace, unless you give it more, until you press **Reset**; it starts at most ten an hour; and a
-chain of runs that set each other off stops three deep. Triggers fire while Yardsort is open; what
-happened while it was closed is found when it opens.
+chain of runs that set each other off stops three deep. Triggers fire with Yardsort closed too.
 
 ```sh
 ys trigger add --preset address-reviews --workspace fix-login

@@ -257,10 +257,13 @@ Because leaving processes behind is not something to discover by accident, **clo
 still working asks first**. The dialog names them and offers three answers:
 
 - **Leave them running** — close; they carry on and are waiting next time. This is the default.
-- **Stop them** — stop every agent, and the daemon with them.
+- **Stop them** — stop every agent, and the daemon with them. Workflow runs and smoke tests under way are
+  cancelled too, so that none starts another agent.
 - **Cancel** — stay where you are.
 
-It also says so when your other devices can still use this computer afterwards, which they can whether
+It also says how many workflow runs and smoke tests are under way, and whether
+[they go on](#workflows-schedules-and-triggers-when-yardsort-is-closed). And it
+says so when your other devices can still use this computer afterwards, which they can whether
 the agents are stopped or not: see [When Yardsort is closed](remote.md#when-yardsort-is-closed).
 
 Nothing is stopped unless you say so. A shell sitting at a prompt is not counted as work, so a
@@ -268,7 +271,9 @@ window with only shells in it simply closes.
 
 The daemon shuts itself down once there is nothing left to look after: no window open and no agent
 running. It stays if your other devices may use this computer, since they can still reach it with
-the window closed: see [When Yardsort is closed](remote.md#when-yardsort-is-closed). There is one
+the window closed: see [When Yardsort is closed](remote.md#when-yardsort-is-closed). It also stays while
+Yardsort has [work to do in the background](#workflows-schedules-and-triggers-when-yardsort-is-closed).
+There is one
 per profile (see `YARDSORT_DATA_DIR` in [Settings](settings.md#environment-variables)), and the
 status bar shows its process id.
 
@@ -280,6 +285,34 @@ short it can end a whole scope, and with it every agent.
 
 To go back to the old behaviour — terminals inside Yardsort, stopping when it does — start it
 with `YARDSORT_NO_DAEMON=1`.
+
+### Workflows, schedules and triggers when Yardsort is closed
+
+They go on. While a [schedule](schedules.md) or a [trigger](triggers.md) is on, or a
+[workflow](workflows.md) or [smoke test](smoke-tests.md) is under way, a small background process with no
+window or icon takes over when you close Yardsort, and when it crashes. It starts what is due, moves runs
+on, and shows the desktop notifications the window would have. Open Yardsort and it hands everything back.
+It goes by itself when nothing is left to do. On Linux it can stay up to ten minutes
+after its last notification, doing nothing, because some desktops take a notification away with the program
+that showed it.
+
+- **From when you log in**, if a schedule or a trigger is on: the process starts before you open Yardsort,
+  through the same entry [staying reachable](remote.md#what-starts-at-login) uses. After a restart, nothing
+  runs until somebody logs in. A run that was under way as the computer turned off goes on then too, or when
+  you next open Yardsort if no schedule or trigger is on.
+- **The computer has to be awake.** Nothing here wakes it. A schedule's time that comes while it is asleep or
+  off is [missed](schedules.md#a-missed-time), as before.
+- **What needs you waits.** Approve or answer from your phone if it may, with `ys workflow approve` or
+  `ys workflow answer` and the code from the notification, or open Yardsort. A smoke test nobody has approved
+  waits for your phone or the window.
+- **`ys workflow run`, `ys test run` and `ys schedule run`** work while this process is there. When nothing
+  would carry the run out, they say so and queue nothing.
+
+**To turn it off**, untick **Run schedules, triggers and workflows when Yardsort is closed** in **Settings →
+General**. They then wait until you open Yardsort. A smoke test already under way still finishes. If you had a
+schedule or a trigger on before Yardsort 0.46, it tells you once that this is on, with **Turn it off** beside
+it. Kept as `run_when_closed` under `[general]` in `settings.toml`; while that file cannot be read, nothing
+runs with the window closed.
 
 ## Status dots
 

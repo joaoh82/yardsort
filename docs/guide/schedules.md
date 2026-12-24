@@ -10,9 +10,10 @@ other, marked as scheduled.
 
 Three things to know before you make one:
 
-- **Schedules fire while Yardsort is open.** The app is what carries runs out, so a time that
-  comes while it is closed, or while the computer is asleep, is _missed_. Each schedule says what
-  to do about that: run once when Yardsort next opens, or skip it. See
+- **Schedules fire while you are logged in and the computer is awake**, whether Yardsort is open or
+  [closed](terminals-and-sessions.md#workflows-schedules-and-triggers-when-yardsort-is-closed). A time that comes
+  while the computer is asleep, off or logged out is _missed_. Each schedule says what
+  to do about that: run once when it can, or skip it. See
   [A missed time](#a-missed-time).
 - **Times are this computer's local time.** _Daily at 09:00_ is nine o'clock where the computer
   is, summer and winter.
@@ -35,7 +36,7 @@ The dialog asks, in order:
 | Workflow or test    | Which one. Tests are the ones in the chosen workspace's `.yardsort/tests`                                                                             |
 | Its inputs          | The same questions **Run…** asks, starting from their defaults                                                                                        |
 | When                | See [When](#when). The next few times are shown as you fill it in                                                                                     |
-| If a time is missed | **Run once when Yardsort next opens** (the default) or **Skip it**                                                                                    |
+| If a time is missed | **Run once when the computer is back** (the default) or **Skip it**                                                                                   |
 | Tell me             | **When a run fails** (the default), **How every run ends**, or **Never**                                                                              |
 | Name                | What the list calls it. Left empty, it takes the workflow's or the test's own name                                                                    |
 
@@ -118,10 +119,12 @@ minute that does. On the night they go back, a time that happens twice fires onc
 
 ### A missed time
 
-A time is missed when Yardsort notices it more than five minutes late: the app was closed, or
-the computer was asleep.
+A time is missed when Yardsort notices it more than five minutes late: the computer was asleep or off,
+nobody was logged in, or Yardsort was closed with
+[running then](terminals-and-sessions.md#workflows-schedules-and-triggers-when-yardsort-is-closed) turned
+off.
 
-- **Run once when Yardsort next opens.** One run, however many times were missed. A daily
+- **Run once when the computer is back.** One run, however many times were missed. A daily
   schedule on a laptop closed for a week runs once on Monday morning, not seven times.
 - **Skip it.** Nothing runs; the history shows the time as _missed_.
 
@@ -268,7 +271,7 @@ already approved.
 
 ## What it does not do
 
-- **Run while Yardsort is closed.** A missed time is handled, not prevented.
+- **Wake the computer.** A missed time is handled, not prevented.
 - **Clean up after itself.** A schedule that makes a workspace for each run never archives or
   deletes one. It stops at the number it keeps and waits for you.
 - **React to things that happen.** A schedule knows only the clock; a [trigger](triggers.md)

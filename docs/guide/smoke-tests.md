@@ -303,8 +303,9 @@ cancelled, the teardown runs, and the run ends as cancelled.
 **Closing Yardsort during a run** does not stop it. Each run is a process of its own, so it goes on
 when you close the window, when the window crashes and while an update restarts Yardsort, except on
 Windows, where the update ends it. Open Yardsort again to see how it went. A `manual` step has nobody
-to ask meanwhile and waits, within its own time limit and the run's. A test that is still queued
-starts the next time Yardsort is open.
+to ask at the window meanwhile and waits, within its own time limit and the run's. A test that is still
+queued [starts all the same](terminals-and-sessions.md#workflows-schedules-and-triggers-when-yardsort-is-closed), unless
+you turned that off.
 
 If the run's own process is ended, by the computer turning off for one, Yardsort ends the run as
 _errored_ the next time it looks, and stops any server it left behind. A run Yardsort could not see

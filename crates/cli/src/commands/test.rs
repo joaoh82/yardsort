@@ -336,7 +336,7 @@ fn start_run(
     }
     super::someone_carries_it_out(
         ys,
-        "Yardsort is not running. Smoke tests run in the app: open it, then run this again. \
+        "Yardsort is not running, so nothing would run this: open it, then try again. \
              Nothing was queued.",
     )?;
     // From an agent's terminal, the launch environment says which conversation asked.

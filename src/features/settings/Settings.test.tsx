@@ -13,6 +13,7 @@ const core = vi.hoisted(() => ({
   settingsGet: vi.fn(),
   settingsSaveWorkspaces: vi.fn(),
   settingsSaveGeneral: vi.fn(),
+  settingsSaveRunsWhenClosed: vi.fn(),
   settingsSaveFloorManager: vi.fn(),
   settingsSaveActivity: vi.fn(),
   activityDiagnostics: vi.fn(),
@@ -86,6 +87,8 @@ const settings: SettingsInfo = {
   notifyWhenQuiet: true,
   checkForUpdates: true,
   approvalCodeInNotification: true,
+  runsWhenClosed: true,
+  runsWhenClosedUntold: false,
   workspaces: { worktreeRoot: null, branchPrefix: "ys" },
   defaultWorktreeRoot: "/home/me/yardsort",
   worktreeRootOverride: null,
@@ -488,6 +491,21 @@ describe("Settings", () => {
       expect.objectContaining({ notifyWhenQuiet: false, checkForUpdates: true }),
     );
     expect(useAppStore.getState().notifyWhenQuiet).toBe(false);
+  });
+
+  it("turns runs with the window closed off, on its own and at once", async () => {
+    core.settingsSaveRunsWhenClosed.mockImplementation(async (on: boolean) => ({
+      ...settings,
+      runsWhenClosed: on,
+    }));
+    const { user } = await openSettings();
+    await user.click(screen.getByRole("tab", { name: "General" }));
+    const runs = await screen.findByRole("switch", { name: /when Yardsort is closed/ });
+    expect(runs).toBeChecked();
+    await user.click(runs);
+    expect(core.settingsSaveRunsWhenClosed).toHaveBeenLastCalledWith(false);
+    expect(runs).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
   it("saves the Floor Manager permission as soon as it is chosen", async () => {

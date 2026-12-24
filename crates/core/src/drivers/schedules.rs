@@ -17,7 +17,8 @@ pub(super) fn look(home: &dyn Home, workflows: &Workflows, woken: &Woken) {
     // worked out once for the zone this started in.
     let mut offset = None;
     // What the list looked like the last time round, so a schedule `ys` added, switched or
-    // removed is shown without waiting for one to fire.
+    // removed is shown without waiting for one to fire. The first look counts as a change: one can
+    // have been added since the home last read the list.
     let mut stamp = None;
     while woken.wait(TICK) {
         let now = clock::now();
@@ -56,7 +57,7 @@ pub(super) fn look(home: &dyn Home, workflows: &Workflows, woken: &Woken) {
         }
 
         if let Ok(now) = store.schedules_stamp() {
-            changed |= stamp.is_some_and(|before| before != now);
+            changed |= stamp != Some(now);
             stamp = Some(now);
         }
 

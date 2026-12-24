@@ -58,7 +58,7 @@ pub fn not_running_note(ys: &Yardsort, what: &str) {
             "The yardsort-host running here is from before it fired {}: bring it up to date.",
             what.to_lowercase()
         ),
-        _ => sayln!("Yardsort is not running. {what} fire while it is open."),
+        _ => sayln!("Yardsort is not running. {what} fire once it is opened."),
     }
 }
 

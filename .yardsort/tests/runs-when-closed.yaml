@@ -1,0 +1,130 @@
+id: runs-when-closed
+name: Runs go on with Yardsort closed
+description: >-
+  Starts a workflow of two agents in the real window and closes it while the first is at work: the
+  second starts with no window open, and the window shows the finished run when it opens again. Then a
+  schedule is added, the window says once that schedules now run when Yardsort is closed, and is killed:
+  the schedule fires on time all the same. Turned off in Settings, nothing stands in for the closed
+  window, and `ys` queues nothing. Nothing is signed in to, the agents are the shell, and nothing is
+  added to what starts at your login. A window opens three times while it runs; nothing needs clicking.
+version: 1
+timeout: 40m
+
+setup:
+  - id: build_app
+    action: run
+    program: bun
+    args: [tauri, build, --debug, --no-bundle]
+    timeout: 20m
+  - id: build_ys
+    action: run
+    program: cargo
+    args: [build, -q, -p, yardsort-cli]
+    timeout: 15m
+  - id: seed
+    action: shell
+    line: sh .yardsort/tests/support/app.sh seed
+  - id: seed_a_workflow
+    action: shell
+    line: sh .yardsort/tests/support/app.sh seed-a-workflow
+  - id: open_app
+    action: shell
+    line: sh .yardsort/tests/support/app.sh open
+  - id: window_up
+    action: wait_for
+    port: "{{ run.port }}"
+    timeout: 60s
+
+steps:
+  - id: add_the_project
+    action: run
+    program: bun
+    args: [.yardsort/tests/support/window.ts, "{{ run.port }}", add-project, "{{ run.dir }}"]
+    timeout: 60s
+  - id: start_the_run
+    action: shell
+    line: sh .yardsort/tests/support/app.sh ys workflow run relay --workspace local
+  - id: first_agent_works
+    action: wait_for
+    program: grep
+    args: [-q, first, "{{ run.dir }}/relay"]
+    timeout: 60s
+  - id: close_the_window
+    action: shell
+    line: sh .yardsort/tests/support/app.sh shut
+  - id: second_agent_starts
+    action: wait_for
+    program: grep
+    args: [-q, second, "{{ run.dir }}/relay"]
+    timeout: 60s
+  - id: with_no_window
+    action: shell
+    line: sh .yardsort/tests/support/app.sh keeps
+    expect:
+      stdout_contains: carried on with no window
+  - id: open_it_again
+    action: shell
+    line: sh .yardsort/tests/support/app.sh open
+  - id: window_up_again
+    action: wait_for
+    port: "{{ run.port }}"
+    timeout: 60s
+  - id: the_run_ended_well
+    action: shell
+    line: sh .yardsort/tests/support/app.sh ys workflow runs
+    expect:
+      stdout_contains: succeeded
+  - id: add_a_schedule
+    action: shell
+    # The minute after next: far enough for the window to be read and killed before it.
+    line: >-
+      sh .yardsort/tests/support/app.sh ys schedule add --workflow relay --workspace local
+      --at "$(date -d '+100 seconds' '+%Y-%m-%d %H:%M')"
+  - id: says_so_once
+    action: run
+    program: bun
+    args:
+      - .yardsort/tests/support/window.ts
+      - "{{ run.port }}"
+      - sees
+      - Schedules and triggers now run when Yardsort is closed
+    timeout: 60s
+  - id: kill_the_window
+    action: shell
+    # A window that is killed has no last word: it looks for new work once a second.
+    line: sleep 3 && sh .yardsort/tests/support/app.sh crash
+  - id: the_schedule_fires
+    action: wait_for
+    program: sh
+    args: [-c, 'test "$(grep -c second "{{ run.dir }}/relay")" = 2']
+    timeout: 4m
+  - id: once_and_with_no_window
+    action: shell
+    line: grep -c first "$YS_RUN_DIR/relay" && sh .yardsort/tests/support/app.sh copies
+    expect:
+      stdout_contains: "copies: 0"
+  - id: open_it_to_turn_it_off
+    action: shell
+    line: sh .yardsort/tests/support/app.sh open
+  - id: window_up_to_turn_it_off
+    action: wait_for
+    port: "{{ run.port }}"
+    timeout: 60s
+  - id: turn_it_off
+    action: run
+    program: bun
+    args: [.yardsort/tests/support/window.ts, "{{ run.port }}", waits-when-closed]
+    timeout: 60s
+  - id: close_it_for_good
+    action: shell
+    line: sh .yardsort/tests/support/app.sh shut
+  - id: ys_queues_nothing
+    action: shell
+    line: sh .yardsort/tests/support/app.sh ys workflow run relay --workspace local 2>&1 || echo refused
+    expect:
+      stdout_contains: Nothing was queued
+
+teardown:
+  - id: close_everything
+    action: shell
+    line: sh .yardsort/tests/support/app.sh stop-everything

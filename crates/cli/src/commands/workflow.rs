@@ -45,8 +45,8 @@ pub enum Command {
         #[arg(skip)]
         allowed: Option<String>,
     },
-    /// Run a workflow in a workspace. Yardsort must be open: the app carries runs out. Prints
-    /// the run's id and returns at once; `ys workflow runs --run <id>` follows it.
+    /// Run a workflow in a workspace. Something has to be there to carry it out: Yardsort's window,
+    /// or what stands in for it once it is closed. Prints the run's id and returns at once; `ys workflow runs --run <id>` follows it.
     ///
     /// With `--project` the run gets a workspace of its own: a new branch and worktree in that
     /// project, made once everything else has been checked.
@@ -454,7 +454,7 @@ fn start_run(
     }
     super::someone_carries_it_out(
         ys,
-        "Yardsort is not running. Workflows run in the app: open it, then run this again. \
+        "Yardsort is not running, so nothing would run this: open it, then try again. \
              Nothing was queued.",
     )?;
     let request = |workspace_id| runs::Request {
@@ -1333,7 +1333,7 @@ fn continue_run(ys: &Yardsort, wanted: &str, out: &Output) -> Result<(), Failure
     let run = find_run(ys, wanted)?;
     super::someone_carries_it_out(
         ys,
-        "Yardsort is not running. Workflows run in the app: open it, then run this again. \
+        "Yardsort is not running, so nothing would run this: open it, then try again. \
          Nothing was changed.",
     )?;
     let steps = runs::continue_failed(&ys.store, &run.id)?;

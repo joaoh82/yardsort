@@ -13,8 +13,10 @@
 //! the last window's. One left behind by a window before it may still be waiting: `keeper.newest`
 //! names the one that is meant, and any other exits as soon as it has its turn.
 //!
-//! **It takes the profile only for something to do.** With Remote off, staying reachable turned off,
-//! or a database a newer Yardsort has upgraded, it exits and changes nothing.
+//! **It takes the profile only for something to do.** There are two reasons, each with a switch in
+//! Settings: the account's devices may use this computer, or there is work for it, which is a
+//! schedule or a trigger that is on, or a run under way. With neither, or a database a newer Yardsort
+//! has upgraded, it exits and changes nothing. It goes when the last reason does.
 //!
 //! **From login it is started by the system**, with [`FLAG`] and nothing else: the entry that says so
 //! is the app's (`src-tauri/src/at_login.rs`). It then finds the profile as the app does.
@@ -47,6 +49,9 @@ const LET_GO: Duration = Duration::from_secs(3);
 /// ends the pass it is in. A question to a slow forge can take longer.
 const STOP_WITHIN: Duration = Duration::from_secs(5);
 
+/// How often one that is here for the work alone looks whether there is any left.
+const LOOK_FOR_WORK_EVERY: Duration = Duration::from_secs(2);
+
 /// Whether this process may have a keeper: its terminals must outlive it.
 pub fn possible() -> bool {
     legacy::env_var_os("NO_DAEMON").is_none()
@@ -74,8 +79,13 @@ fn newest(data_dir: &Path) -> PathBuf {
 ///
 /// `yardsort --yardsort-keeper <data directory> <settings.toml> <name>`, as [`spawn`] writes it, or
 /// the flag alone, as the system runs it at login. `credentials` is where the app keeps its sign-in,
-/// and `notify` shows a desktop notification as the app does.
-pub fn run_and_exit_if_asked(credentials: impl Fn() -> Credentials, notify: impl Fn() -> Notify) {
+/// and `notify` shows a desktop notification as the app does. `before_exit` is called once the profile
+/// is let go and nothing of it is held any more.
+pub fn run_and_exit_if_asked(
+    credentials: impl Fn() -> Credentials,
+    notify: impl Fn() -> Notify,
+    before_exit: impl FnOnce(),
+) {
     let mut args = std::env::args_os().skip(1);
     if args.next().as_deref() != Some(std::ffi::OsStr::new(FLAG)) {
         return;
@@ -109,6 +119,7 @@ pub fn run_and_exit_if_asked(credentials: impl Fn() -> Credentials, notify: impl
             std::process::exit(1);
         }
     }
+    before_exit();
     std::process::exit(0);
 }
 
@@ -136,58 +147,107 @@ fn run(
     // One at a time: the one before, on its way out, still has its last things to put down.
     let _alone = wait_alone(&data_dir.join("keeper.lock")).map_err(locked)?;
     let lock = AppLock::wait_as(data_dir, Holder::Keeper).map_err(locked)?;
-    let why = loop {
-        let place = place();
-        if let Some(why) = nothing_to_do(data_dir, &place.settings, name) {
-            break why;
-        }
-        if let Err(error) = lock.carries_out(true) {
+    let say_whether_it_drives = |drives| {
+        if let Err(error) = lock.carries_out(drives) {
             note(&format!(
-                "keeper: `ys` will not know that runs start: {error}"
+                "keeper: `ys` will not know whether runs start: {error}"
             ));
         }
-        note("keeper: no window is open: keeping this computer reachable");
+    };
+    // Why there is no link to keep, once the server or the profile has said so.
+    let mut unreachable = None;
+    let why = loop {
+        let place = place();
+        let mut here_for = match reasons(data_dir, &place.settings, name) {
+            Ok(here_for) => here_for,
+            Err(why) => break why,
+        };
+        if let Some(why) = &unreachable {
+            here_for.devices = false;
+            if !here_for.work {
+                break String::clone(why);
+            }
+        }
+        say_whether_it_drives(here_for.work_allowed);
+        note(&format!("keeper: no window is open: {}", here_for.says()));
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
             .map_err(|e| e.to_string())?;
-        let ended = runtime.block_on(serve(data_dir, place, notify));
+        let ended = runtime.block_on(serve(data_dir, place, notify, here_for));
         // Not waited for: a request to the server still under way changes nothing here.
         runtime.shutdown_background();
         match ended {
             Ended::Done(why) => break why,
             Ended::Again(why) => note(&format!("keeper: starting again: {why}")),
+            Ended::NothingLeft(why) => {
+                // Said first, then looked at once more: what `ys` queued just before is not left.
+                say_whether_it_drives(false);
+                unreachable = Some(why);
+            }
         }
     };
     drop(lock);
     Ok(why)
 }
 
-/// Why this keeper should not touch the profile, if it should not.
-fn nothing_to_do(data_dir: &Path, settings: &Path, name: &str) -> Option<String> {
+/// What a keeper has the profile for.
+#[derive(Clone, Copy)]
+struct HereFor {
+    /// The account's devices reach this computer.
+    devices: bool,
+    /// Something fires by itself, or a run is under way, and it goes on with the window closed.
+    work: bool,
+    /// It would: there may be none now, and a device or `ys` can start some.
+    work_allowed: bool,
+}
+
+impl HereFor {
+    fn says(&self) -> &'static str {
+        match (self.devices, self.work_allowed) {
+            (true, true) => "keeping this computer reachable, and carrying its work out",
+            (true, false) => "keeping this computer reachable",
+            (false, _) => "carrying its work out",
+        }
+    }
+}
+
+/// What this keeper is to do with the profile, or why it should not touch it.
+fn reasons(data_dir: &Path, settings: &Path, name: &str) -> Result<HereFor, String> {
     if one_copy::asked(data_dir) {
-        return Some(OPENING.into());
+        return Err(OPENING.into());
     }
     if std::fs::read_to_string(newest(data_dir)).is_ok_and(|newest| newest != name) {
-        return Some("a later window's keeper takes over".into());
+        return Err("a later window's keeper takes over".into());
     }
     let database = data_dir.join("yardsort.db");
     if !store::is_ours_to_open(&database) {
-        return Some("the database is gone, or a newer Yardsort has upgraded it".into());
+        return Err("the database is gone, or a newer Yardsort has upgraded it".into());
     }
     let settings = SettingsFile::load(settings.to_owned());
     if let Some(problem) = settings.problem() {
         // It may say not to.
-        return Some(format!("not without its settings: {problem}"));
+        return Err(format!("not without its settings: {problem}"));
     }
-    if !settings.get().remote.stays_reachable() {
-        return Some("this computer is not to stay reachable with Yardsort closed".into());
+    let settings = settings.get();
+    let unreadable = |error: store::StoreError| format!("cannot read the profile: {error}");
+    let store = Store::open(&database).map_err(unreadable)?;
+    let shared = store.remote_host().map_err(unreadable)?.is_some();
+    let work_allowed = settings.general.runs_when_closed();
+    let here_for = HereFor {
+        devices: shared && settings.remote.stays_reachable(),
+        work: work_allowed && store.has_work().map_err(unreadable)?,
+        work_allowed,
+    };
+    if here_for.devices || here_for.work {
+        return Ok(here_for);
     }
-    match Store::open(&database).and_then(|store| store.remote_host()) {
-        Ok(Some(_)) => None,
-        Ok(None) => Some("no other device may use this computer".into()),
-        Err(error) => Some(format!("cannot read the profile: {error}")),
-    }
+    let unreachable = if shared {
+        "this computer is not to stay reachable with Yardsort closed"
+    } else {
+        "no other device may use this computer"
+    };
+    Err(format!("{unreachable}, and it has no work to carry out"))
 }
 
 const OPENING: &str = "a window is opening: it has the profile from here";
@@ -197,9 +257,11 @@ enum Ended {
     Done(String),
     /// What it served with is gone. The profile is still this process's.
     Again(String),
+    /// No device may reach it, for this reason, and there was no work a moment ago.
+    NothingLeft(String),
 }
 
-async fn serve(data_dir: &Path, place: Place, notify: &Notify) -> Ended {
+async fn serve(data_dir: &Path, place: Place, notify: &Notify, here_for: HereFor) -> Ended {
     let started = tokio::task::spawn_blocking(move || {
         Windowless::start(place, &|said| note(&format!("keeper: {said}")))
     });
@@ -219,8 +281,17 @@ async fn serve(data_dir: &Path, place: Place, notify: &Notify) -> Ended {
         }
     };
     let mut told = host.asking();
-    let driving = host.drive(Arc::clone(notify));
-    account::connect(&host);
+    let driving = here_for
+        .work_allowed
+        .then(|| host.drive(Arc::clone(notify)));
+    // Why no device reaches it, when none does.
+    let mut unreachable = None;
+    if here_for.devices {
+        account::connect(&host);
+    } else {
+        unreachable = Some("this computer's work is done".to_owned());
+    }
+    let mut looked = None;
     // What the first device needs, found before it comes: this runs the login shell.
     let warming = Arc::clone(&host);
     tokio::task::spawn_blocking(move || warming.git().is_some());
@@ -236,10 +307,22 @@ async fn serve(data_dir: &Path, place: Place, notify: &Notify) -> Ended {
         if !daemon.is_some_and(|daemon| daemon.is_connected()) {
             break Ended::Again("the terminal daemon is gone".into());
         }
-        match account::link(host.as_ref()) {
-            Some(Status::Stopped { why }) => break Ended::Done(why),
-            None => break Ended::Done("no other device may use this computer".into()),
-            Some(_) => {}
+        if unreachable.is_none() {
+            unreachable = match account::link(host.as_ref()) {
+                Some(Status::Stopped { why }) => Some(why),
+                None => Some("no other device may use this computer".into()),
+                Some(_) => None,
+            };
+        }
+        if let Some(why) = &unreachable {
+            let now = tokio::time::Instant::now();
+            if looked.is_none_or(|last| now - last >= LOOK_FOR_WORK_EVERY) {
+                looked = Some(now);
+                // One that cannot be read is looked at again: a run may be under way.
+                if !here_for.work_allowed || matches!(host.store.has_work(), Ok(false)) {
+                    break Ended::NothingLeft(why.clone());
+                }
+            }
         }
         tokio::time::sleep(one_copy::LOOK_EVERY).await;
     };
@@ -251,7 +334,10 @@ async fn serve(data_dir: &Path, place: Place, notify: &Notify) -> Ended {
 }
 
 /// Have the pass under way end, for as long as it takes unless a window waits.
-async fn stop(data_dir: &Path, driving: Driving) {
+async fn stop(data_dir: &Path, driving: Option<Driving>) {
+    let Some(driving) = driving else {
+        return;
+    };
     let stopping = tokio::task::spawn_blocking(move || driving.stop());
     let asked = tokio::time::Instant::now();
     while !stopping.is_finished() {

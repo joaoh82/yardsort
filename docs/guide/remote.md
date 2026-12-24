@@ -323,7 +323,8 @@ again by themselves. Nothing running in a terminal is affected.
 While the window is closed, a device can see your projects and workspaces, watch and type in
 terminals, start and resume agents, use Chat, read changes and pull requests, merge one, and get
 notifications. Synced projects keep syncing. Workflows and smoke tests go on, schedules and triggers
-fire, and a device with a right to can approve and answer what waits for a person. This computer still shows
+fire ([unless you turned that off](terminals-and-sessions.md#workflows-schedules-and-triggers-when-yardsort-is-closed)),
+and a device with a right to can approve and answer what waits for a person. This computer still shows
 a desktop notification when one needs you.
 
 A computer that **asks first** has nobody to ask with the window closed. A new device waits, and you are
@@ -336,7 +337,7 @@ A device of your account that gets in meanwhile is shown when you open Yardsort,
 is offline until somebody logs in, and it is always offline while it is asleep.
 
 **To turn it off**, untick **Stay reachable when Yardsort is closed** in **Settings → Remote**. The
-computer then goes offline with the window, and nothing of Yardsort starts at login. It is on for every
+computer then goes offline with the window, and nothing starts at login to keep it reachable. It is on for every
 computer your other devices may use. One that was signed in before Yardsort 0.44 says so once in
 **Settings → Remote**, with **Turn it off** beside it. It is kept as `stay_reachable` under `[remote]` in
 `settings.toml`; while that file cannot be read, the computer goes offline with the window.
@@ -344,7 +345,9 @@ computer your other devices may use. One that was signed in before Yardsort 0.44
 ### What starts at login
 
 Yardsort adds one entry, for you alone, and takes it away when you turn this off, sign out, or stop
-letting your other devices use this computer:
+letting your other devices use this computer. It is there too, signed in or not, while a schedule or a
+trigger is on: see
+[Workflows, schedules and triggers when Yardsort is closed](terminals-and-sessions.md#workflows-schedules-and-triggers-when-yardsort-is-closed).
 
 | System  | Entry                                                                               |
 | ------- | ----------------------------------------------------------------------------------- |

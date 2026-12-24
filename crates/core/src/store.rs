@@ -751,7 +751,9 @@ pub use pr_watches::*;
 mod triggers;
 pub use triggers::*;
 
+mod unattended;
 mod waiting;
+pub use unattended::UnderWay;
 
 mod sync;
 pub use sync::*;

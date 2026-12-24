@@ -108,7 +108,8 @@ pub(super) fn watch_pull_requests(home: &dyn Home, triggers: &Triggers, woken: &
 pub(super) fn look(home: &dyn Home, workflows: &Workflows, triggers: &Triggers, woken: &Woken) {
     let store = home.store();
     // What the list looked like the last time round, so a trigger `ys` added, switched or
-    // removed is shown without waiting for one to fire.
+    // removed is shown without waiting for one to fire. The first look counts as a change, as it does
+    // for schedules.
     let mut stamp = None;
     // What agents did while nobody listened: the window closing, say, and the next opening.
     let mut caught_up = false;
@@ -198,7 +199,7 @@ pub(super) fn look(home: &dyn Home, workflows: &Workflows, triggers: &Triggers, 
         }
 
         if let Ok(now) = store.triggers_stamp() {
-            changed |= stamp.is_some_and(|before| before != now);
+            changed |= stamp != Some(now);
             stamp = Some(now);
         }
 

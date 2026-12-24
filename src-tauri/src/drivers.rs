@@ -137,6 +137,7 @@ impl Home for AppHome {
         };
         if news {
             crate::notifications::look(app);
+            crate::keeper::work_changed(app);
         }
     }
 

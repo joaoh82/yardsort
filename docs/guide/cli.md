@@ -608,7 +608,7 @@ ys workflow copy code-review     # your own copy to edit, used instead of the bu
 ys workflow validate fix-ci.yaml # each problem as file:line:column: message; exit 1 if any
 ys workflow validate -           # the same, reading the file from standard input
 ys workflow save fix-ci.yaml     # check it, then write it into your folder; refused with problems
-ys workflow run ping --workspace fix-login --input note=hi   # queue a run; Yardsort must be open
+ys workflow run ping --workspace fix-login --input note=hi   # queue a run
 ys workflow run ping --project app --name nightly-ping       # the same, in a new workspace made for it
 ys workflow runs                 # runs, newest first, with WAITING ON and PRS columns
 ys workflow runs --run 3f2a9c1e  # one run: its result, pull requests, steps, artifacts, approvals
@@ -711,8 +711,8 @@ terminal there, so `--workspace` can be left out inside one; outside, name it. `
 has just written. `--json` works as everywhere; `list --json` says for each test whether it is
 `runnable` and whether it `usesBrowser`.
 
-`run` queues the run and returns at once with its id. Yardsort must be open: the app carries runs
-out, and a run of a file you have not approved in the app waits there first, on a card at the
+`run` queues the run and returns at once with its id, or refuses when
+[nothing is there to carry it out](terminals-and-sessions.md#workflows-schedules-and-triggers-when-yardsort-is-closed). A run of a file you have not approved in the app waits there first, on a card at the
 top of the workspace — `run` says so, and there is no way to approve from here. `wait` blocks until the run ends and prints the verdict
 the way an agent can act on it: the status, the step that failed and why, and the last lines of
 any server the test started. It exits 0 when the run passed, 1 when it failed and 2 for anything
@@ -738,7 +738,7 @@ ys schedule add --workflow fix-tests --project app --keep 3 --daily 02:00   # a 
 ys schedule show Nightly          # its inputs, its rules, and its next five times
 ys schedule pause Nightly         # off: keeps its place and its history, fires nothing
 ys schedule resume Nightly        # on again, from now
-ys schedule run Nightly           # start its run now; Yardsort must be open
+ys schedule run Nightly           # start its run now
 ys schedule runs Nightly          # its history: every time it came due and what became of it
 ys schedule remove Nightly        # the schedule and its history; the runs it started stay
 ```
@@ -760,9 +760,10 @@ prints when the schedule will first fire.
 A schedule is named by its name, its id, or the start of its id, as `list` prints it. `--json`
 works as everywhere.
 
-Schedules fire while Yardsort is open, so `add`, `list`, `show` and `resume` say so when it is
-not. They do not need it open: `ys` writes the schedule, and the app acts on it within a second
-of starting. `run` does need it, as `ys workflow run` does. `ys` cannot approve a smoke test
+`add`, `list`, `show` and `resume` say so when nothing of Yardsort is running to fire the schedule:
+the window, or what stands in for it
+[once it is closed](terminals-and-sessions.md#workflows-schedules-and-triggers-when-yardsort-is-closed). They
+do not need it: `ys` writes the schedule, and the app acts on it within a second of starting. `run` does need it, as `ys workflow run` does. `ys` cannot approve a smoke test
 file, so `add --test` says when the file has not been approved in the app: its first run will
 wait for you there. `add --workflow` is refused when the workflow runs a smoke test that would
 wait for you: see [Schedules](schedules.md#workflows-that-run-a-smoke-test).
@@ -816,8 +817,8 @@ One whose workflow is about a pull request elsewhere (`context: tracked_pull_req
 [Pull requests elsewhere](triggers.md#pull-requests-elsewhere).
 
 A trigger is named by its name, its id, or the start of its id, as `list` prints it. `--json`
-works as everywhere. Triggers fire while Yardsort is open, so `add`, `list`, `show` and `resume`
-say so when it is not; `ys` writes the trigger either way, and the app listens within a second
+works as everywhere. As with schedules, `add`, `list`, `show` and `resume`
+say so when nothing of Yardsort is running to fire them; `ys` writes the trigger either way, and the app listens within a second
 of starting.
 
 ### `ys workspace done`

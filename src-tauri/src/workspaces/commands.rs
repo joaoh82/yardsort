@@ -78,6 +78,10 @@ pub struct SettingsInfo {
     /// Whether a waiting approval's notification includes the one-time code. The platform
     /// default is included on macOS and Windows, and left out on Linux.
     pub approval_code_in_notification: bool,
+    /// Schedules, triggers, workflows and smoke tests go on with the window closed.
+    pub runs_when_closed: bool,
+    /// They do, something here fires by itself, and the person has not been told yet.
+    pub runs_when_closed_untold: bool,
 }
 
 /// The activity switches, as Settings → General shows them. See `crate::activity`.
@@ -375,6 +379,10 @@ pub(crate) fn settings_info(state: &AppState) -> IpcResult<SettingsInfo> {
         update_model_prices: settings.usage.update_prices,
         notify_when_quiet: settings.general.notify_when_quiet,
         check_for_updates: settings.general.check_for_updates,
+        runs_when_closed: settings.general.runs_when_closed(),
+        runs_when_closed_untold: settings.general.run_when_closed.is_none()
+            && remote_host::keeper::possible()
+            && state.store.fires_by_itself()?,
         editor_command: settings.general.editor_command,
         workspaces: WorkspaceSettingsDto {
             worktree_root: workspaces.worktree_root,
@@ -725,6 +733,24 @@ pub async fn settings_save_general(
         settings_info(state)
     })
     .await
+}
+
+/// Set whether schedules, triggers and runs go on with the window closed, from login. Also how the
+/// person says they were told that they do.
+#[tauri::command]
+#[specta::specta]
+pub async fn settings_save_runs_when_closed(app: AppHandle, on: bool) -> IpcResult<SettingsInfo> {
+    let settled = app.clone();
+    let info = blocking(app, move |state| {
+        state
+            .settings
+            .update(|settings| settings.general.run_when_closed = Some(on))
+            .map_err(save_failed)?;
+        settings_info(state)
+    })
+    .await?;
+    crate::keeper::settle(&settled);
+    Ok(info)
 }
 
 /// The Floor Manager's permission. The next `ys` command it runs follows this. Its instructions

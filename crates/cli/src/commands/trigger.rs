@@ -34,7 +34,7 @@ pub enum Command {
         trigger: String,
     },
     /// Add a trigger: a preset (`--preset`), or what to listen for (`--on`, one or more) and
-    /// what to run (`--workflow` or `--test`). Triggers fire while Yardsort is open.
+    /// what to run (`--workflow` or `--test`). They fire while this computer is awake and you are logged in.
     Add(Box<Add>),
     /// Switch a trigger off. It keeps its history, and fires nothing.
     Pause { trigger: String },

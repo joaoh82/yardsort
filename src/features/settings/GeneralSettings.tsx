@@ -5,7 +5,7 @@ import { useAppStore } from "@/stores/app";
 import { usePreflightStore } from "@/stores/preflight";
 import { useUpdatesStore } from "@/stores/updates";
 import { ActivitySettings } from "./ActivitySettings";
-import { buttonClass, Field, inputClass, primaryButtonClass } from "./fields";
+import { buttonClass, Field, inputClass, primaryButtonClass, Switch } from "./fields";
 
 /** The running version, and a way to look for a newer one right now. */
 function UpdateNow() {
@@ -122,6 +122,8 @@ export function GeneralSettings() {
   const [error, setError] = useState<string | null>(null);
   const [levelError, setLevelError] = useState<string | null>(null);
   const [savingLevel, setSavingLevel] = useState(false);
+  const [savingRuns, setSavingRuns] = useState(false);
+  const [runsError, setRunsError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
   const adopt = (next: SettingsInfo) => {
@@ -176,6 +178,18 @@ export function GeneralSettings() {
       setLevelError(errorMessage(reason));
     } finally {
       setSavingLevel(false);
+    }
+  };
+
+  const setRunsWhenClosed = async (on: boolean) => {
+    setSavingRuns(true);
+    setRunsError(null);
+    try {
+      setInfo(await ipc.settingsSaveRunsWhenClosed(on));
+    } catch (reason) {
+      setRunsError(errorMessage(reason));
+    } finally {
+      setSavingRuns(false);
     }
   };
 
@@ -258,6 +272,18 @@ export function GeneralSettings() {
         </span>
       </label>
       <UpdateNow />
+      <Switch
+        label="Run schedules, triggers and workflows when Yardsort is closed"
+        hint="Smoke tests too, and from when you log in once a schedule or trigger is on. The computer has to be awake. Off, they wait until you open Yardsort."
+        on={info.runsWhenClosed}
+        disabled={savingRuns}
+        onChange={(on) => void setRunsWhenClosed(on)}
+      />
+      {runsError && (
+        <p role="alert" className="text-red-400 select-text">
+          {runsError}
+        </p>
+      )}
       <FloorManagerPermission
         level={info.floorManager}
         disabled={savingLevel}

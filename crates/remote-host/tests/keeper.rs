@@ -51,7 +51,7 @@ fn main() {
         let given = std::env::args_os().nth(2).map(PathBuf::from);
         given.or_else(yardsort_core::paths::data_dir).unwrap()
     };
-    keeper::run_and_exit_if_asked(|| reached(&kept()), || noting(&kept(), "keeper"));
+    keeper::run_and_exit_if_asked(|| reached(&kept()), || noting(&kept(), "keeper"), || {});
     let mut args = std::env::args_os().skip(1);
     if args.next().is_some_and(|flag| flag == WINDOW) {
         window(Path::new(&args.next().unwrap()));
@@ -88,6 +88,8 @@ fn main() {
         refreshes_under_way_are_finished_before_the_window_has_the_sign_in,
         signed_out_at_the_server_the_keeper_goes,
         work_goes_on_whoever_has_the_profile,
+        runs_under_way_keep_it_with_no_device_let_in,
+        turned_off_work_waits_for_a_window,
         times_that_come_as_the_profile_changes_hands_fire_once,
     ];
 }
@@ -714,9 +716,9 @@ impl Work {
         }
     }
 
-    fn queue(&self) -> String {
+    fn queue(&self, workflow_id: &str) -> String {
         let request = runs::Request {
-            workflow_id: "release",
+            workflow_id,
             workspace_id: &self.workspace,
             inputs: &std::collections::BTreeMap::new(),
             requested_by: "cli",
@@ -748,7 +750,7 @@ fn work_goes_on_whoever_has_the_profile(computer: &Computer) {
     assert!(!carried_out(&computer.data), "nobody is there");
     let mut window = computer.open();
     assert_eq!(window.says(), "ours");
-    let begun = work.queue();
+    let begun = work.queue("release");
     soon("the window to ask for a yes", || {
         work.shown("window", "Ship it?").len() == 1
     });
@@ -783,7 +785,7 @@ fn work_goes_on_whoever_has_the_profile(computer: &Computer) {
     assert_eq!(work.shown("keeper", "after the yes").len(), 1);
 
     // Begun with no window at all, and found by the next one.
-    let queued = work.queue();
+    let queued = work.queue("release");
     soon("the keeper to begin the second run", || {
         work.shown("keeper", "before the yes").len() == 1
     });
@@ -795,6 +797,54 @@ fn work_goes_on_whoever_has_the_profile(computer: &Computer) {
     assert_eq!(work.shown("", "before the yes").len(), 2, "no step twice");
     assert_eq!(work.shown("", "after the yes").len(), 1);
     assert_eq!(work.status(&queued), "running");
+}
+
+/// Its devices may not use it: it is there for the work, and for as long as there is some.
+fn runs_under_way_keep_it_with_no_device_let_in(computer: &Computer) {
+    let work = Work::on(computer);
+    work.store.forget_remote_host().unwrap();
+    let mut window = computer.open();
+    assert_eq!(window.says(), "ours");
+    let run = work.queue("release");
+    soon("the window to ask", || {
+        work.shown("window", "Your code is").len() == 1
+    });
+    window.close();
+    soon("the keeper to ask", || {
+        work.shown("keeper", "Your code is").len() == 1
+    });
+    assert!(carried_out(&computer.data));
+    // Longer than it takes to look for work.
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(holder(&computer.data), Some(Holder::Keeper));
+    work.store.cancel_under_way("No more of it.").unwrap();
+    assert_eq!(work.status(&run), "cancelled");
+    computer.nobody_keeps_it("and it has no work to carry out");
+    assert_eq!(told(&computer.server).links.len(), 0, "nothing reached it");
+}
+
+/// Turned off in Settings → General: the devices reach it, and what is under way waits.
+fn turned_off_work_waits_for_a_window(computer: &Computer) {
+    let work = Work::on(computer);
+    let settings = computer.data.join("settings.toml");
+    let on = std::fs::read_to_string(&settings).unwrap();
+    let mut window = computer.open();
+    assert_eq!(window.says(), "ours");
+    computer.answers_on_link(1, Holder::App);
+    std::fs::write(
+        &settings,
+        format!("[general]\nrun_when_closed = false\n{on}"),
+    )
+    .unwrap();
+    window.close();
+    computer.answers_on_link(2, Holder::Keeper);
+    assert!(!carried_out(&computer.data), "`ys` queues nothing for it");
+    let run = work.queue("ping");
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(work.status(&run), "queued");
+    let mut second = computer.open();
+    assert_eq!(second.says(), "ours");
+    soon("the window to run it", || work.status(&run) == "succeeded");
 }
 
 /// Two schedules, each due in the very moment one holder goes and the next has yet to come.

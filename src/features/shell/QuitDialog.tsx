@@ -14,6 +14,8 @@ import { agentPlaces } from "./agentPlaces";
 export function QuitDialog() {
   const agents = useQuitStore((s) => s.agents);
   const staysReachable = useQuitStore((s) => s.staysReachable);
+  const runs = useQuitStore((s) => s.runs);
+  const runsGoOn = useQuitStore((s) => s.runsGoOn);
   const deciding = useQuitStore((s) => s.deciding);
   const tabs = useTerminalStore((s) => s.tabs);
   const projects = useProjectsStore((s) => s.projects);
@@ -52,6 +54,16 @@ export function QuitDialog() {
           They keep running in the background when you close Yardsort, and are waiting for you when
           you open it again.
         </p>
+        {runs > 0 && (
+          <p className="mt-1 text-ink-muted">
+            {runs === 1
+              ? "1 workflow or smoke test is under way too. "
+              : `${runs} workflows and smoke tests are under way too. `}
+            {runsGoOn
+              ? "They go on with the agents, and Stop them cancels them."
+              : "Workflows wait until you open Yardsort again, and Stop them cancels them all."}
+          </p>
+        )}
         {staysReachable && (
           <p className="mt-1 text-ink-muted">
             Either way, your other devices can still use this computer.

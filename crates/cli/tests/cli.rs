@@ -2646,7 +2646,7 @@ fn runs_are_queued_for_whoever_says_it_carries_them_out() {
         (
             Holder::Keeper,
             "Yardsort is not running",
-            "Triggers fire while it is open",
+            "Triggers fire once it is opened",
         ),
     ] {
         // One each: a workflow runs once at a time in a workspace.
@@ -5003,7 +5003,7 @@ fn a_schedule_is_added_listed_shown_paused_resumed_and_removed() {
     assert!(nightly.contains("Cron `0 3 * * *`"), "{nightly}");
     assert!(nightly.contains("Next: "), "{nightly}");
     assert!(
-        nightly.contains("Yardsort is not running. Schedules fire while it is open."),
+        nightly.contains("Yardsort is not running. Schedules fire once it is opened."),
         "{nightly}"
     );
 
@@ -5328,7 +5328,7 @@ fn a_trigger_is_added_listed_shown_paused_resumed_and_removed() {
     assert!(table.contains("workspace.done"), "{table}");
     assert!(table.contains("workflow tell"), "{table}");
     assert!(
-        table.contains("Yardsort is not running. Triggers fire while it is open."),
+        table.contains("Yardsort is not running. Triggers fire once it is opened."),
         "{table}"
     );
 

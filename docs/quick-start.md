@@ -175,8 +175,8 @@ or click its name to go back to work. Nothing is sent anywhere. See [Usage](guid
 ## 7. Come back later
 
 Close the window whenever you like. With agents still working, choose **Leave them running**
-to keep them in the background; reopening Yardsort reconnects to their terminals. **Stop them**
-ends them instead. For a conversation that has ended, pick the workspace and press **Resume**
+to keep them in the background; reopening Yardsort reconnects to their terminals. Workflows, schedules
+and triggers go on too. **Stop them** ends the agents instead, and cancels runs under way. For a conversation that has ended, pick the workspace and press **Resume**
 to reopen it with its conversation intact.
 
 ![Previous sessions](images/sessions.png)

@@ -91,7 +91,9 @@ and triggers stay on.
    switch off. The host's command is `yardsort-host waiting`: tests to approve, approvals, questions and a test's
    `manual` steps. A decision is for what was shown, a test's file by its hash and a workflow's step by its attempt.
 4. **The switch**, the start at login, the closing question, the guides, and a smoke test that closes the window in the
-   middle of a run and opens it again.
+   middle of a run and opens it again. **Built.** A keeper is started as soon as there is work and then left waiting,
+   since more may come: with the window gone it looks for itself whether there is any, every two seconds while no
+   device may reach it. The login entry is there for a schedule or a trigger, not for a run under way alone.
 5. **On a real computer.**
 
 Each has tests with real processes: a run carried across close, crash and open, and a schedule that fires once when

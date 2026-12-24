@@ -170,14 +170,12 @@ pub async fn update_install(app: AppHandle, progress: Channel<DownloadProgress>)
             },
             // Before it installs: on Windows the installer replaces a program that must not be
             // running, and this process is gone by then.
-            || kept = crate::keeper::stop(),
+            || kept = crate::keeper::stand_down(),
         )
         .await;
     if let Err(error) = installed {
         // This window carries on, and is still to be stood in for.
-        if kept {
-            crate::keeper::start(&app);
-        }
+        crate::keeper::stand_by_again(&app, kept);
         return Err(failed("install the update", error));
     }
 
@@ -199,7 +197,7 @@ pub(crate) async fn restart(app: &AppHandle) -> IpcResult<()> {
     // this is reached from commands, which run on the async runtime and may not block on it.
     crate::dashboard::stop_before_restart(app).await;
     // The new copy takes over from this one, and starts a keeper of its own.
-    crate::keeper::stop();
+    crate::keeper::stand_down();
     // Off this thread, which is the async runtime's: a pass can take seconds to end.
     let drives = app.clone();
     let _ = tauri::async_runtime::spawn_blocking(move || crate::drivers::stop(&drives)).await;

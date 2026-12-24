@@ -315,6 +315,18 @@ switch (doing) {
     );
     console.log("saw: it no longer stays reachable");
     break;
+  case "waits-when-closed":
+    // Settings → General: what fires by itself, and runs under way, wait for the window.
+    await until("the app", () => page(`Boolean(document.querySelector("button"))`));
+    await page(clicked("Skip tour"));
+    await page(clicked("Not now"));
+    await click("Shortcuts");
+    await click("General");
+    await until("the switch turned off", () =>
+      page(switched("Run schedules, triggers and workflows when Yardsort is closed", false)),
+    );
+    console.log("saw: nothing runs with the window closed any more");
+    break;
   case "exports": {
     // Settings → Remote → Your account, up to the system's save dialog, which a page cannot answer:
     // the window's internals are fixed. So the section is read and closed, then the command the

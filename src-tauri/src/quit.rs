@@ -25,6 +25,10 @@ pub struct QuitRequested {
     pub agents: Vec<String>,
     /// The account's other devices go on reaching this computer once the window is closed.
     pub stays_reachable: bool,
+    /// Workflow runs and smoke tests under way.
+    pub runs: u32,
+    /// They are carried on once the window is closed.
+    pub runs_go_on: bool,
 }
 
 /// Whether the question has already been asked. A second attempt to close — the user clicking
@@ -60,9 +64,14 @@ pub fn may_close_now(app: &AppHandle) -> bool {
 }
 
 fn asked(app: &AppHandle, agents: Vec<String>) -> tauri::Result<()> {
+    let state = app.state::<AppState>();
+    let (stays_reachable, runs_go_on) = crate::keeper::goes_on(&state);
+    let runs = state.store.under_way().unwrap_or_default();
     QuitRequested {
         agents,
-        stays_reachable: crate::keeper::takes_over(),
+        stays_reachable,
+        runs: u32::try_from(runs.workflows + runs.tests).unwrap_or(u32::MAX),
+        runs_go_on,
     }
     .emit(app)
 }
@@ -103,14 +112,19 @@ pub(crate) fn past_the_question() {
     ASKED.store(true, Ordering::SeqCst);
 }
 
-/// The user's answer. `stop_agents` kills everything the daemon runs and stops it; otherwise the
-/// agents are left to carry on and the app simply lets go of them.
+/// The user's answer. `stop_agents` cancels the runs under way, then kills everything the daemon runs
+/// and stops it; otherwise all of it is left to carry on and the app simply lets go.
 #[tauri::command]
 #[specta::specta]
 pub async fn app_quit(app: AppHandle, stop_agents: bool) -> IpcResult<()> {
     let quitting = app.clone();
     blocking(app, move |state| {
         if stop_agents {
+            // First, and whoever would have carried them on: a run whose agent is stopped goes on to
+            // its next step, which can be another agent.
+            if let Err(error) = state.store.cancel_under_way("Stopped as Yardsort closed.") {
+                eprintln!("could not cancel the runs under way: {error}");
+            }
             stop_everything(state);
         }
         Ok(())

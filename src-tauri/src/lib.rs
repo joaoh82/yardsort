@@ -70,6 +70,7 @@ pub fn run_keeper_and_exit_if_asked() {
     remote_host::keeper::run_and_exit_if_asked(
         || Box::new(remote::credentials_asked_once),
         keeper::notifier,
+        keeper::stay_for_what_was_shown,
     );
 }
 
@@ -111,6 +112,7 @@ fn ipc_builder() -> Builder<tauri::Wry> {
             workspaces::commands::settings_get,
             workspaces::commands::settings_save_workspaces,
             workspaces::commands::settings_save_general,
+            workspaces::commands::settings_save_runs_when_closed,
             workspaces::commands::settings_save_floor_manager,
             workspaces::commands::project_branches,
             workspaces::commands::workspace_create,
@@ -481,6 +483,7 @@ pub fn run() {
             if matches!(event, tauri::RunEvent::Exit) {
                 dashboard::leaving(app);
                 drivers::stop(app);
+                keeper::work_changed(app);
                 one_copy::leaving();
             }
             // A start that failed has no window left, only its dialog. Stay until it is closed.

@@ -67,7 +67,7 @@ describe("closing the window while agents are working", () => {
   });
 
   it("names the agents and where they are working", () => {
-    useQuitStore.getState().asked(["pty-1"]);
+    useQuitStore.getState().asked({ agents: ["pty-1"] });
     render(<QuitDialog />);
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -85,7 +85,7 @@ describe("closing the window while agents are working", () => {
         hasYs: true,
       },
     });
-    useQuitStore.getState().asked(["pty-1", "pty-9"]);
+    useQuitStore.getState().asked({ agents: ["pty-1", "pty-9"] });
     render(<QuitDialog />);
 
     expect(screen.getByText("2 agents are still working")).toBeInTheDocument();
@@ -95,17 +95,17 @@ describe("closing the window while agents are working", () => {
 
   it("says whether this computer stays reachable, and does not when it goes offline", () => {
     const still = "Either way, your other devices can still use this computer.";
-    useQuitStore.getState().asked(["pty-1"], true);
+    useQuitStore.getState().asked({ agents: ["pty-1"], staysReachable: true });
     const { unmount } = render(<QuitDialog />);
     expect(screen.getByText(still)).toBeInTheDocument();
     unmount();
-    useQuitStore.getState().asked(["pty-1"]);
+    useQuitStore.getState().asked({ agents: ["pty-1"] });
     render(<QuitDialog />);
     expect(screen.queryByText(still)).toBeNull();
   });
 
   it("leaves them running by default, and does not stop anything", async () => {
-    useQuitStore.getState().asked(["pty-1"]);
+    useQuitStore.getState().asked({ agents: ["pty-1"] });
     render(<QuitDialog />);
 
     await userEvent.click(screen.getByRole("button", { name: "Leave them running" }));
@@ -113,7 +113,7 @@ describe("closing the window while agents are working", () => {
   });
 
   it("stops them only when that is what was asked for", async () => {
-    useQuitStore.getState().asked(["pty-1"]);
+    useQuitStore.getState().asked({ agents: ["pty-1"] });
     render(<QuitDialog />);
 
     await userEvent.click(screen.getByRole("button", { name: "Stop them" }));
@@ -123,7 +123,7 @@ describe("closing the window while agents are working", () => {
   // A "no" is respected: nothing is quit, nothing is stopped, and the core is told so the next
   // close asks again rather than going straight through.
   it("cancelling quits nothing and lets the next close ask again", async () => {
-    useQuitStore.getState().asked(["pty-1"]);
+    useQuitStore.getState().asked({ agents: ["pty-1"] });
     render(<QuitDialog />);
 
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -134,12 +134,28 @@ describe("closing the window while agents are working", () => {
   });
 
   it("escape is a cancel, not a quit", async () => {
-    useQuitStore.getState().asked(["pty-1"]);
+    useQuitStore.getState().asked({ agents: ["pty-1"] });
     render(<QuitDialog />);
 
     await userEvent.keyboard("{Escape}");
 
     expect(core.appQuit).not.toHaveBeenCalled();
     expect(core.quitCancelled).toHaveBeenCalled();
+  });
+
+  it("says that runs under way go on, and that stopping cancels them", () => {
+    useQuitStore.getState().asked({ agents: ["pty-1"], runs: 2, runsGoOn: true });
+    const { rerender } = render(<QuitDialog />);
+    expect(
+      screen.getByText(/2 workflows and smoke tests are under way too\. They go on/),
+    ).toBeInTheDocument();
+
+    useQuitStore.getState().asked({ agents: ["pty-1"], runs: 1, runsGoOn: false });
+    rerender(<QuitDialog />);
+    expect(screen.getByText(/Workflows wait until you open Yardsort again/)).toBeInTheDocument();
+
+    useQuitStore.getState().asked({ agents: ["pty-1"] });
+    rerender(<QuitDialog />);
+    expect(screen.queryByText(/under way/)).not.toBeInTheDocument();
   });
 });

@@ -78,6 +78,11 @@ export const commands = {
 	settingsSaveWorkspaces: (workspaces: WorkspaceSettingsDto) => typedError<SettingsInfo_Serialize, IpcError>(__TAURI_INVOKE("settings_save_workspaces", { workspaces })),
 	settingsSaveGeneral: (editorCommand: string | null, notifyWhenQuiet: boolean, checkForUpdates: boolean, approvalCodeInNotification: boolean) => typedError<SettingsInfo_Serialize, IpcError>(__TAURI_INVOKE("settings_save_general", { editorCommand, notifyWhenQuiet, checkForUpdates, approvalCodeInNotification })),
 	/**
+	 *  Set whether schedules, triggers and runs go on with the window closed, from login. Also how the
+	 *  person says they were told that they do.
+	 */
+	settingsSaveRunsWhenClosed: (on: boolean) => typedError<SettingsInfo_Serialize, IpcError>(__TAURI_INVOKE("settings_save_runs_when_closed", { on })),
+	/**
 	 *  The Floor Manager's permission. The next `ys` command it runs follows this. Its instructions
 	 *  are rewritten now when its folder exists; a running one reads them the next time it starts.
 	 */
@@ -732,8 +737,8 @@ export const commands = {
 	 */
 	daemonStatus: () => typedError<DaemonStatus, IpcError>(__TAURI_INVOKE("daemon_status")),
 	/**
-	 *  The user's answer. `stop_agents` kills everything the daemon runs and stops it; otherwise the
-	 *  agents are left to carry on and the app simply lets go of them.
+	 *  The user's answer. `stop_agents` cancels the runs under way, then kills everything the daemon runs
+	 *  and stops it; otherwise all of it is left to carry on and the app simply lets go.
 	 */
 	appQuit: (stopAgents: boolean) => typedError<null, IpcError>(__TAURI_INVOKE("app_quit", { stopAgents })),
 	/**
@@ -3315,6 +3320,10 @@ export type QuitRequested = {
 	agents: string[],
 	/**  The account's other devices go on reaching this computer once the window is closed. */
 	staysReachable: boolean,
+	/**  Workflow runs and smoke tests under way. */
+	runs: number,
+	/**  They are carried on once the window is closed. */
+	runsGoOn: boolean,
 };
 
 /**
@@ -4021,6 +4030,10 @@ export type SettingsInfo_Deserialize = {
 	 *  default is included on macOS and Windows, and left out on Linux.
 	 */
 	approvalCodeInNotification: boolean,
+	/**  Schedules, triggers, workflows and smoke tests go on with the window closed. */
+	runsWhenClosed: boolean,
+	/**  They do, something here fires by itself, and the person has not been told yet. */
+	runsWhenClosedUntold: boolean,
 };
 
 export type SettingsInfo_Serialize = {
@@ -4047,6 +4060,10 @@ export type SettingsInfo_Serialize = {
 	 *  default is included on macOS and Windows, and left out on Linux.
 	 */
 	approvalCodeInNotification: boolean,
+	/**  Schedules, triggers, workflows and smoke tests go on with the window closed. */
+	runsWhenClosed: boolean,
+	/**  They do, something here fires by itself, and the person has not been told yet. */
+	runsWhenClosedUntold: boolean,
 };
 
 /**  Where a workflow came from. */

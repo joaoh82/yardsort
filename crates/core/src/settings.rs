@@ -61,6 +61,11 @@ pub struct GeneralSettings {
     /// Look for a newer release shortly after starting and once a day. Looking is all it does:
     /// nothing is downloaded or installed until the user says so.
     pub check_for_updates: bool,
+    /// Whether schedules, triggers, workflows and smoke tests are carried out while the window is
+    /// closed, from login. Absent, they are, and the person has not been told so yet. See
+    /// [`GeneralSettings::runs_when_closed`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_when_closed: Option<bool>,
 }
 
 impl Default for GeneralSettings {
@@ -69,11 +74,18 @@ impl Default for GeneralSettings {
             editor_command: None,
             notify_when_quiet: true,
             check_for_updates: true,
+            run_when_closed: None,
         }
     }
 }
 
 impl GeneralSettings {
+    /// Whether this profile's work goes on with the window closed. Only a `false` that was written
+    /// says no.
+    pub fn runs_when_closed(&self) -> bool {
+        self.run_when_closed != Some(false)
+    }
+
     fn is_default(&self) -> bool {
         *self == Self::default()
     }

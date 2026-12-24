@@ -429,7 +429,7 @@ export function TriggerDialog(props: Props) {
             {trigger ? `Edit “${trigger.name}”` : "New trigger"}
           </h2>
           <p className="mt-1 text-ink-muted">
-            Starts a workflow or a smoke test when something happens, while Yardsort is open.
+            Starts a workflow or a smoke test when something happens in the workspace.
           </p>
         </header>
 

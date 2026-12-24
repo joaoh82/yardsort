@@ -31,14 +31,14 @@ pub enum Command {
     },
     /// Add a schedule. Give what to run (`--workflow` or `--test`) and when (one of `--at`,
     /// `--every`, `--daily`, `--weekly`, `--monthly`, `--cron`). Times are this machine's
-    /// local time. Schedules fire while Yardsort is open.
+    /// local time. They fire while this computer is awake and you are logged in.
     Add(Box<Add>),
     /// Switch a schedule off. It keeps its place and its history, and fires nothing.
     Pause { schedule: String },
     /// Switch a schedule back on, from now: times that passed while it was off are not made
     /// up for.
     Resume { schedule: String },
-    /// Start a schedule's run now. Yardsort must be open. Its next time is left where it is.
+    /// Start a schedule's run now. Its next time is left where it is.
     Run { schedule: String },
     /// A schedule's history: every time it came due and what became of it, newest first.
     Runs {
@@ -776,8 +776,8 @@ fn run_now(ys: &Yardsort, wanted: &str, out: &Output) -> Result<(), Failure> {
     let found = find(ys, wanted)?;
     super::someone_carries_it_out(
         ys,
-        "Yardsort is not running. Runs are carried out in the app: open it, then run this \
-             again. Nothing was queued.",
+        "Yardsort is not running, so nothing would run this: open it, then try again. \
+             Nothing was queued.",
     )?;
     let git = ys.git()?;
     let worktree_root = ys.worktree_root()?;
