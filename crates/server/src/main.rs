@@ -102,7 +102,11 @@ async fn serve() -> Result<(), String> {
     .with_entitlements(match settings.entitlements {
         Some(service) => Entitlements::service(service.url, service.token, http_client.clone()),
         None => Entitlements::none(),
-    })
+    });
+    let service = match settings.operator_token {
+        Some(token) => service.with_operator_token(token),
+        None => service,
+    }
     .with_journal(match settings.journal {
         Some(journal) => Journal::new(journal.store(http_client.clone())),
         None => Journal::none(),

@@ -13,6 +13,18 @@ has the downloads and the full commit lists.
   harness reports turns. A test result waiting for a busy agent is typed once the agent is quiet, even
   if Yardsort was closed in between.
 
+## 0.45.0
+
+- **Running out of memory no longer stops every agent.** On Linux, when the system ended one program in a
+  terminal for want of memory, such as a large build, systemd could stop all of Yardsort's terminals with
+  it. Now only that program ends. It takes effect once the background process that holds your terminals has
+  started afresh, as after a restart. With `yardsort-host`, install the new service file too. See
+  [Agents keep working](docs/guide/terminals-and-sessions.md#agents-keep-working-when-you-close-the-window).
+- **Server operators:** `POST /v1/operator/account` tells a billing or support service which
+  account a person's login is, the same id the entitlements service is asked about. It makes an
+  account only when asked (`"create": true`), so a deleted account stays deleted. Off unless
+  `YARDSORT_OPERATOR_TOKEN` is set.
+
 ## 0.44.0
 
 - **Your computer stays reachable when you close Yardsort.** Your phone and other computers can go on

@@ -137,6 +137,26 @@ impl Served {
         .await
     }
 
+    /// Asking `entitlements`, with the operator's endpoints on for `token`.
+    #[allow(dead_code)]
+    pub async fn start_operated(
+        records: impl Records + Clone + 'static,
+        entitlements: Entitlements,
+        token: &str,
+    ) -> Self {
+        Self::open_with(
+            records,
+            http::Options::default(),
+            Relay::default(),
+            vec![APP.into()],
+            None,
+            entitlements,
+            Journal::none(),
+            Some(Secret::new(token)),
+        )
+        .await
+    }
+
     /// Writing revocations and deletions out to `journal`, and refusing requests while the
     /// records are behind it.
     #[allow(dead_code)]
@@ -164,6 +184,30 @@ impl Served {
         push: Option<Arc<dyn PushProvider>>,
         entitlements: Entitlements,
         journal: Journal,
+    ) -> Self {
+        Self::open_with(
+            records,
+            options,
+            relay,
+            redirects,
+            push,
+            entitlements,
+            journal,
+            None,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn open_with(
+        records: impl Records + Clone + 'static,
+        options: http::Options,
+        relay: Relay,
+        redirects: Vec<String>,
+        push: Option<Arc<dyn PushProvider>>,
+        entitlements: Entitlements,
+        journal: Journal,
+        operator: Option<Secret>,
     ) -> Self {
         let idp = Idp::start(Some(SECRET)).await;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -196,6 +240,10 @@ impl Served {
         .with_journal(journal);
         let service = match push {
             Some(push) => service.with_push(push),
+            None => service,
+        };
+        let service = match operator {
+            Some(token) => service.with_operator_token(token),
             None => service,
         };
         let relay = service.relay().clone();

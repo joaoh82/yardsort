@@ -19,6 +19,9 @@ ExecStart=%h/.local/bin/yardsort-host serve
 # own and keeps the agents; the next `serve` finds it. Stopping the agents is `ys`'s, or the box's
 # own shutdown.
 KillMode=process
+# Out of memory, the kernel ends one program. Without this systemd would then end the whole service,
+# the terminal daemon and every agent with it.
+OOMPolicy=continue
 # `serve` keeps trying the server by itself while the network is away; this is for a crash.
 Restart=on-failure
 RestartSec=10

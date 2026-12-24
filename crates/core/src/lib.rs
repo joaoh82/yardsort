@@ -34,6 +34,8 @@ pub mod notifications;
 pub mod notify;
 pub mod one_copy;
 pub mod outcomes;
+#[cfg(target_os = "linux")]
+mod own_scope;
 pub mod paths;
 pub mod presence;
 pub mod process;

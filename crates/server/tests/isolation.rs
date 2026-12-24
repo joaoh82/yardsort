@@ -70,6 +70,10 @@ const UNPROBED: &[(&str, &str)] = &[
         "opens only with a ticket, and tickets are probed here; tests/relay.rs proves the socket",
     ),
     (
+        "/v1/operator/account",
+        "answers only the operator's token, never a device's: tests/operator.rs",
+    ),
+    (
         "/account/delete",
         "the page deletes whoever signs in at the provider: tests/delete.rs",
     ),
