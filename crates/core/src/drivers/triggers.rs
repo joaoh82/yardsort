@@ -89,6 +89,10 @@ pub(super) fn watch_pull_requests(home: &dyn Home, triggers: &Triggers, woken: &
             }
         };
         for watched in due {
+            // Each can take seconds, and what is not looked at now is still due for whoever is next.
+            if woken.is_to_end() {
+                return;
+            }
             // The time of this look, not of the tick: a look before it may have taken a while.
             let now = clock::now().timestamp_millis();
             match watch::look_at_watched(store, &Looking::at(home), &git, &watched, now) {

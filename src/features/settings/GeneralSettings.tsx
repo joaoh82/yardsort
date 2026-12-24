@@ -3,6 +3,7 @@ import { errorMessage, ipc, type FloorManagerLevel, type SettingsInfo } from "@/
 import { YsCommand } from "@/features/ys/YsCommand";
 import { useAppStore } from "@/stores/app";
 import { usePreflightStore } from "@/stores/preflight";
+import { useRunsWhenClosedStore } from "@/stores/runsWhenClosed";
 import { useUpdatesStore } from "@/stores/updates";
 import { ActivitySettings } from "./ActivitySettings";
 import { buttonClass, Field, inputClass, primaryButtonClass, Switch } from "./fields";
@@ -185,7 +186,7 @@ export function GeneralSettings() {
     setSavingRuns(true);
     setRunsError(null);
     try {
-      setInfo(await ipc.settingsSaveRunsWhenClosed(on));
+      setInfo(await useRunsWhenClosedStore.getState().save(on));
     } catch (reason) {
       setRunsError(errorMessage(reason));
     } finally {

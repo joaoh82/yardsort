@@ -41,6 +41,8 @@ const CUSTOM: &str = "custom_events";
 const ENDINGS: &str = "run_endings";
 /// When the host last said that an agent settled, for whoever listens next ([`catch_up`]).
 const QUIETS: &str = "host_quiets";
+/// When the person last had everything stopped ([`stopped_by_hand`]).
+const STOPPED: &str = "stopped_by_hand";
 
 /// Where `source` was read up to, or `None` the first time, when the cursor is put at `newest`
 /// and there is nothing to read yet.
@@ -54,6 +56,13 @@ fn cursor(store: &Store, source: &str, newest: i64) -> IpcResult<Option<i64>> {
     }
 }
 
+/// The person has every agent stopped and every run under way cancelled, from now on. What ends by
+/// that is no news to a trigger, which could start another agent for it.
+pub fn stopped_by_hand(store: &Store) -> IpcResult<()> {
+    store.set_trigger_cursor(STOPPED, crate::store::now_ms())?;
+    Ok(())
+}
+
 /// An agent's events since the last look: finished turns, folded with the host's quiets by
 /// `turns`, and exits.
 pub fn read_events(store: &Store, turns: &Turns, git: &Git) -> IpcResult<Vec<Observation>> {
@@ -61,6 +70,7 @@ pub fn read_events(store: &Store, turns: &Turns, git: &Git) -> IpcResult<Vec<Obs
     let Some(after) = cursor(store, EVENTS, newest)? else {
         return Ok(Vec::new());
     };
+    let stopped = store.trigger_cursor(STOPPED)?;
     let rows = store.events_after(after, &["turn.completed", "process.exited"], BATCH)?;
     let mut seen = Vec::new();
     for row in &rows {
@@ -85,7 +95,13 @@ pub fn read_events(store: &Store, turns: &Turns, git: &Git) -> IpcResult<Vec<Obs
                     seen.push(settled(store, git, &run, row.received_at)?);
                 }
             }
-            "process.exited" => seen.push(exited(&run, &row.payload, row.occurred_at)),
+            "process.exited" => {
+                let by_hand =
+                    stopped.is_some_and(|at| run.started_at <= at && row.occurred_at >= at);
+                if !by_hand {
+                    seen.push(exited(&run, &row.payload, row.occurred_at));
+                }
+            }
             _ => {}
         }
     }
@@ -185,8 +201,14 @@ pub fn read_endings(store: &Store, now: i64) -> IpcResult<Vec<Observation>> {
         return Ok(Vec::new());
     }
     let ended = store.runs_ended_between(after, until)?;
+    let stopped = store.trigger_cursor(STOPPED)?;
     let mut seen = Vec::new();
     for run in &ended {
+        // One asked to stop can take a while over its last steps, so by when it was asked for.
+        let by_hand = stopped.is_some_and(|at| run.asked_at <= at && run.ended_at >= at);
+        if by_hand && run.status == "cancelled" {
+            continue;
+        }
         let (event, facts) = match run.kind {
             "workflow" => {
                 let mut facts = BTreeMap::new();
@@ -255,7 +277,7 @@ pub fn catch_up(
     now: i64,
 ) -> IpcResult<Vec<Observation>> {
     let after = cursor(store, QUIETS, now)?;
-    let mut seen = Vec::new();
+    let mut settled_since = Vec::new();
     for session in sessions {
         let terminal = &session.id.0;
         if session.busy {
@@ -272,21 +294,22 @@ pub fn catch_up(
         if store
             .turn_completed_at(terminal)?
             .is_some_and(|reported| reported >= began)
-            || !turns.reported(terminal, work.quiet_at)
         {
             continue;
         }
         if let Some(run) = store.run_by_pty(terminal)? {
             if run.kind == "harness" {
-                seen.push(settled(store, git, &run, work.quiet_at)?);
+                settled_since.push((terminal, settled(store, git, &run, work.quiet_at)?));
             }
         }
     }
     // Past every one of them at once: told one by one, an older quiet would be behind a newer.
-    if let Some(newest) = seen.iter().map(|one| one.at).max() {
+    if let Some(newest) = settled_since.iter().map(|(_, one)| one.at).max() {
         store.set_trigger_cursor(QUIETS, newest)?;
     }
-    Ok(seen)
+    // Noted as told only now that nothing more can fail: this is tried again when it does.
+    settled_since.retain(|(terminal, one)| turns.reported(terminal, one.at));
+    Ok(settled_since.into_iter().map(|(_, one)| one).collect())
 }
 
 /// The host heard a terminal start working again: an agent's settling, still gathering, is
@@ -605,6 +628,118 @@ mod tests {
             begin(&[session("pty-1", Some((20_000, 300_000)), true)], 310_000).is_empty(),
             "it went back to work"
         );
+    }
+
+    #[test]
+    fn agents_that_settled_are_all_told_when_reading_one_of_them_fails_the_first_time() {
+        let tx = Tx::new();
+        tx.agent("rec-1", "pty-1");
+        tx.agent("rec-2", "pty-2");
+        let git = crate::git::testing::git();
+        let store = tx.store();
+        let turns = Turns::default();
+        assert!(catch_up(store, &turns, &git, &[], 1_000)
+            .unwrap()
+            .is_empty());
+        let sessions = [
+            session("pty-1", Some((20_000, 200_000)), false),
+            session("pty-2", Some((20_000, 201_000)), false),
+        ];
+        let started = |to: &str| {
+            rusqlite::Connection::open(tx.fx.data_dir.join("yardsort.db"))
+                .unwrap()
+                .execute(
+                    &format!(
+                        "UPDATE agent_runs SET started_at = {to} WHERE pty_session_id = 'pty-2'"
+                    ),
+                    [],
+                )
+                .unwrap();
+        };
+        started("'not a time'");
+        assert!(catch_up(store, &turns, &git, &sessions, 210_000).is_err());
+        started("1");
+        let seen = catch_up(store, &turns, &git, &sessions, 211_000).unwrap();
+        assert_eq!(
+            seen.iter().map(|s| s.at).collect::<Vec<_>>(),
+            [200_000, 201_000]
+        );
+    }
+
+    /// "Stop them", as Yardsort closes: a trigger on what it ended would start an agent again.
+    #[test]
+    fn what_the_person_stopped_is_no_news_and_what_ends_later_is() {
+        let tx = Tx::new();
+        tx.agent("rec-1", "pty-1");
+        let store = tx.store();
+        let git = crate::git::testing::git();
+        let turns = Turns::default();
+        assert!(read_events(store, &turns, &git).unwrap().is_empty());
+        assert!(read_endings(store, now()).unwrap().is_empty());
+        let queue = || {
+            crate::workflow::runs::queue(
+                store,
+                &tx.fx.data_dir,
+                &crate::workflow::runs::Request {
+                    workflow_id: "tell",
+                    workspace_id: tx.workspace_id(),
+                    inputs: &BTreeMap::new(),
+                    requested_by: "app",
+                    unattended: false,
+                    origin_record: None,
+                    depth: 0,
+                    event: None,
+                    tracked: None,
+                },
+                &crate::workflow::runs::Accepting::default(),
+            )
+            .unwrap()
+        };
+        let exits = |record: &str| {
+            store
+                .add_event(&crate::store::NewEvent {
+                    id: record,
+                    schema_version: 1,
+                    workspace_id: tx.workspace_id(),
+                    session_id: Some(record),
+                    run_id: Some(&format!("run-{record}")),
+                    occurred_at: now(),
+                    kind: "process.exited",
+                    producer: "yardsort",
+                    method: "pty",
+                    fidelity: "observed",
+                    source_key: None,
+                    privacy_class: "metadata",
+                    payload: r#"{"success":false,"reason":"exited"}"#,
+                })
+                .unwrap();
+        };
+
+        // One that ended by itself a moment before is still news.
+        let before = queue();
+        store
+            .finish_workflow_run(&before, "succeeded", None)
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        queue();
+        stopped_by_hand(store).unwrap();
+        assert_eq!(store.cancel_under_way("Stopped.").unwrap().workflows, 1);
+        exits("rec-1");
+        assert!(read_events(store, &turns, &git).unwrap().is_empty());
+        let seen = read_endings(store, now() + 2_000).unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].status.as_deref(), Some("succeeded"));
+
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        tx.agent("rec-2", "pty-2");
+        exits("rec-2");
+        assert_eq!(read_events(store, &turns, &git).unwrap().len(), 1);
+        std::thread::sleep(std::time::Duration::from_millis(2_000));
+        let later = queue();
+        store
+            .finish_workflow_run(&later, "cancelled", Some("Not needed."))
+            .unwrap();
+        assert_eq!(read_endings(store, now() + 2_000).unwrap().len(), 1);
     }
 
     #[test]

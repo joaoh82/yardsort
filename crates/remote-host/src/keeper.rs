@@ -113,7 +113,12 @@ pub fn run_and_exit_if_asked(
         credentials: credentials(),
     };
     match run(&data_dir, &name, &place, &notify()) {
-        Ok(why) => note(&format!("keeper: {why}")),
+        Ok(Gone::Whole(why)) => note(&format!("keeper: {why}")),
+        Ok(Gone::StillAtWork) => {
+            // The profile is another's now, and only the end of this process ends that work.
+            note("keeper: a workflow, schedule or trigger was still at work as a window opened");
+            std::process::exit(0);
+        }
         Err(error) => {
             note(&format!("keeper: {error}"));
             std::process::exit(1);
@@ -136,13 +141,21 @@ fn at_login() -> Option<(PathBuf, PathBuf, String)> {
     Some((data_dir, settings, name))
 }
 
+/// How a keeper came to have no more to do.
+enum Gone {
+    /// Nothing of it is at work any more, for this reason.
+    Whole(String),
+    /// A window waited, and a pass would not end.
+    StillAtWork,
+}
+
 /// Wait for the profile, serve while there is something to serve, and say why it ended.
 fn run(
     data_dir: &Path,
     name: &str,
     place: &dyn Fn() -> Place,
     notify: &Notify,
-) -> Result<String, String> {
+) -> Result<Gone, String> {
     let locked = |error: std::io::Error| format!("cannot wait for the profile: {error}");
     // One at a time: the one before, on its way out, still has its last things to put down.
     let _alone = wait_alone(&data_dir.join("keeper.lock")).map_err(locked)?;
@@ -179,6 +192,7 @@ fn run(
         runtime.shutdown_background();
         match ended {
             Ended::Done(why) => break why,
+            Ended::StillAtWork => return Ok(Gone::StillAtWork),
             Ended::Again(why) => note(&format!("keeper: starting again: {why}")),
             Ended::NothingLeft(why) => {
                 // Said first, then looked at once more: what `ys` queued just before is not left.
@@ -188,7 +202,7 @@ fn run(
         }
     };
     drop(lock);
-    Ok(why)
+    Ok(Gone::Whole(why))
 }
 
 /// What a keeper has the profile for.
@@ -259,6 +273,8 @@ enum Ended {
     Again(String),
     /// No device may reach it, for this reason, and there was no work a moment ago.
     NothingLeft(String),
+    /// A window waits, and a pass under way has not ended.
+    StillAtWork,
 }
 
 async fn serve(data_dir: &Path, place: Place, notify: &Notify, here_for: HereFor) -> Ended {
@@ -328,26 +344,29 @@ async fn serve(data_dir: &Path, place: Place, notify: &Notify, here_for: HereFor
     };
     // Both at once: a window may be waiting.
     let link = tokio::time::timeout(LET_GO, account::let_go(host.as_ref()));
-    let (_, ()) = tokio::join!(link, stop(data_dir, driving));
+    let (_, stopped) = tokio::join!(link, stop(data_dir, driving));
     keep_let_in(data_dir, &mut told);
-    ended
+    if stopped {
+        ended
+    } else {
+        Ended::StillAtWork
+    }
 }
 
-/// Have the pass under way end, for as long as it takes unless a window waits.
-async fn stop(data_dir: &Path, driving: Option<Driving>) {
+/// Have the pass under way end, for as long as it takes unless a window waits. Whether it ended.
+async fn stop(data_dir: &Path, driving: Option<Driving>) -> bool {
     let Some(driving) = driving else {
-        return;
+        return true;
     };
     let stopping = tokio::task::spawn_blocking(move || driving.stop());
     let asked = tokio::time::Instant::now();
     while !stopping.is_finished() {
         if asked.elapsed() >= STOP_WITHIN && one_copy::asked(data_dir) {
-            // It ends with this process, which is next.
-            note("keeper: a workflow, schedule or trigger was still at work as a window opened");
-            return;
+            return false;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+    true
 }
 
 /// The devices let in while there was no window to say so, a line each, for the next one.

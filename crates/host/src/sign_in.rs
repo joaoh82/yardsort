@@ -38,9 +38,11 @@ pub(crate) fn hold(profile: &Profile, doing: &str) -> Result<AppLock, String> {
 pub(crate) fn kept_by_the_app(profile: &Profile) -> Option<String> {
     (holder(&profile.data_dir) == Some(Holder::Keeper)).then(|| {
         format!(
-            "Yardsort keeps this computer reachable on {} while its window is closed. To use \
+            "Yardsort is at work on {} while its window is closed: it keeps this computer \
+             reachable, or carries out its schedules, triggers and workflows. To use \
              yardsort-host instead, open Yardsort, turn off \"Let my other devices use this \
-             computer\" in Settings → Remote, and close it.",
+             computer\" in Settings → Remote and \"Run schedules, triggers and workflows when \
+             Yardsort is closed\" in Settings → General, and close it.",
             profile.data_dir.display()
         )
     })

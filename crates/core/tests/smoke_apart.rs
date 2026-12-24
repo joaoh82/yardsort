@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use yardsort_core::env::{EnvSource, ShellEnv};
 use yardsort_core::smoke;
 use yardsort_core::smoke::progress::{Notice, Progress};
-use yardsort_core::smoke::runner::{Driver, INTERRUPTED};
+use yardsort_core::smoke::runner::Driver;
 use yardsort_core::smoke::runs::{queue, Request};
 use yardsort_core::store::{Store, TestRunRow};
 
@@ -297,7 +297,7 @@ fn a_run_whose_own_process_is_killed_is_ended_and_its_server_stopped(profile: &P
         profile.ended(&id)
     });
     assert_eq!(run.status, "errored");
-    assert_eq!(run.error.as_deref(), Some(INTERRUPTED));
+    assert_eq!(run.error.as_deref(), Some(smoke::runner::INTERRUPTED));
     until("its server to be stopped", || {
         (!alive(server.pid)).then_some(())
     });

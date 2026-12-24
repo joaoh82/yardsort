@@ -51,7 +51,11 @@ fn main() {
         let given = std::env::args_os().nth(2).map(PathBuf::from);
         given.or_else(yardsort_core::paths::data_dir).unwrap()
     };
-    keeper::run_and_exit_if_asked(|| reached(&kept()), || noting(&kept(), "keeper"), || {});
+    keeper::run_and_exit_if_asked(
+        || reached(&kept()),
+        || noting(&kept(), "keeper"),
+        || std::fs::write(kept().join("stayed"), "").unwrap(),
+    );
     let mut args = std::env::args_os().skip(1);
     if args.next().is_some_and(|flag| flag == WINDOW) {
         window(Path::new(&args.next().unwrap()));
@@ -90,6 +94,7 @@ fn main() {
         work_goes_on_whoever_has_the_profile,
         runs_under_way_keep_it_with_no_device_let_in,
         turned_off_work_waits_for_a_window,
+        held_up_passes_end_with_their_keeper,
         times_that_come_as_the_profile_changes_hands_fire_once,
     ];
 }
@@ -118,10 +123,14 @@ fn reached(data_dir: &Path) -> Reached {
     Box::new(move || Ok(Box::new(FileCredentials::new(&kept).unwrap()) as Box<dyn CredentialStore>))
 }
 
-/// Shows a notification by adding a line to a file: who shows it, and what it says.
+/// Shows a notification by adding a line to a file: who shows it, and what it says. While there is
+/// a `held` file beside it, it does not come back, and nor does the pass that shows it.
 fn noting(data_dir: &Path, who: &'static str) -> Notify {
-    let shown = data_dir.join("shown");
+    let (shown, held) = (data_dir.join("shown"), data_dir.join("held"));
     Arc::new(move |title, body| {
+        while who == "keeper" && held.exists() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
         let mut file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -821,6 +830,32 @@ fn runs_under_way_keep_it_with_no_device_let_in(computer: &Computer) {
     assert_eq!(work.status(&run), "cancelled");
     computer.nobody_keeps_it("and it has no work to carry out");
     assert_eq!(told(&computer.server).links.len(), 0, "nothing reached it");
+}
+
+/// A pass that will not end is given a few seconds, and the window then has the profile. The keeper is
+/// gone by then, and all its threads with it: it would carry the same work out beside the window.
+fn held_up_passes_end_with_their_keeper(computer: &Computer) {
+    let work = Work::on(computer);
+    let mut window = computer.open();
+    assert_eq!(window.says(), "ours");
+    let held = computer.data.join("held");
+    std::fs::write(&held, "").unwrap();
+    window.close();
+    soon("the keeper to carry work out", || {
+        holder(&computer.data) == Some(Holder::Keeper) && carried_out(&computer.data)
+    });
+    let run = work.queue("ping");
+    soon("the keeper to begin it", || work.status(&run) == "running");
+    // Into the step that is held up.
+    std::thread::sleep(Duration::from_millis(500));
+    let mut second = computer.open();
+    assert_eq!(second.says(), "ours");
+    std::fs::remove_file(&held).unwrap();
+    // A step cut off in the middle is not done again: it may have been done.
+    soon("the window to end it", || work.status(&run) == "failed");
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(work.shown("keeper", "ping").len(), 0, "it was gone");
+    assert!(!computer.data.join("stayed").exists(), "it went at once");
 }
 
 /// Turned off in Settings → General: the devices reach it, and what is under way waits.

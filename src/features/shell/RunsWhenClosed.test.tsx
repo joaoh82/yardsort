@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,6 +15,7 @@ vi.mock("@/lib/ipc", async (original) => ({
 }));
 
 import { useRemoteStore } from "@/stores/remote";
+import { useRunsWhenClosedStore } from "@/stores/runsWhenClosed";
 import { RunsWhenClosed } from "./RunsWhenClosed";
 
 const notice = () =>
@@ -23,6 +24,7 @@ const notice = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   useRemoteStore.setState({ joined: [] });
+  useRunsWhenClosedStore.setState({ untold: false });
   core.settingsGet.mockResolvedValue({ runsWhenClosedUntold: true });
   core.settingsSaveRunsWhenClosed.mockResolvedValue({ runsWhenClosedUntold: false });
   core.onSchedulesChanged.mockResolvedValue(() => {});
@@ -48,6 +50,14 @@ describe("telling a person once that their schedules fire with the window closed
     render(<RunsWhenClosed />);
     await userEvent.click(await screen.findByRole("button", { name }));
     expect(core.settingsSaveRunsWhenClosed).toHaveBeenCalledExactlyOnceWith(on);
+    expect(notice()).not.toBeInTheDocument();
+  });
+
+  it("goes when it is turned off in Settings, rather than stay to turn it on again", async () => {
+    render(<RunsWhenClosed />);
+    await waitFor(() => expect(notice()).toBeInTheDocument());
+    await act(() => useRunsWhenClosedStore.getState().save(false));
+    expect(core.settingsSaveRunsWhenClosed).toHaveBeenCalledExactlyOnceWith(false);
     expect(notice()).not.toBeInTheDocument();
   });
 

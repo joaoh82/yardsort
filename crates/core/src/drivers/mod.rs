@@ -247,7 +247,12 @@ impl Woken {
         }
         // One pass answers every wake that arrived meanwhile.
         while self.rung.try_recv().is_ok() {}
-        !self.stopping.load(Ordering::SeqCst)
+        !self.is_to_end()
+    }
+
+    /// Whether the thread is to end, for a pass that can take long to ask in the middle of.
+    fn is_to_end(&self) -> bool {
+        self.stopping.load(Ordering::SeqCst)
     }
 }
 

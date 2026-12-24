@@ -738,7 +738,8 @@ export const commands = {
 	daemonStatus: () => typedError<DaemonStatus, IpcError>(__TAURI_INVOKE("daemon_status")),
 	/**
 	 *  The user's answer. `stop_agents` cancels the runs under way, then kills everything the daemon runs
-	 *  and stops it; otherwise all of it is left to carry on and the app simply lets go.
+	 *  and stops it; otherwise all of it is left to carry on and the app simply lets go. No trigger takes
+	 *  what was stopped here for something that happened.
 	 */
 	appQuit: (stopAgents: boolean) => typedError<null, IpcError>(__TAURI_INVOKE("app_quit", { stopAgents })),
 	/**

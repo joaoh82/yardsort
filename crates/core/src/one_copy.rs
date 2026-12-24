@@ -54,6 +54,11 @@ pub fn leaving() {
     LEAVING.store(true, Ordering::SeqCst);
 }
 
+/// This copy stays after all: the one that was to replace it would not start.
+pub fn staying() {
+    LEAVING.store(false, Ordering::SeqCst);
+}
+
 /// Where this copy stands.
 #[derive(Debug)]
 pub enum Claim {

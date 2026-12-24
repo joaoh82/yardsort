@@ -481,10 +481,12 @@ pub fn run() {
         .expect("error while running Yardsort")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                // First: what follows can take seconds, and a copy started meanwhile must wait for
+                // the profile rather than be shown this window.
+                one_copy::leaving();
                 dashboard::leaving(app);
                 drivers::stop(app);
                 keeper::work_changed(app);
-                one_copy::leaving();
             }
             // A start that failed has no window left, only its dialog. Stay until it is closed.
             if let tauri::RunEvent::ExitRequested {

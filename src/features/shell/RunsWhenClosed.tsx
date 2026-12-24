@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { buttonClass, primaryButtonClass } from "@/features/settings/fields";
 import { errorMessage, hasCore, ipc } from "@/lib/ipc";
 import { useRemoteStore } from "@/stores/remote";
+import { useRunsWhenClosedStore } from "@/stores/runsWhenClosed";
 
 /**
  * Said once, to a person who has a schedule or a trigger on: that they fire with Yardsort closed.
  * The core decides whether there is anybody to tell, and either answer settles it.
  */
 export function RunsWhenClosed() {
-  const [untold, setUntold] = useState(false);
+  const untold = useRunsWhenClosedStore((s) => s.untold);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The corner is taken: who signed in matters more, and this can wait.
@@ -16,17 +17,15 @@ export function RunsWhenClosed() {
 
   useEffect(() => {
     if (!hasCore()) return;
-    let gone = false;
     const look = () =>
-      void ipc.settingsGet().then(
-        (settings) => !gone && setUntold(settings.runsWhenClosedUntold),
-        () => {},
-      );
+      void useRunsWhenClosedStore
+        .getState()
+        .look()
+        .catch(() => {});
     // Listening first, so that one added as this looks is not missed.
     const listening = [ipc.onSchedulesChanged(look), ipc.onTriggersChanged(look)];
     void Promise.all(listening).then(look, look);
     return () => {
-      gone = true;
       for (const one of listening) void one.then((stop) => stop()).catch(() => {});
     };
   }, []);
@@ -37,7 +36,7 @@ export function RunsWhenClosed() {
     setBusy(true);
     setError(null);
     try {
-      setUntold((await ipc.settingsSaveRunsWhenClosed(on)).runsWhenClosedUntold);
+      await useRunsWhenClosedStore.getState().save(on);
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {

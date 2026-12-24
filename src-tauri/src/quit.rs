@@ -53,7 +53,7 @@ pub fn may_close_now(app: &AppHandle) -> bool {
             // Nothing at stake, or nobody listening to be asked: go. Leaving the agents running
             // is the safe half of the choice anyway.
             if agents.is_empty() || asked(&app, agents).is_err() {
-                app.exit(0);
+                leave(&app);
             }
         });
     if let Err(error) = spawned {
@@ -107,21 +107,42 @@ pub(crate) fn stop_everything(state: &AppState) {
     }
 }
 
+/// Close, with nothing left to ask. The window goes at once: what carries runs out is given a few
+/// seconds to end its pass, and a window that waited for it would stand there frozen. Not for the
+/// thread that draws the UI.
+fn leave(app: &AppHandle) {
+    // Before the window goes, so that a copy started from here on does not ask for it back.
+    crate::one_copy::leaving();
+    for window in app.webview_windows().values() {
+        let _ = window.hide();
+    }
+    crate::drivers::stop(app);
+    app.exit(0);
+}
+
 /// The next close goes straight through: the question has been answered another way.
 pub(crate) fn past_the_question() {
     ASKED.store(true, Ordering::SeqCst);
 }
 
 /// The user's answer. `stop_agents` cancels the runs under way, then kills everything the daemon runs
-/// and stops it; otherwise all of it is left to carry on and the app simply lets go.
+/// and stops it; otherwise all of it is left to carry on and the app simply lets go. No trigger takes
+/// what was stopped here for something that happened.
 #[tauri::command]
 #[specta::specta]
 pub async fn app_quit(app: AppHandle, stop_agents: bool) -> IpcResult<()> {
-    let quitting = app.clone();
+    let (quitting, stopping) = (app.clone(), app.clone());
     blocking(app, move |state| {
         if stop_agents {
-            // First, and whoever would have carried them on: a run whose agent is stopped goes on to
-            // its next step, which can be another agent.
+            // Whoever would have carried them on goes first, and then the runs: one whose agent is
+            // stopped goes on to its next step, which can be another agent.
+            crate::drivers::stop(&stopping);
+            if let Err(error) = yardsort_core::trigger::sources::stopped_by_hand(&state.store) {
+                eprintln!(
+                    "a trigger may take what is stopped now for news: {}",
+                    error.message
+                );
+            }
             if let Err(error) = state.store.cancel_under_way("Stopped as Yardsort closed.") {
                 eprintln!("could not cancel the runs under way: {error}");
             }
@@ -132,8 +153,11 @@ pub async fn app_quit(app: AppHandle, stop_agents: bool) -> IpcResult<()> {
     .await?;
     // Past the question now: let the close through rather than ask it again.
     past_the_question();
-    quitting.exit(0);
-    Ok(())
+    blocking(quitting.clone(), move |_| {
+        leave(&quitting);
+        Ok(())
+    })
+    .await
 }
 
 /// Let the next close request ask again. Called when the user cancels, so that closing the
