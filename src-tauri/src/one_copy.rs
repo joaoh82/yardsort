@@ -3,7 +3,7 @@
 
 use tauri::{AppHandle, Manager};
 
-pub use yardsort_core::one_copy::{claim, leaving, staying, Claim, Hold, PATIENCE};
+pub use yardsort_core::one_copy::{claim, leaving, Claim, Hold, PATIENCE};
 
 /// What is said when the copy that has the profile does not answer.
 pub const STUCK: &str =

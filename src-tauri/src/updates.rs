@@ -209,7 +209,7 @@ pub(crate) async fn restart(app: &AppHandle) -> IpcResult<()> {
         // Before the work is let go: with no new copy, this one carries on with it. The new one
         // waits for the profile meanwhile.
         if let Err(error) = relaunch(&appimage, args, std::env::vars().collect()) {
-            crate::one_copy::staying();
+            yardsort_core::one_copy::staying();
             crate::keeper::stand_by_again(app, kept);
             crate::dashboard::start_if_wanted(app);
             return Err(failed("start Yardsort again", error));
