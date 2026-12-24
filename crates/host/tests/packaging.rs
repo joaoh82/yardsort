@@ -23,6 +23,8 @@ fn stopping_the_service_stops_serve_and_leaves_the_agents_running() {
     let lines = said(&unit);
     // Without it, systemd ends every process in the unit, the terminal daemon and the agents too.
     assert!(lines.contains(&"KillMode=process"), "{unit}");
+    // Without it, one program killed for want of memory takes the rest of them along.
+    assert!(lines.contains(&"OOMPolicy=continue"), "{unit}");
     // Where the guide and the tarball's README install it.
     assert!(
         lines.contains(&"ExecStart=%h/.local/bin/yardsort-host serve"),

@@ -315,7 +315,13 @@ fn spawn_daemon(endpoint: &Endpoint, log_path: &Path, spool_dir: &Path) -> std::
         .arg(DAEMON_FLAG)
         .arg(endpoint.as_os_str())
         .arg(spool_dir.as_os_str());
-    spawn_detached(&mut command, log_path).map(drop)
+    let started = spawn_detached(&mut command, log_path)?;
+    // Before anybody can ask it for a terminal, so every terminal starts in there with it.
+    #[cfg(target_os = "linux")]
+    crate::own_scope::give(started.id());
+    #[cfg(not(target_os = "linux"))]
+    drop(started);
+    Ok(())
 }
 
 /// Start `command` as a process that outlives this one, with what it says in a log of its own.

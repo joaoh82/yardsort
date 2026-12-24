@@ -3,6 +3,14 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
+## 0.45.0
+
+- **Running out of memory no longer stops every agent.** On Linux, when the system ended one program in a
+  terminal for want of memory, such as a large build, systemd could stop all of Yardsort's terminals with
+  it. Now only that program ends. It takes effect once the background process that holds your terminals has
+  started afresh, as after a restart. With `yardsort-host`, install the new service file too. See
+  [Agents keep working](docs/guide/terminals-and-sessions.md#agents-keep-working-when-you-close-the-window).
+
 ## 0.44.0
 
 - **Your computer stays reachable when you close Yardsort.** Your phone and other computers can go on

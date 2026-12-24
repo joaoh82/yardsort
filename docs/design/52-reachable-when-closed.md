@@ -197,6 +197,12 @@ extension, so it could not be the place people rely on.
    computer:** a sleep with the window closed, what the keeper uses while serving, macOS and Windows, and an update
    with the keeper running, which needs a release after 0.44.0.
 
+   **Found there:** from a login entry the daemon starts inside the entry's systemd service, whose `OOMPolicy`
+   is `stop`: one program killed for want of memory ends every agent. A launcher's scope has the same policy,
+   so it was so before the keeper too. The daemon now gets a scope of its own (`own_scope` in the core), and
+   `yardsort-host.service` says `OOMPolicy=continue`. `systemd-oomd` still ends a whole scope; only a scope for
+   each terminal would change that.
+
 No server change, no protocol minor and no phone build. It ships in a desktop release.
 
 ## 9 · Decided

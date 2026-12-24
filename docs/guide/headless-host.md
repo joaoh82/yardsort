@@ -192,7 +192,8 @@ shows what it prints.
 
 The service is set to `KillMode=process`, so stopping or restarting it stops `serve` alone and leaves
 the daemon and the agents running: `systemctl status` then still lists them under the service, which
-is expected. A service of your own needs the same line, or stopping it ends the agents with it. To
+is expected. A service of your own needs the same line, or stopping it ends the agents with it. It needs
+`OOMPolicy=continue` too, or running out of memory in one agent's build ends all of them. To
 sign in again, or sign in as another name, stop the service first, and start it after.
 
 `yardsort-host status` says whether the host is running, whether it is signed in and to which account,
