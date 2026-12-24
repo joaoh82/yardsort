@@ -6,6 +6,19 @@ parallel git worktrees on Linux, macOS and Windows. Read [CONTRIBUTING.md](CONTR
 the code layout and [docs/design/03-architecture.md](docs/design/03-architecture.md) for how it
 fits together.
 
+## A second, private repository
+
+The managed service's private parts live in **`joaoh82/yardsort-cloud`** (private): sign-up,
+plans and billing (Stripe), the entitlements service the server asks, and later the operator
+console. What goes where is settled in
+[docs/design/30-open-source-and-managed.md](docs/design/30-open-source-and-managed.md) §3.
+
+- This repository stays public-safe: no prices, plan limits, fraud rules or customer detail here,
+  in its issues or in its pull requests. Those belong in `yardsort-cloud`.
+- The seam between them is public and lives here: the entitlements interface
+  (`crates/server/src/entitlements.rs`) and the operator endpoints (`POST /v1/operator/account`).
+  Change the seam here first, then `yardsort-cloud`.
+
 ## Documentation is part of the change — always
 
 **Keep the docs up to date. A change that alters what a user sees or does is not finished until

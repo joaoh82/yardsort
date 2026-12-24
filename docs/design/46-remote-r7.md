@@ -431,6 +431,16 @@ nothing. The peak is per instance, so on several instances it is the most throug
 by account id; it needs only `DATABASE_URL`. The account's export now carries its days
 (`ExportedAccount::usage`), and every client's list of what an export holds says so.
 
+**For slice 9** (2026-12-24): the entitlements service is asked about the server's account id,
+but a billing page knows a person only by their login. `POST /v1/operator/account`, on when
+`YARDSORT_OPERATOR_TOKEN` is set, answers the account id for a subject at the server's identity
+provider (`tests/operator.rs`). It makes the account only with `create`, for a person signing in to
+the operator's page right now, so a webhook arriving after a deletion finds nothing and makes
+nothing. Its own rate limit, 600 a minute an address, keeps a billing service's bursts off the
+sign-in limit. Slice 9 itself is being
+designed in `yardsort-cloud`: Stripe, a Free and a Pro plan, sign-up open once Free's limits are
+enforced.
+
 **What it does not do yet.** Nothing reads the counters but the command and the export: slice 9's
 service decides from its own view, and asks for the counts the server sends. No client shows a
 plan, a quota or usage; each shows the refusal's words where it happens. The desktop's, the
