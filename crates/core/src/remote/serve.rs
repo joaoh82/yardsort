@@ -107,13 +107,13 @@ pub struct Context<'a> {
     /// operations are not answered.
     pub starting: Option<Arc<dyn Starting>>,
     /// What issues a one-time code and wakes the workflow driver. Without it, workflow
-    /// operations are not answered. A headless host leaves this empty.
+    /// operations are not answered.
     pub workflow: Option<Arc<dyn super::workflow::WorkflowGate>>,
     /// Where agents keep their conversations and open questions. Without it, conversations are
     /// not read and questions not answered.
     pub conversations: Option<&'a super::Conversations>,
     /// What is told once a device decided a waiting smoke test run. Without it those operations
-    /// are not answered. A headless host leaves this empty: it queues no runs.
+    /// are not answered.
     pub tests: Option<Arc<dyn super::TestGate>>,
     /// What the host last read of its projects' pull requests. Without it those operations are
     /// not answered. A headless host leaves this empty: it reads none.

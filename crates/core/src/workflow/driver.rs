@@ -318,17 +318,19 @@ impl Driver {
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&key);
         }
-        if store.approval_is_open(run_id, step_id)? {
-            return Ok(self
-                .issue_approval_code(store, run_id, step_id, false)?
-                .map(|(code, _)| code));
+        let issued = if store.approval_is_open(run_id, step_id)? {
+            self.issue_approval_code(store, run_id, step_id, false)?
+        } else if store.question_is_open(run_id, step_id)? {
+            self.issue_answer_code(store, run_id, step_id, false)?
+        } else {
+            return Ok(None);
+        };
+        if let Some((code, _)) = issued {
+            return Ok(Some(code));
         }
-        if store.question_is_open(run_id, step_id)? {
-            return Ok(self
-                .issue_answer_code(store, run_id, step_id, false)?
-                .map(|(code, _)| code));
-        }
-        Ok(None)
+        // The runs' own thread issued one in between: that is the one shown on the computer.
+        let codes = self.codes.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(codes.get(&key).cloned())
     }
 
     fn holds_code(&self, run_id: &str, step_id: &str) -> bool {
@@ -572,9 +574,9 @@ enum Open {
     Found(PrFacts),
 }
 
-/// When each session last went quiet after real work, from the host's events. Kept in memory:
-/// after a restart, a session that settled while nobody watched is known by the turn it
-/// reported, when its harness reports turns.
+/// When each session last went quiet after real work, from the host's events. Kept in memory: one
+/// that settled while nobody watched is known by what the host remembers of it
+/// ([`SessionInfo::last_work`]), and by the turn it reported, when its harness reports turns.
 #[derive(Debug)]
 struct Settled {
     threshold_ms: u32,
@@ -603,6 +605,13 @@ impl Settled {
             HostEvent::Exited { .. } => true,
             HostEvent::Busy { .. } => false,
         }
+    }
+
+    /// When the host says it last did, whether or not this driver was there to hear it.
+    fn remembered(&self, info: &SessionInfo) -> Option<i64> {
+        info.last_work
+            .filter(|work| work.busy_ms >= self.threshold_ms)
+            .map(|work| work.quiet_at)
     }
 
     fn get(&self, pty_id: &str) -> Option<i64> {
@@ -1545,7 +1554,8 @@ impl World for Seen<'_> {
                 .driver
                 .settled
                 .get(pty_id)
-                .max(self.turn_completed_at(pty_id)),
+                .max(self.driver.settled.remembered(&info))
+                .max(self.store.turn_completed_at(pty_id).ok().flatten()),
         }
     }
 
@@ -2184,21 +2194,6 @@ fn live_terminal(host: &dyn TerminalHost, workspace_id: &str, record: &str) -> O
                 && session.labels.get(RECORD_LABEL).map(String::as_str) == Some(record)
         })
         .map(|session| session.id.0)
-}
-
-impl Seen<'_> {
-    /// When the agent in this session last reported a finished turn, for harnesses that report
-    /// turns: surer than any quiet.
-    fn turn_completed_at(&self, pty_id: &str) -> Option<i64> {
-        let run = self.store.run_by_pty(pty_id).ok().flatten()?;
-        self.store
-            .events_of_kinds(&run.workspace_id, &["turn.completed"])
-            .ok()?
-            .into_iter()
-            .filter(|event| event.run_id.as_deref() == Some(run.id.as_str()))
-            .map(|event| event.received_at)
-            .max()
-    }
 }
 
 #[cfg(test)]

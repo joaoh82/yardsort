@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tauri_specta::Event;
 use yardsort_core::schedule::fire::{self, ScheduleOutcome};
 use yardsort_core::schedule::{
@@ -18,7 +18,6 @@ use yardsort_core::store::{ScheduleRow, ScheduleRunRow, Store};
 use super::SchedulesChanged;
 use crate::error::{IpcError, IpcResult};
 use crate::state::blocking;
-use crate::workflows::commands::AppLook;
 
 /// How many times to come the dialog shows beside what it is being told.
 const UPCOMING: usize = 5;
@@ -201,8 +200,8 @@ fn one(store: &Store, row: ScheduleRow) -> IpcResult<Schedule> {
 fn changed(app: &AppHandle) {
     let _ = SchedulesChanged {}.emit(app);
     crate::notifications::look(app);
-    if let Some(scheduler) = app.try_state::<super::Scheduler>() {
-        scheduler.wake();
+    if let Some(drivers) = crate::drivers::of(app) {
+        drivers.wake_schedules();
     }
 }
 
@@ -315,7 +314,7 @@ pub async fn schedule_save(app: AppHandle, draft: ScheduleDraft) -> IpcResult<Sc
             missed: draft.missed,
             notify: draft.notify,
         };
-        let look = AppLook(state);
+        let look = crate::drivers::look(state);
         let row = match &draft.id {
             Some(id) => schedule::change(&state.store, &state.data_dir, &look, id, &asked, &now)?,
             None => schedule::add(&state.store, &state.data_dir, &look, &asked, "app", &now)?,
@@ -386,7 +385,7 @@ pub async fn schedule_run_now(app: AppHandle, schedule_id: String) -> IpcResult<
         let fired = fire::run_now(
             &state.store,
             &state.data_dir,
-            &AppLook(state),
+            &crate::drivers::look(state),
             &yardsort_core::workspaces::Workspaces {
                 env: &env,
                 store: &state.store,

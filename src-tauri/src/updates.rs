@@ -170,14 +170,12 @@ pub async fn update_install(app: AppHandle, progress: Channel<DownloadProgress>)
             },
             // Before it installs: on Windows the installer replaces a program that must not be
             // running, and this process is gone by then.
-            || kept = crate::keeper::stop(),
+            || kept = crate::keeper::stand_down(),
         )
         .await;
     if let Err(error) = installed {
         // This window carries on, and is still to be stood in for.
-        if kept {
-            crate::keeper::start(&app);
-        }
+        crate::keeper::stand_by_again(&app, kept);
         return Err(failed("install the update", error));
     }
 
@@ -199,16 +197,30 @@ pub(crate) async fn restart(app: &AppHandle) -> IpcResult<()> {
     // this is reached from commands, which run on the async runtime and may not block on it.
     crate::dashboard::stop_before_restart(app).await;
     // The new copy takes over from this one, and starts a keeper of its own.
-    crate::keeper::stop();
+    let kept = crate::keeper::stand_down();
     crate::one_copy::leaving();
+    // Off this thread, which is the async runtime's: a pass can take seconds to end.
+    let drives = app.clone();
+    let let_go =
+        move || tauri::async_runtime::spawn_blocking(move || crate::drivers::stop(&drives));
     #[cfg(target_os = "linux")]
     if let Some(appimage) = app.env().appimage.clone() {
         let args = app.env().args_os.into_iter().skip(1);
-        relaunch(&appimage, args, std::env::vars().collect())
-            .map_err(|e| failed("start Yardsort again", e))?;
+        // Before the work is let go: with no new copy, this one carries on with it. The new one
+        // waits for the profile meanwhile.
+        if let Err(error) = relaunch(&appimage, args, std::env::vars().collect()) {
+            yardsort_core::one_copy::staying();
+            crate::keeper::stand_by_again(app, kept);
+            crate::dashboard::start_if_wanted(app);
+            return Err(failed("start Yardsort again", error));
+        }
+        let _ = let_go().await;
         app.exit(0);
         return Ok(());
     }
+    #[cfg(not(target_os = "linux"))]
+    let _ = kept;
+    let _ = let_go().await;
     app.restart()
 }
 

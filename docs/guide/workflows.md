@@ -7,7 +7,8 @@ runs anything, and names the line and column of each mistake.
 
 **Workflows** in the sidebar opens the list of every workflow. Open one to follow its runs, or to
 see its steps as a chart beside its file and edit it; **Run…** starts it. `ys workflow run` starts one from a
-terminal, with Yardsort open, because the app is what carries runs out.
+terminal. A run goes on when you
+[close Yardsort](terminals-and-sessions.md#workflows-schedules-and-triggers-when-yardsort-is-closed).
 
 ## The Workflows list
 
@@ -241,8 +242,8 @@ together.
 ## Running a workflow
 
 **Run…** on the workflow, or **Run workflow…** in a workspace's or a project's menu, asks the same
-questions as the command line and starts the run. From a terminal, with Yardsort open, because the app is what
-carries runs out in the background while you keep working:
+questions as the command line and starts the run, which goes on in the background while you keep working.
+From a terminal:
 
 ```sh
 ys workflow run fix-tests --workspace fix-login --input fixer=claude
@@ -471,7 +472,7 @@ and a `wait_session` on it ends at once.
 
 Only a failed run can be continued, not a cancelled one or one that succeeded. It is refused,
 and nothing changes, while the same workflow is queued or running in that workspace, when the
-workspace is archived or gone, and from `ys` while Yardsort is closed. A step that reached
+workspace is archived or gone, and from `ys` when nothing is there to carry it out. A step that reached
 its `max_attempts` keeps that count, so one more failure there stops the run again. A run a
 schedule started is treated as yours once you continue it: a smoke test that needs your
 approval waits for you, where it failed at once before.
@@ -566,9 +567,10 @@ the code, and neither does `--json`. A wrong code is refused. After five wrong c
 `ys` stops until you press **Show a new code** in the window. Opening Yardsort again
 does not clear those wrong tries. Listing the run does not issue a code. Opening
 Yardsort replaces a code that was only in memory, and sends
-a new notification, unless the schedule or trigger says `never`. Yardsort does not
-have to be open for a correct code to be recorded. The run applies it once the next
-time it is open, and does not apply it again.
+a new notification, unless the schedule or trigger says `never`; closing it does the same, since
+[what goes on with the window closed](terminals-and-sessions.md#workflows-schedules-and-triggers-when-yardsort-is-closed)
+has a code of its own. Yardsort does not
+have to be open for a correct code to be recorded. The run applies it once, and does not apply it again.
 
 ```sh
 ys workflow approve 3f2a9c1e sign-off --feedback "ship it"
@@ -766,8 +768,9 @@ artifact in the same change as the decision, or in the same change as sending th
 back, so a restart does not write it later. A loop's attempt count is kept, and a
 rewind that already happened is not applied again. The
 one-time approval code is replaced, because it was only in memory, and you are told. Wrong
-tries are kept: five of them stay locked until **Show a new code**. An agent that settled while Yardsort was
-closed is only noticed if its harness reported the finished turn.
+tries are kept: five of them stay locked until **Show a new code**. An agent that finished its work while
+Yardsort was closed is noticed when you open it, and the run goes on from there. A smoke test the
+workflow started [goes on meanwhile](smoke-tests.md#running-a-test).
 
 ## Requesting a code review
 

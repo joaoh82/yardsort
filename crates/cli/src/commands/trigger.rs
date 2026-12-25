@@ -9,7 +9,6 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 use yardsort_core::memory;
-use yardsort_core::presence;
 use yardsort_core::schedule::{clock, ScheduleNotify, ScheduleTarget};
 use yardsort_core::store::{TriggerFireRow, TriggerRow};
 use yardsort_core::trigger::{
@@ -35,7 +34,7 @@ pub enum Command {
         trigger: String,
     },
     /// Add a trigger: a preset (`--preset`), or what to listen for (`--on`, one or more) and
-    /// what to run (`--workflow` or `--test`). Triggers fire while Yardsort is open.
+    /// what to run (`--workflow` or `--test`). They fire while this computer is awake and you are logged in.
     Add(Box<Add>),
     /// Switch a trigger off. It keeps its history, and fires nothing.
     Pause { trigger: String },
@@ -347,23 +346,6 @@ fn outcome_words(fire: &TriggerFireRow) -> String {
     }
 }
 
-/// Said under anything about what a trigger will do: nothing, with no app.
-fn not_running_note(ys: &Yardsort) {
-    match presence::holder(&ys.data_dir) {
-        Some(presence::Holder::App) => {}
-        Some(presence::Holder::Host) => {
-            sayln!();
-            sayln!(
-                "This host does not fire triggers yet: yardsort-host is running it, not the app."
-            );
-        }
-        None | Some(presence::Holder::Keeper) => {
-            sayln!();
-            sayln!("Yardsort is not running. Triggers fire while it is open.");
-        }
-    }
-}
-
 fn list(ys: &Yardsort, out: &Output) -> Result<(), Failure> {
     let rows = ys.store.triggers()?;
     let all = rows
@@ -405,7 +387,7 @@ fn list(ys: &Yardsort, out: &Output) -> Result<(), Failure> {
             ]
         }));
         table(&lines);
-        not_running_note(ys);
+        super::not_running_note(ys, "Triggers");
     })
 }
 
@@ -511,7 +493,7 @@ fn show(ys: &Yardsort, wanted: &str, out: &Output) -> Result<(), Failure> {
                     .unwrap_or_default()
             );
         }
-        not_running_note(ys);
+        super::not_running_note(ys, "Triggers");
     })
 }
 
@@ -757,7 +739,7 @@ fn add(ys: &Yardsort, asked: Add, out: &Output) -> Result<(), Failure> {
                 workspace.name
             );
         }
-        not_running_note(ys);
+        super::not_running_note(ys, "Triggers");
     })
 }
 
@@ -802,7 +784,7 @@ fn switch(ys: &Yardsort, wanted: &str, enabled: bool, out: &Output) -> Result<()
     out.emit(&listed_one(ys, &row)?, || {
         if enabled {
             sayln!("`{}` is on, from now.", row.name);
-            not_running_note(ys);
+            super::not_running_note(ys, "Triggers");
         } else {
             sayln!(
                 "`{}` is off. `ys trigger resume` switches it back on.",

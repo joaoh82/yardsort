@@ -90,7 +90,7 @@ export function SchedulesView() {
           {items.length === 0 ? (
             <p role="status" className="p-4 text-ink-faint">
               {loaded
-                ? "No schedules yet. A schedule runs a workflow or a smoke test at a set time, or again and again, while Yardsort is open."
+                ? "No schedules yet. A schedule runs a workflow or a smoke test at a set time, or again and again."
                 : "Loading schedules…"}
             </p>
           ) : (
@@ -287,7 +287,7 @@ function ScheduleDetail({
           {schedule.enabled && schedule.nextAt !== null ? clockTime(schedule.nextAt) : "—"}
         </dd>
         <dt className="text-ink-faint">If missed</dt>
-        <dd>{schedule.missed === "skip" ? "Skips it" : "Runs once when Yardsort next opens"}</dd>
+        <dd>{schedule.missed === "skip" ? "Skips it" : "Runs once when the computer is back"}</dd>
         <dt className="text-ink-faint">Tells you</dt>
         <dd>
           {schedule.notify === "always"

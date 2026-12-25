@@ -45,8 +45,8 @@ pub enum Command {
         #[arg(skip)]
         allowed: Option<String>,
     },
-    /// Run a workflow in a workspace. Yardsort must be open: the app carries runs out. Prints
-    /// the run's id and returns at once; `ys workflow runs --run <id>` follows it.
+    /// Run a workflow in a workspace. Something has to be there to carry it out: Yardsort's window,
+    /// or what stands in for it once it is closed. Prints the run's id and returns at once; `ys workflow runs --run <id>` follows it.
     ///
     /// With `--project` the run gets a workspace of its own: a new branch and worktree in that
     /// project, made once everything else has been checked.
@@ -454,7 +454,7 @@ fn start_run(
     }
     super::someone_carries_it_out(
         ys,
-        "Yardsort is not running. Workflows run in the app: open it, then run this again. \
+        "Yardsort is not running, so nothing would run this: open it, then try again. \
              Nothing was queued.",
     )?;
     let request = |workspace_id| runs::Request {
@@ -1002,10 +1002,14 @@ fn show_run(ys: &Yardsort, wanted: &str, out: &Output) -> Result<(), Failure> {
                     sayln!("  Artifacts: {artifacts}");
                 }
                 sayln!("  Approve, reject, or request changes.");
-                sayln!(
-                    "  Decide in Yardsort, or with `ys workflow approve`, `reject` or \
-                     `request-changes` and the code Yardsort showed you."
-                );
+                if super::no_screen(ys) {
+                    sayln!("  {ON_A_HOST}");
+                } else {
+                    sayln!(
+                        "  Decide in Yardsort, or with `ys workflow approve`, `reject` or \
+                         `request-changes` and the code Yardsort showed you."
+                    );
+                }
             }
         }
         for (step_id, prompt) in &questions {
@@ -1014,6 +1018,10 @@ fn show_run(ys: &Yardsort, wanted: &str, out: &Output) -> Result<(), Failure> {
             sayln!("  {step_id}");
             if let Some(prompt) = prompt {
                 sayln!("  {prompt}");
+            }
+            if super::no_screen(ys) {
+                sayln!("  {ON_A_HOST}");
+                continue;
             }
             sayln!(
                 "  Answer in Yardsort, or with `ys workflow answer {} {step_id} --text` \
@@ -1287,6 +1295,10 @@ fn launched_here() -> Option<&'static str> {
 }
 
 /// The account `ys` is running as. The window records `app` instead.
+/// Where a run's approval or question is answered on a computer with no screen, which shows no code.
+const ON_A_HOST: &str =
+    "Answer with `yardsort-host waiting`, in a terminal of your own, or from your phone.";
+
 fn cli_actor() -> String {
     std::env::var("USER")
         .or_else(|_| std::env::var("USERNAME"))
@@ -1321,7 +1333,7 @@ fn continue_run(ys: &Yardsort, wanted: &str, out: &Output) -> Result<(), Failure
     let run = find_run(ys, wanted)?;
     super::someone_carries_it_out(
         ys,
-        "Yardsort is not running. Workflows run in the app: open it, then run this again. \
+        "Yardsort is not running, so nothing would run this: open it, then try again. \
          Nothing was changed.",
     )?;
     let steps = runs::continue_failed(&ys.store, &run.id)?;

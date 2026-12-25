@@ -139,7 +139,6 @@ impl Watch for NoStop {
     fn stop(&self) -> Option<Stop> {
         None
     }
-    fn output_grew(&self, _step_id: &str) {}
 }
 
 /// Carry out a `browser` step: launch the browser, run the actions, and close it. The step's

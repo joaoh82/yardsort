@@ -962,6 +962,7 @@ mod tests {
                 busy: false,
                 busy_ms: 0,
                 idle_ms: 0,
+                last_work: None,
             };
             self.plans.lock().unwrap().push(plan);
             Ok(info)
@@ -1012,6 +1013,7 @@ mod tests {
                 busy: false,
                 busy_ms: 0,
                 idle_ms: 0,
+                last_work: None,
             })
         }
         fn list(&self) -> Vec<SessionInfo> {

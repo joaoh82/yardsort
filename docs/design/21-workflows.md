@@ -215,9 +215,9 @@ world: no terminal, no database.
 **The driver** (`yardsort_core::workflow::driver::tick`) applies plans to the store and effects
 to sessions, until a run can go no further for now. What only the app can do comes in through a
 `Hands` trait: start an agent exactly as the composer does, show a notification, and write the
-handoff packet, which needs git and the login environment. The app's side
-(`src-tauri/src/workflows.rs`) is a thread of its own, never the UI's. It calls `tick` every
-second, and at once when the host reports a session quiet or exited: those events pass through
+handoff packet, which needs git and the login environment. The thread that calls it
+(`yardsort_core::drivers`, lent the app by `src-tauri/src/drivers.rs`) is one of its own, never the
+UI's. It calls `tick` every second, and at once when the host reports a session quiet or exited: those events pass through
 the driver on their way to the window. `ys` does not poke the app. A queued row is found within a
 second, which removed the inbox file the proposal had.
 

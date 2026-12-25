@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 use yardsort_core::memory;
-use yardsort_core::presence;
 use yardsort_core::schedule::{
     self, clock, fire, when, Draft, IfMissed, ScheduleNotify, ScheduleSpec, ScheduleStanding,
     ScheduleTarget, TimeOfDay, Weekday,
@@ -32,14 +31,14 @@ pub enum Command {
     },
     /// Add a schedule. Give what to run (`--workflow` or `--test`) and when (one of `--at`,
     /// `--every`, `--daily`, `--weekly`, `--monthly`, `--cron`). Times are this machine's
-    /// local time. Schedules fire while Yardsort is open.
+    /// local time. They fire while this computer is awake and you are logged in.
     Add(Box<Add>),
     /// Switch a schedule off. It keeps its place and its history, and fires nothing.
     Pause { schedule: String },
     /// Switch a schedule back on, from now: times that passed while it was off are not made
     /// up for.
     Resume { schedule: String },
-    /// Start a schedule's run now. Yardsort must be open. Its next time is left where it is.
+    /// Start a schedule's run now. Its next time is left where it is.
     Run { schedule: String },
     /// A schedule's history: every time it came due and what became of it, newest first.
     Runs {
@@ -552,25 +551,8 @@ fn list(ys: &Yardsort, out: &Output) -> Result<(), Failure> {
             ]
         }));
         table(&lines);
-        not_running_note(ys);
+        super::not_running_note(ys, "Schedules");
     })
-}
-
-/// Said under anything that shows when a schedule will next fire: it will not, with no app.
-fn not_running_note(ys: &Yardsort) {
-    match presence::holder(&ys.data_dir) {
-        Some(presence::Holder::App) => {}
-        Some(presence::Holder::Host) => {
-            sayln!();
-            sayln!(
-                "This host does not fire schedules yet: yardsort-host is running it, not the app."
-            );
-        }
-        None | Some(presence::Holder::Keeper) => {
-            sayln!();
-            sayln!("Yardsort is not running. Schedules fire while it is open.");
-        }
-    }
 }
 
 fn show(ys: &Yardsort, wanted: &str, out: &Output) -> Result<(), Failure> {
@@ -651,7 +633,7 @@ fn show(ys: &Yardsort, wanted: &str, out: &Output) -> Result<(), Failure> {
                 for at in &upcoming {
                     sayln!("  {}", clock::show(*at));
                 }
-                not_running_note(ys);
+                super::not_running_note(ys, "Schedules");
             }
         },
     )
@@ -766,7 +748,7 @@ fn add(ys: &Yardsort, asked: Asked, out: &Output) -> Result<(), Failure> {
                 asked.target_id
             );
         }
-        not_running_note(ys);
+        super::not_running_note(ys, "Schedules");
     })
 }
 
@@ -780,7 +762,7 @@ fn switch(ys: &Yardsort, wanted: &str, enabled: bool, out: &Output) -> Result<()
                 row.name,
                 row.next_at.map_or_else(|| "never".to_owned(), clock::show)
             );
-            not_running_note(ys);
+            super::not_running_note(ys, "Schedules");
         } else {
             sayln!(
                 "`{}` is off. `ys schedule resume` switches it back on.",
@@ -794,8 +776,8 @@ fn run_now(ys: &Yardsort, wanted: &str, out: &Output) -> Result<(), Failure> {
     let found = find(ys, wanted)?;
     super::someone_carries_it_out(
         ys,
-        "Yardsort is not running. Runs are carried out in the app: open it, then run this \
-             again. Nothing was queued.",
+        "Yardsort is not running, so nothing would run this: open it, then try again. \
+             Nothing was queued.",
     )?;
     let git = ys.git()?;
     let worktree_root = ys.worktree_root()?;

@@ -1,5 +1,5 @@
 //! The control socket: how this computer's own commands (`pair`, `devices`, `revoke`, `status`,
-//! `sign-out`, `sync`, `memory`, `account`, `dashboard`) ask the running host, which alone holds the
+//! `sign-out`, `waiting`, `sync`, `memory`, `account`, `dashboard`) ask the running host, which alone holds the
 //! sign-in. One JSON message per line.
 //!
 //! It is `<data dir>/host.sock`, readable and writable by this user only. Neither this nor the
@@ -14,6 +14,7 @@ use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::UnixStream;
 
 use crate::profile::Profile;
+use crate::waiting::{Decision, Waits};
 
 /// What a command asks.
 #[derive(Debug, Serialize, Deserialize)]
@@ -44,6 +45,14 @@ pub enum Ask {
         ask_first: bool,
     },
     SignOut,
+    /// What waits for a person: tests to approve, workflows to approve or answer. Refused unless a
+    /// person at a terminal asked, as deciding is.
+    Waiting,
+    /// A person's decision about one of those. Refused unless a person at a terminal asked: no
+    /// agent approves its own test, or the workflow it is in.
+    Decide {
+        decision: Decision,
+    },
     /// How sync stands, and the synced projects that could be linked here.
     SyncStatus,
     /// What turning sync on for a project would send. Changes nothing.
@@ -156,6 +165,7 @@ impl Ask {
                 },
             ),
             Ask::Pair => ("Pairing", "pair"),
+            Ask::Waiting | Ask::Decide { .. } => ("Answering what waits", "waiting"),
             Ask::NewDevices { ask_first: false } => (
                 "Letting the account's devices in without asking",
                 "ask-first off",
@@ -224,6 +234,9 @@ pub enum Reply {
     /// The offer lapsed with nobody asking.
     Lapsed,
     SignedOut,
+    Waiting {
+        waiting: Vec<Waits>,
+    },
     Sync(SyncStatus),
     Preview(yardsort_core::sync::SyncPreview),
     Memory {
@@ -312,6 +325,9 @@ pub struct Status {
     pub remote: Option<RemoteStatus>,
     /// Sessions running in the daemon.
     pub terminals: usize,
+    /// How many things wait for a person (`waiting`). Absent from an earlier host.
+    #[serde(default)]
+    pub waiting: usize,
     /// Set when the daemon is from an earlier release, kept for the agents in it.
     #[serde(default)]
     pub earlier_daemon: Option<EarlierDaemon>,
@@ -550,6 +566,14 @@ mod tests {
             },
             Ask::AccountExport,
             Ask::AccountDelete,
+            Ask::Waiting,
+            Ask::Decide {
+                decision: Decision::Test {
+                    run: "4a1b2c3d".into(),
+                    hash: "f00d".into(),
+                    go: true,
+                },
+            },
         ] {
             assert!(ask.guarded(), "{ask:?}");
         }

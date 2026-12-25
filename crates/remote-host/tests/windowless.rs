@@ -12,8 +12,11 @@ use std::time::{Duration, Instant};
 use pty_host::{SessionInfo, SessionState};
 use remote_host::account::Home;
 use remote_host::windowless::{Place, Windowless};
+use yardsort_core::forge::PullRequest;
 use yardsort_core::remote::host::{CredentialStore, FileCredentials};
-use yardsort_core::store::{NewSession, RemoteHostRow, Store};
+use yardsort_core::smoke;
+use yardsort_core::store::{NewSession, RemoteHostRow, Store, WorkspaceRow};
+use yardsort_core::workflow::{runs, waits};
 
 const HOST: &str = "7f3c1a2b-0d4e-4f5a-8b6c-1d2e3f4a5b6c";
 const DEVICE: &str = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
@@ -23,6 +26,7 @@ fn main() {
     yardsort_core::env::print_env_and_exit_if_asked();
     yardsort_core::daemon::run_daemon_and_exit_if_asked();
     yardsort_core::activity::hook::run_hook_and_exit_if_asked();
+    smoke::run_and_exit_if_asked();
 
     // Short, for the sockets in it: a socket's path has little room.
     let mut folder = tempfile::Builder::new();
@@ -41,6 +45,8 @@ fn main() {
     println!("test the_terminals_outlive_each_holder_and_an_exit_is_recorded ... ok");
     without_a_daemon_it_does_not_start(dir.path());
     println!("test without_a_daemon_it_does_not_start ... ok");
+    while_it_drives_a_device_approves_and_lets_a_test_run(dir.path());
+    println!("test while_it_drives_a_device_approves_and_lets_a_test_run ... ok");
 }
 
 /// Nothing of the computer or the session this test runs in: its own profile, home and runtime
@@ -154,7 +160,7 @@ fn the_terminals_outlive_each_holder_and_an_exit_is_recorded(dir: &Path) {
     assert!(!left.running, "its process is gone, and the records say so");
     assert!(running(&first).is_empty());
 
-    // A device starts a shell, and what only the app carries out is not offered.
+    // A device starts a shell. Nothing is carried out here yet, so none of that is offered.
     let mut started = None;
     first.serve(&mut |context| {
         assert!(context.workflow.is_none() && context.tests.is_none());
@@ -192,4 +198,142 @@ fn without_a_daemon_it_does_not_start(dir: &Path) {
     std::env::remove_var("YARDSORT_NO_DAEMON");
     let why = refused.err().expect("no daemon, no host");
     assert!(why.contains("No terminal daemon"), "{why}");
+}
+
+/// Says so, waits for a yes, and says so again. It needs no agent and no program.
+const RELEASE: &str = "id: release
+name: Release
+version: 1
+trigger:
+  kind: manual
+steps:
+  - id: before
+    action: notify
+    title: before the yes
+  - id: sign-off
+    needs: [before]
+    action: approve
+    prompt: Ship it?
+  - id: after
+    needs: [sign-off]
+    action: notify
+    title: after the yes
+";
+
+/// Queues what needs no agent and no pull request, as `ys` does.
+struct NoAgents;
+
+impl runs::Look for NoAgents {
+    fn harness(&self, _: &str) -> Result<String, String> {
+        Err("No agents here.".into())
+    }
+
+    fn pull_request(&self, _: &WorkspaceRow) -> Result<Option<PullRequest>, String> {
+        Ok(None)
+    }
+}
+
+/// With no window anywhere: a device is lent the code and the say, and what it decides happens.
+fn while_it_drives_a_device_approves_and_lets_a_test_run(dir: &Path) {
+    let worktree = dir.join("project");
+    let program = serde_json::to_string(&std::env::current_exe().unwrap()).unwrap();
+    std::fs::create_dir_all(smoke::dir(&worktree)).unwrap();
+    std::fs::write(
+        smoke::dir(&worktree).join("probe.yaml"),
+        // The environment probe: a program of this test's own that ends by itself.
+        format!(
+            "id: probe\nname: Probe\nversion: 1\nsteps:\n  - id: probe\n    action: run\n    \
+             program: {program}\n    args: [\"--yardsort-print-env\"]\n"
+        ),
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.join("data/workflows")).unwrap();
+    std::fs::write(dir.join("data/workflows/release.yaml"), RELEASE).unwrap();
+
+    let host = start(dir);
+    let shown = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let driving = host.drive({
+        let shown = Arc::clone(&shown);
+        Arc::new(move |title, _| {
+            shown.lock().unwrap().push(title.to_owned());
+            Ok(())
+        })
+    });
+    let workspace = host.store.workspaces().unwrap().remove(0).id;
+    let inputs = std::collections::BTreeMap::new();
+    let request = runs::Request {
+        workflow_id: "release",
+        workspace_id: &workspace,
+        inputs: &inputs,
+        requested_by: "cli",
+        unattended: false,
+        origin_record: None,
+        depth: 0,
+        event: None,
+        tracked: None,
+    };
+    let run = runs::queue(&host.store, &dir.join("data"), &request, &NoAgents).unwrap();
+    let mut lent = None;
+    soon("a device to be lent the code", || {
+        host.serve(&mut |context| {
+            let gate = context.workflow.as_ref().expect("workflows are answered");
+            lent = gate.challenge(&host.store, &run, "sign-off").unwrap();
+        });
+        lent.is_some()
+    });
+    let code = lent.unwrap();
+    host.serve(&mut |context| {
+        let gate = context.workflow.as_ref().expect("workflows are answered");
+        waits::decide_with_code(
+            &host.store,
+            &run,
+            "sign-off",
+            "approved",
+            None,
+            "phone",
+            &code,
+        )
+        .unwrap();
+        gate.wake();
+    });
+    soon("the run to end", || {
+        host.store.workflow_run(&run).unwrap().unwrap().status == "succeeded"
+    });
+    let titles = shown.lock().unwrap().clone();
+    let said = |title: &str| titles.iter().filter(|t| *t == title).count();
+    assert_eq!(
+        (said("before the yes"), said("after the yes")),
+        (1, 1),
+        "{titles:?}"
+    );
+
+    let request = smoke::runs::Request {
+        test_id: "probe",
+        workspace_id: &workspace,
+        inputs: &inputs,
+        requested_by: "cli",
+        session_record_id: None,
+        unattended: false,
+    };
+    let test = smoke::runs::queue(&host.store, &request).unwrap();
+    assert!(test.awaiting_approval, "nobody has seen it");
+    host.serve(&mut |context| {
+        assert!(host.store.approve_test_run(&test.id).unwrap());
+        context
+            .tests
+            .as_ref()
+            .expect("tests are answered")
+            .decided();
+    });
+    let ended = || host.store.test_run(&test.id).unwrap().unwrap();
+    soon("the test to end", || ended().ended());
+    assert_eq!(ended().status, "passed", "{:?}", ended().error);
+
+    // Stopped, it offers none of it, and lets go of the profile whole.
+    driving.stop();
+    drop(driving);
+    host.serve(&mut |context| assert!(context.workflow.is_none() && context.tests.is_none()));
+    let gone = Arc::downgrade(&host);
+    drop(host);
+    soon("it to let go of the profile", || gone.strong_count() == 0);
 }

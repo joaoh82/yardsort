@@ -14,6 +14,7 @@ import {
   type ActivityPage,
   type ActivitySettingsDto,
   type ContextUsage,
+  type QuitRequested,
   type CoordinatorStatus,
   type CoordinatorConfirmation,
   type FloorManagerLevel,
@@ -402,6 +403,7 @@ export type {
   RemotePairing,
   RemoteRequest,
   RemoteRequests,
+  QuitRequested,
   RemoteStatus,
   Task,
   TaskComment,
@@ -600,6 +602,8 @@ export const ipc = {
   settingsSaveFloorManager: (level: FloorManagerLevel) =>
     unwrap(commands.settingsSaveFloorManager(level)),
 
+  /** Whether schedules, triggers and runs go on with the window closed. Saved on its own. */
+  settingsSaveRunsWhenClosed: (on: boolean) => unwrap(commands.settingsSaveRunsWhenClosed(on)),
   settingsSaveGeneral: (general: {
     editorCommand: string | null;
     notifyWhenQuiet: boolean;
@@ -1479,9 +1483,12 @@ export const ipc = {
    * working. The ids are PTY sessions, matching the terminal tabs. `staysReachable` when the
    * account's other devices go on reaching this computer.
    */
-  onQuitRequested: (handler: (agents: string[], staysReachable: boolean) => void) =>
-    events.quitRequested.listen(({ payload }) => handler(payload.agents, payload.staysReachable)),
-  /** Quit for real. `stopAgents` stops everything the daemon runs; otherwise it carries on. */
+  onQuitRequested: (handler: (asked: QuitRequested) => void) =>
+    events.quitRequested.listen(({ payload }) => handler(payload)),
+  /**
+   * Quit for real. `stopAgents` cancels the runs under way and stops everything the daemon runs;
+   * otherwise it all carries on.
+   */
   appQuit: (stopAgents: boolean) => done(commands.appQuit(stopAgents)),
   /** The user changed their mind, so the next close should ask again. */
   quitCancelled: () => done(commands.quitCancelled()),

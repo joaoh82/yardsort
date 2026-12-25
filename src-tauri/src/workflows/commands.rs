@@ -1,17 +1,16 @@
 //! The Workflows view's side of IPC: the catalog, checking and saving files, and runs. The
 //! rules live in the core (`yardsort_core::workflow`); a run started here goes through the same
-//! `runs::queue` as `ys workflow run`, and the driver in this module's parent carries it out.
+//! `runs::queue` as `ys workflow run`, and `yardsort_core::drivers` carries it out.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::Serialize;
 use specta::Type;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tauri_plugin_notification::NotificationExt;
 use tauri_specta::Event;
-use yardsort_core::forge::{Gh, PullRequest};
-use yardsort_core::store::{WorkflowArtifactRow, WorkflowRunRow, WorkflowStepRow, WorkspaceRow};
+use yardsort_core::store::{WorkflowArtifactRow, WorkflowRunRow, WorkflowStepRow};
 use yardsort_core::workflow::engine::{ApprovalDecision, StepOutcome};
 use yardsort_core::workflow::runs::{self, Facts, Look, PrFacts};
 use yardsort_core::workflow::{self, Entry, Problem, Workflow};
@@ -272,7 +271,10 @@ fn shown_approval_code(
     step_id: &str,
 ) -> IpcResult<(Option<String>, bool)> {
     let locked = store.approval_code_locked(run_id, step_id)?;
-    Ok((super::approval_code_for(run_id, step_id), locked))
+    Ok((
+        yardsort_core::drivers::approval_code_for(run_id, step_id),
+        locked,
+    ))
 }
 
 fn changed(app: &AppHandle) {
@@ -440,7 +442,7 @@ pub async fn workflow_run_steps(app: AppHandle, run_id: String) -> IpcResult<Vec
                         shown_approval_code(&state.store, &run_id, &row.step_id)?
                     } else if clarification_prompt.is_some() {
                         (
-                            super::approval_code_for(&run_id, &row.step_id),
+                            yardsort_core::drivers::approval_code_for(&run_id, &row.step_id),
                             state.store.answer_code_locked(&run_id, &row.step_id)?,
                         )
                     } else {
@@ -488,7 +490,12 @@ pub async fn workflow_preview(
         let (pull_request, pull_request_problem, pull_request_note) =
             if let Some(tracked) = &tracked_id {
                 // One the workspace tracks elsewhere, read by its link.
-                match crate::publish::tracked::for_a_run(state, &workspace.id, tracked) {
+                match yardsort_core::tracked::for_a_run(
+                    &state.store,
+                    &state.env(),
+                    &workspace.id,
+                    tracked,
+                ) {
                     Ok(pr) => match runs::tracked_problem(&workflow, &pr) {
                         Some(problem) => (None, Some(problem.message), None),
                         None => (Some(pr), None, None),
@@ -496,7 +503,7 @@ pub async fn workflow_preview(
                     Err(why) => (None, Some(why.message), None),
                 }
             } else if needs_pull_request {
-                match AppLook(state).pull_request(&workspace) {
+                match crate::drivers::look(state).pull_request(&workspace) {
                     Ok(Some(pr)) if pr.state == yardsort_core::forge::PullRequestState::Open => {
                         (Some(PrFacts::own(pr)), None, None)
                     }
@@ -546,7 +553,9 @@ pub async fn workflow_start(
         // opened it is the one told about its review.
         let tracked = tracked_id
             .as_deref()
-            .map(|id| crate::publish::tracked::for_a_run(state, &workspace_id, id))
+            .map(|id| {
+                yardsort_core::tracked::for_a_run(&state.store, &state.env(), &workspace_id, id)
+            })
             .transpose()?;
         runs::queue(
             &state.store,
@@ -562,12 +571,12 @@ pub async fn workflow_start(
                 event: None,
                 tracked: tracked.as_ref(),
             },
-            &AppLook(state),
+            &crate::drivers::look(state),
         )
     })
     .await?;
-    if let Some(driver) = tauri::Manager::try_state::<super::Driver>(&app) {
-        driver.wake();
+    if let Some(drivers) = crate::drivers::of(&app) {
+        drivers.workflows.wake();
     }
     changed(&app);
     Ok(run)
@@ -650,7 +659,7 @@ pub async fn workflow_start_new(
                 event: None,
                 tracked: None,
             },
-            &AppLook(state),
+            &crate::drivers::look(state),
             &yardsort_core::workspaces::Workspaces {
                 env: &state.env(),
                 store: &state.store,
@@ -676,8 +685,8 @@ pub async fn workflow_start_new(
         })
     })
     .await?;
-    if let Some(driver) = tauri::Manager::try_state::<super::Driver>(&app) {
-        driver.wake();
+    if let Some(drivers) = crate::drivers::of(&app) {
+        drivers.workflows.wake();
     }
     changed(&app);
     Ok(started)
@@ -790,8 +799,8 @@ pub async fn workflow_answer(
         Ok(())
     })
     .await?;
-    if let Some(driver) = tauri::Manager::try_state::<super::Driver>(&app) {
-        driver.wake();
+    if let Some(drivers) = crate::drivers::of(&app) {
+        drivers.workflows.wake();
     }
     changed(&app);
     Ok(())
@@ -828,8 +837,8 @@ pub async fn workflow_decide(
         Ok(())
     })
     .await?;
-    if let Some(driver) = tauri::Manager::try_state::<super::Driver>(&app) {
-        driver.wake();
+    if let Some(drivers) = crate::drivers::of(&app) {
+        drivers.workflows.wake();
     }
     changed(&app);
     Ok(())
@@ -909,8 +918,9 @@ fn issue_approval_code(
         .is_some_and(|wait| wait.kind == workflow::waits::KIND_QUESTION && wait.answer.is_none());
     let (code, had) = if question {
         issue_answer_code(state, app, run_id, step_id)?
-    } else if let Some(driver) = app.try_state::<super::Driver>() {
-        driver
+    } else if let Some(drivers) = crate::drivers::of(app) {
+        drivers
+            .workflows
             .issue_approval_code(&state.store, run_id, step_id)?
             .ok_or_else(|| IpcError::new("approval_decided", "This step already has a decision."))?
     } else {
@@ -923,7 +933,7 @@ fn issue_approval_code(
             })?;
         (code, had)
     };
-    super::remember_approval_code(run_id, step_id, &code);
+    yardsort_core::drivers::remember_approval_code(run_id, step_id, &code);
     let prompt = if question {
         state
             .store
@@ -980,8 +990,9 @@ fn issue_answer_code(
     step_id: &str,
 ) -> IpcResult<(String, bool)> {
     let had = state.store.answer_code_present(run_id, step_id)?;
-    let code = if let Some(driver) = app.try_state::<super::Driver>() {
-        driver
+    let code = if let Some(drivers) = crate::drivers::of(app) {
+        drivers
+            .workflows
             .issue_answer_code(&state.store, run_id, step_id)?
             .map(|(code, _)| code)
     } else {
@@ -1017,70 +1028,6 @@ pub async fn workflow_continue(app: AppHandle, run_id: String) -> IpcResult<()> 
     .await?;
     changed(&app);
     Ok(())
-}
-
-/// What the app answers when a run is queued: the agents set up here and found on `PATH`, and
-/// the pull request from `gh`.
-pub(crate) struct AppLook<'a>(pub(crate) &'a AppState);
-
-impl Look for AppLook<'_> {
-    fn harness(&self, wanted: &str) -> Result<String, String> {
-        let all = crate::workspaces::commands::list_harnesses(self.0);
-        let found = all
-            .iter()
-            .find(|h| h.def.id.eq_ignore_ascii_case(wanted))
-            .ok_or_else(|| format!("No agent called {wanted:?} is set up in Yardsort."))?;
-        if found.resolved_path.is_none() {
-            return Err(format!(
-                "{} is set up, but `{}` is not on your PATH.",
-                found.def.id, found.def.command
-            ));
-        }
-        Ok(found.def.id.clone())
-    }
-
-    fn pull_request(&self, workspace: &WorkspaceRow) -> Result<Option<PullRequest>, String> {
-        let env = self.0.env();
-        let git = crate::git::Git::new(&env).map_err(|e| e.to_string())?;
-        runs::pull_request_of(Gh::find(&env).as_ref(), &git, workspace)
-    }
-
-    fn watch_pull_request(
-        &self,
-        workspace: &WorkspaceRow,
-        number: Option<u32>,
-    ) -> Result<Option<yardsort_core::forge::PrLook>, String> {
-        let env = self.0.env();
-        let git = crate::git::Git::new(&env).map_err(|e| e.to_string())?;
-        yardsort_core::trigger::watch::watch_pull_request_of(
-            Gh::find(&env).as_ref(),
-            &git,
-            workspace,
-            number,
-        )
-    }
-
-    fn watch_tracked_pull_request(
-        &self,
-        workspace: &WorkspaceRow,
-        tracked: &yardsort_core::store::TrackedPullRequestRow,
-    ) -> Result<yardsort_core::forge::PrLook, String> {
-        yardsort_core::trigger::watch::watch_tracked_of(
-            Gh::find(&self.0.env()).as_ref(),
-            &self.0.store,
-            workspace,
-            tracked,
-        )
-    }
-
-    fn tracked_pull_request(
-        &self,
-        workspace: &WorkspaceRow,
-        tracked: &yardsort_core::store::TrackedPullRequestRow,
-    ) -> Result<runs::PrFacts, String> {
-        crate::publish::tracked::for_a_run(self.0, &workspace.id, &tracked.id)
-            .map_err(|error| error.message)
-    }
 }
 
 #[cfg(all(test, unix))]

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from "react-resizable-panels";
 import { ChangesPanel } from "@/features/changes/ChangesPanel";
 import { JoinedDevices } from "@/features/remote/JoinedDevices";
+import { RunsWhenClosed } from "./RunsWhenClosed";
 import { RemoteChangesPanel } from "@/features/remote/RemoteChangesPanel";
 import { FloorManagerConfirmations } from "@/features/coordinator/Confirmations";
 import { FloorManagerPanel } from "@/features/coordinator/FloorManager";
@@ -167,6 +168,7 @@ export function AppShell() {
       {floorOpen && <FloorManagerPanel />}
       <FloorManagerConfirmations />
       <JoinedDevices />
+      <RunsWhenClosed />
       <WelcomeTour />
       <QuitDialog />
     </div>

@@ -461,36 +461,31 @@ impl Store {
             .unwrap_or(false))
     }
 
-    /// A run found `running` when the app starts was interrupted by the app stopping: ended
-    /// as `errored`, its unfinished steps with it. Returns the rows that were ended.
-    pub fn end_interrupted_test_runs(&self, error: &str) -> StoreResult<Vec<TestRunRow>> {
-        let interrupted: Vec<TestRunRow> = self
-            .active_test_runs()?
-            .into_iter()
-            .filter(|run| run.status == "running")
-            .collect();
+    /// A run found `running` with nobody carrying it out was interrupted: ended as `errored`,
+    /// its unfinished steps with it. False when it had ended, and nothing changes.
+    pub fn end_interrupted_test_run(&self, id: &str, error: &str) -> StoreResult<bool> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         let now = now_ms();
-        for run in &interrupted {
+        let ended = tx.execute(
+            "UPDATE test_runs SET status = 'errored', error = ?, ended_at = ?
+             WHERE id = ? AND status = 'running'",
+            params![error, now, id],
+        )? > 0;
+        if ended {
             tx.execute(
                 "UPDATE test_step_runs SET status = 'failed', ended_at = ?, note = ?
                  WHERE run_id = ? AND status IN ('running', 'waiting')",
-                params![now, error, run.id],
+                params![now, error, id],
             )?;
             tx.execute(
                 "UPDATE test_step_runs SET status = 'skipped', ended_at = ?
                  WHERE run_id = ? AND status = 'pending'",
-                params![now, run.id],
-            )?;
-            tx.execute(
-                "UPDATE test_runs SET status = 'errored', error = ?, ended_at = ?
-                 WHERE id = ? AND status = 'running'",
-                params![error, now, run.id],
+                params![now, id],
             )?;
         }
         tx.commit()?;
-        Ok(interrupted)
+        Ok(ended)
     }
 
     /// A `manual` step is answered: `waiting` becomes `passed` or `failed`. False when it was
@@ -1112,16 +1107,15 @@ mod tests {
         store
             .move_test_step("r1", "server", &["pending"], &running)
             .unwrap();
-        let ended = store
-            .end_interrupted_test_runs("Yardsort stopped during the run.")
-            .unwrap();
-        assert_eq!(ended.len(), 1);
+        assert!(store
+            .end_interrupted_test_run("r1", "Yardsort stopped during the run.")
+            .unwrap());
         let row = store.test_run("r1").unwrap().unwrap();
         assert_eq!(row.status, "errored");
         let steps = store.test_steps("r1").unwrap();
         assert_eq!(steps[0].status, "failed");
         assert_eq!(steps[1].status, "skipped");
-        assert!(store.end_interrupted_test_runs("again").unwrap().is_empty());
+        assert!(!store.end_interrupted_test_run("r1", "again").unwrap());
 
         assert!(store
             .prune_test_runs(None, now_ms() + 1)

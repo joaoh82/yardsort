@@ -18,6 +18,7 @@ pub mod conflicts;
 pub mod coordinator;
 pub mod daemon;
 pub mod draft;
+pub mod drivers;
 pub mod env;
 pub mod error;
 pub mod file_tree;

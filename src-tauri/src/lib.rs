@@ -15,6 +15,7 @@ mod dashboard;
 #[cfg(target_os = "linux")]
 mod display;
 mod draft;
+mod drivers;
 mod keeper;
 mod memory;
 mod notifications;
@@ -57,6 +58,7 @@ mod workspaces {
 pub use yardsort_core::activity::hook::run_hook_and_exit_if_asked;
 pub use yardsort_core::daemon::run_daemon_and_exit_if_asked;
 pub use yardsort_core::env::print_env_and_exit_if_asked;
+pub use yardsort_core::smoke::run_and_exit_if_asked as run_smoke_test_and_exit_if_asked;
 
 /// Be this profile's keeper and never return, when asked to: see [`remote_host::keeper`].
 pub fn run_keeper_and_exit_if_asked() {
@@ -65,7 +67,11 @@ pub fn run_keeper_and_exit_if_asked() {
     if std::env::args_os().nth(1).as_deref() == Some(remote_host::keeper::FLAG.as_ref()) {
         use_a_development_profile();
     }
-    remote_host::keeper::run_and_exit_if_asked(|| Box::new(remote::credentials_asked_once));
+    remote_host::keeper::run_and_exit_if_asked(
+        || Box::new(remote::credentials_asked_once),
+        keeper::notifier,
+        keeper::stay_for_what_was_shown,
+    );
 }
 
 use tauri::Manager;
@@ -106,6 +112,7 @@ fn ipc_builder() -> Builder<tauri::Wry> {
             workspaces::commands::settings_get,
             workspaces::commands::settings_save_workspaces,
             workspaces::commands::settings_save_general,
+            workspaces::commands::settings_save_runs_when_closed,
             workspaces::commands::settings_save_floor_manager,
             workspaces::commands::project_branches,
             workspaces::commands::workspace_create,
@@ -474,8 +481,12 @@ pub fn run() {
         .expect("error while running Yardsort")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
-                dashboard::leaving(app);
+                // First: what follows can take seconds, and a copy started meanwhile must wait for
+                // the profile rather than be shown this window.
                 one_copy::leaving();
+                dashboard::leaving(app);
+                drivers::stop(app);
+                keeper::work_changed(app);
             }
             // A start that failed has no window left, only its dialog. Stay until it is closed.
             if let tauri::RunEvent::ExitRequested {
@@ -589,13 +600,10 @@ fn start(app: &mut tauri::App, drives: bool) -> Result<(), Box<dyn std::error::E
             }
             // The Notifications list hears of a turn that ended and of an agent that stopped.
             notifications::observe(&handle, &event, ended.as_deref());
-            // A workflow waiting for an agent to settle hears it here, before the window.
-            if let Some(driver) = handle.try_state::<workflows::Driver>() {
-                driver.observe(&event);
-            }
-            // And a trigger waiting for an agent to finish a turn, or to go back to work.
-            if let Some(listener) = handle.try_state::<triggers::Listener>() {
-                listener.observe(&event);
+            // A workflow waiting for an agent to settle hears it here, before the window, and so
+            // does a trigger waiting for one to finish a turn or to go back to work.
+            if let Some(drivers) = drivers::of(&handle) {
+                drivers.observe(&event);
             }
             // A session `ys` started gets a tab, the first time it is heard from. Finding out
             // asks the daemon, which cannot answer on the thread that delivers its events.
@@ -636,13 +644,10 @@ fn start(app: &mut tauri::App, drives: bool) -> Result<(), Box<dyn std::error::E
         Err(error) => eprintln!("not watching the activity inbox: {error}"),
     }
 
-    // Workflow runs, queued here or by `ys`, are moved on by a thread of their own.
+    // Workflow runs and smoke tests, queued here or by `ys`, are carried out in the copy that has
+    // the profile, and nowhere else; so are schedules and triggers fired.
     if drives {
-        workflows::start(app.handle());
-        // Schedules fire in the app that drives runs, and nowhere else.
-        schedules::start(app.handle());
-        // So do triggers.
-        triggers::start(app.handle());
+        drivers::start(app.handle());
     }
 
     // Remote, when it is on: the link to the server's relay.

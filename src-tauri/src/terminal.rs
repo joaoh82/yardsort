@@ -314,6 +314,7 @@ mod tests {
             busy: true,
             busy_ms: 0,
             idle_ms: 0,
+            last_work: None,
         }
     }
 

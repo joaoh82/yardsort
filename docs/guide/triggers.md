@@ -20,9 +20,11 @@ composer offers the [ready-made ones](#ready-made-triggers) for each new workspa
 
 Three things to know before you make one:
 
-- **Triggers fire while Yardsort is open.** What happened while it was closed — an agent that ran
-  `ys workspace done` or `ys event emit`, a run that ended, a turn its agent reported, a review
-  posted — is found when it next opens, and acted on once.
+- **Triggers fire while you are logged in and the computer is awake**, whether Yardsort is open or
+  [closed](terminals-and-sessions.md#workflows-schedules-and-triggers-when-yardsort-is-closed). What happened
+  while nothing of Yardsort was running, or while you had turned that off — an agent that ran
+  `ys workspace done` or `ys event emit`, a run that ended, an agent that finished its last turn, a
+  review posted — is found when it next runs, and acted on once.
 - **Only what happens after you make it counts.** A trigger never fires for something that
   happened before it was saved, or while it was switched off.
 - **A trigger approves nothing.** A smoke test file nobody has approved waits for you, as it does
@@ -302,8 +304,8 @@ same name twice is one run with the newer note, as any burst is. A custom event 
 workspace, so it can share a trigger with `workspace.done`, `test.finished` and
 `workflow.finished`, and the cap counts per workspace. `--note` is there for the workflow as
 `{{ event.note }}`, the name as `{{ event.name }}`, and the commit the worktree was on as
-`{{ event.head }}`. Raised while Yardsort is closed, even before it has ever opened, it is heard
-when it next opens, by the triggers that were saved before it was raised.
+`{{ event.head }}`. Raised while nothing of Yardsort is running, even before it has ever opened, it is heard
+when it next runs, by the triggers that were saved before it was raised.
 
 ## When a run starts
 
@@ -447,4 +449,4 @@ See [`ys trigger`](cli.md#ys-trigger).
 - **Forges other than GitHub.** The pull request events need `gh`.
 - **A workflow step that raises a custom event.** A workflow raises one through a smoke test it
   runs, or by asking its agent to; its own ending is `workflow.finished`.
-- **Run while Yardsort is closed.** What happened is found when it next opens.
+- **Wake the computer.** What happened is found when it is next awake and you are logged in.

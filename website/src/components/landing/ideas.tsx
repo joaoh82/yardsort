@@ -328,9 +328,9 @@ export function Ideas() {
             for each run, and what it starts is an ordinary run, marked as scheduled.
           </p>
           <p>
-            Schedules fire while Yardsort is open. A time that comes while it is closed, or while
-            the computer is asleep, is missed, and each schedule says what to do about that: run
-            once when Yardsort next opens, or skip it.
+            Schedules fire whether Yardsort is open or closed, while the computer is awake and you
+            are logged in. A time that comes while it is asleep or off is missed, and each schedule
+            says what to do about that: run once when the computer is back, or skip it.
           </p>
           <p>
             <strong className={strong}>Schedules</strong>, in the sidebar, lists every

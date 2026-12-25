@@ -26,9 +26,9 @@ use crate::smoke::runs;
 use crate::store::TestRunRow;
 
 /// What a host that carries smoke test runs out does once a device decided one. Without it the
-/// operations are not answered: a headless host queues no runs.
+/// operations are not answered.
 pub trait TestGate: Send + Sync {
-    /// A run was let go or refused: tell the window, and look at the runs now.
+    /// A run was let go or refused: tell the window, if there is one, and look at the runs now.
     fn decided(&self);
 }
 

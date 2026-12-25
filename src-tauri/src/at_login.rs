@@ -1,5 +1,5 @@
 //! The entry that starts this computer's keeper as its person logs in ([`remote_host::keeper`]), so
-//! that it is reachable before Yardsort is first opened. One file or registry value, for this user
+//! that it is reachable, and its schedules fire, before Yardsort is first opened. One file or registry value, for this user
 //! alone, which runs the app's executable with the keeper's flag and nothing else.
 //!
 //! Written and removed by the app that has the profile ([`crate::keeper::settle`]), and written

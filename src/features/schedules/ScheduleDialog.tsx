@@ -306,7 +306,7 @@ export function ScheduleDialog(props: Props) {
             {schedule ? `Edit “${schedule.name}”` : "New schedule"}
           </h2>
           <p className="mt-1 text-ink-muted">
-            Runs while Yardsort is open, at this machine’s local time.
+            At this machine’s local time, while it is awake and you are logged in.
           </p>
         </header>
 
@@ -622,7 +622,7 @@ export function ScheduleDialog(props: Props) {
               value={missed}
               onChange={(event) => setMissed(event.target.value as IfMissed)}
             >
-              <option value="run_once">Run once when Yardsort next opens</option>
+              <option value="run_once">Run once when the computer is back</option>
               <option value="skip">Skip it and wait for the next time</option>
             </select>
           </label>

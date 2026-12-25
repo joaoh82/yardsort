@@ -306,7 +306,8 @@ Migration `0019_smoke_tests.sql` (numbered 0016 in the proposal, before main too
 A partial unique index on `(test_id, workspace_id)` over the live statuses makes one run of a
 test per workspace at a time hold across two processes, as it does for workflows.
 
-**The runner** (`yardsort_core::smoke::runner`) is a thread per run in the app, started by a
+**The runner** (`yardsort_core::smoke::runner`) is a thread per run in the app (a process per run
+since [53 §3](53-runs-when-closed.md#3--a-smoke-test-in-a-process-of-its-own)), started by a
 driver that, like the workflow driver's, ticks every second and finds queued rows. One thread per
 run rather than a planned step-mover, because a step here is a child process whose output must be
 read as it comes, and a `manual` step is the only one that waits on anything but a process. The
@@ -323,8 +324,8 @@ thread:
   Windows), marks it `cancelled`, and still runs teardown;
 - stops every `start` process at the end, however the run ended.
 
-A restart finds runs `running` and fails them with a note saying Yardsort stopped during them;
-their `start` processes are orphans by then and are killed by pid if still alive and still the
+A restart finds runs `running` (since 53, those whose process is gone) and fails them with a note
+saying Yardsort stopped during them; their `start` processes are orphans by then and are killed by pid if still alive and still the
 same process start time. A run `awaiting_approval` survives a restart. The app holds the presence
 lock as before; `ys test run` tries it and refuses without it.
 

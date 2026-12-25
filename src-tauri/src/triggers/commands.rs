@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tauri_specta::Event;
 use yardsort_core::schedule::{clock, ScheduleNotify, ScheduleTarget};
 use yardsort_core::smoke::deliver::Delivery;
@@ -15,10 +15,8 @@ use yardsort_core::trigger::{
     self, fire, presets, Draft, Filters, TriggerEvent, TriggerStanding, DONE_SECTION,
 };
 
-use super::Listener;
 use crate::error::{IpcError, IpcResult};
 use crate::state::blocking;
-use crate::workflows::commands::AppLook;
 
 /// How many of a trigger's fires are read to know where it stands, as `ys trigger` reads.
 const STANDING_FIRES: usize = 20;
@@ -315,8 +313,8 @@ fn one(store: &Store, row: TriggerRow) -> IpcResult<TriggerItem> {
 pub(crate) fn changed(app: &AppHandle) {
     let _ = TriggersChanged {}.emit(app);
     crate::notifications::look(app);
-    if let Some(listener) = app.try_state::<Listener>() {
-        listener.wake();
+    if let Some(drivers) = crate::drivers::of(app) {
+        drivers.triggers.wake();
     }
 }
 
@@ -422,7 +420,7 @@ pub async fn trigger_save(app: AppHandle, draft: TriggerDraft) -> IpcResult<Save
             &draft.workspace_id,
             TriggerEvent::WorkspaceDone,
         )?;
-        let look = AppLook(state);
+        let look = crate::drivers::look(state);
         let row = match &draft.id {
             Some(id) => trigger::change(&state.store, &state.data_dir, &look, id, &asked, now)?,
             None => trigger::add(&state.store, &state.data_dir, &look, &asked, "app", now)?,
@@ -470,8 +468,8 @@ fn running_agents(
 #[tauri::command]
 #[specta::specta]
 pub async fn trigger_tell_agents(app: AppHandle, session_ids: Vec<String>) -> IpcResult<u32> {
-    let deliveries = blocking(app.clone(), move |state| {
-        let mut deliveries = Vec::new();
+    let count = blocking(app.clone(), move |state| {
+        let mut count = 0;
         for id in &session_ids {
             let Some(session) = state.store.session(id)? else {
                 continue;
@@ -479,23 +477,19 @@ pub async fn trigger_tell_agents(app: AppHandle, session_ids: Vec<String>) -> Ip
             let (true, Some(pty)) = (session.running, session.pty_session_id) else {
                 continue;
             };
-            deliveries.push(Delivery {
-                run_id: String::new(),
+            state.store.keep_waiting(&Delivery {
+                run_id: None,
                 session_id: pty,
                 text: DONE_SECTION.to_owned(),
-            });
+            })?;
+            count += 1;
         }
-        Ok(deliveries)
+        Ok(count)
     })
     .await?;
-    let count = deliveries.len() as u32;
-    let listener = app.try_state::<Listener>().ok_or_else(|| {
-        IpcError::new(
-            "triggers_elsewhere",
-            "Another Yardsort on this profile listens for triggers; tell the agent from there.",
-        )
-    })?;
-    listener.tell(deliveries);
+    if let Some(drivers) = crate::drivers::of(&app) {
+        drivers.workflows.wake();
+    }
     Ok(count)
 }
 
@@ -595,7 +589,7 @@ pub(crate) fn add_presets(
         let added = trigger::add(
             &state.store,
             &state.data_dir,
-            &AppLook(state),
+            &crate::drivers::look(state),
             &Draft {
                 name: Some(preset.name),
                 preset: Some(preset.id),

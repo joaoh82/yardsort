@@ -162,7 +162,8 @@ yardsort-host serve
 ```
 
 It runs until stopped, and does what the open app does for this computer's terminals: keeps their
-records true, takes in what agents report as they work, and keeps the link to the server's relay so
+records true, takes in what agents report as they work, runs [workflows, smoke tests, schedules and
+triggers](#workflows-tests-schedules-and-triggers), and keeps the link to the server's relay so
 paired devices reach it. If the network goes, it keeps trying by itself. It also serves
 [the dashboard](#the-dashboard), and says where as it starts. Try it under `tmux` first; then run it
 as a service, below.
@@ -170,7 +171,8 @@ as a service, below.
 **Stopping it (`Ctrl-C`, or `SIGTERM`) stops none of the agents.** It closes its link to the server
 and its control socket, and exits. The agents run in Yardsort's terminal daemon, a process of its own,
 and the next `serve` finds them still running. They stop when they finish, when you end them, or when
-the computer shuts down.
+the computer shuts down. A smoke test under way goes on too. Workflows, schedules and triggers wait for
+the next `serve`.
 
 Only one program runs on a profile at once: `serve` will not start while the app, or another `serve`,
 has it, and the app will not start while `serve` has it.
@@ -197,8 +199,8 @@ is expected. A service of your own needs the same line, or stopping it ends the 
 sign in again, or sign in as another name, stop the service first, and start it after.
 
 `yardsort-host status` says whether the host is running, whether it is signed in and to which account,
-how its link to the server stands, how many devices are let in, how many terminals are running, and where the dashboard
-is.
+how its link to the server stands, how many devices are let in, how many terminals are running, how many
+things [wait for you](#answering-what-waits), and where the dashboard is.
 
 ## The dashboard
 
@@ -444,9 +446,38 @@ when one cannot.
 When an agent there asks for a permission, a phone that allows notifications gets **An agent needs
 you**, and opening it opens that agent's terminal; see [Notifications](remote.md#notifications).
 
-**Workflows, smoke tests, schedules and triggers do not run on a headless host yet.**
-`ys workflow run`, `ys test run` and `ys schedule run` say so and queue nothing, rather than queue work
-nobody would carry out, and `ys trigger` says its triggers will not fire.
+## Workflows, tests, schedules and triggers
+
+While `serve` runs, it carries out [workflows](workflows.md) and [smoke tests](smoke-tests.md) and fires
+[schedules](schedules.md) and [triggers](triggers.md), by the same rules as the app. Start and set them up
+with [`ys`](cli.md):
+
+```sh
+ys workflow run code-review --workspace fix-login
+ys test run sign-in --workspace fix-login
+ys schedule add --test sign-in --daily 09:00 --workspace fix-login
+```
+
+A time that came while `serve` was stopped is handled as [a missed time](schedules.md) is in the app.
+Nothing is shown on that computer when a run ends or fails: a phone that allows notifications gets them, and
+the service's log has the title of each. With `serve` from before Yardsort 0.46, `ys` queues nothing and says
+to bring it up to date.
+
+### Answering what waits
+
+A smoke test nobody has approved, a workflow that asks for your approval or an answer, and a check a
+test leaves to a person all wait for you. Answer from your phone, or in a terminal of your own on that
+computer:
+
+```sh
+yardsort-host waiting
+```
+
+It shows each one in turn and takes your answer. For a test it lists every step, the inputs and the names it
+can read from the test environment, and **s** shows the file. It asks for no code. **Leave it** keeps one waiting.
+
+Like [`pair`](#only-a-person-can-pair-a-device), it is refused to an agent, a script and the dashboard's
+terminal, so an agent there cannot approve its own test. That check needs Linux.
 
 ## Only a person can pair a device
 

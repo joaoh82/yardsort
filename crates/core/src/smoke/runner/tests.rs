@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use super::*;
 use crate::env::{EnvSource, ShellEnv};
+use crate::smoke::progress::{Notice, Progress};
 use crate::smoke::report;
 use crate::smoke::runs::{queue, Request};
 use crate::store::{ProjectRow, Store, TestStepRow, WorkspaceRow};
@@ -33,7 +34,8 @@ struct Fx {
     _project: ProjectRow,
     workspace: WorkspaceRow,
     env: Arc<ShellEnv>,
-    notices: Arc<Mutex<Vec<Notice>>>,
+    notices: Mutex<Vec<Notice>>,
+    progress: Progress,
     driver: Driver,
     _turn: std::sync::RwLockReadGuard<'static, ()>,
 }
@@ -58,9 +60,6 @@ impl Fx {
             source: EnvSource::Process,
             warning: None,
         });
-        let notices: Arc<Mutex<Vec<Notice>>> = Arc::new(Mutex::new(Vec::new()));
-        let heard = Arc::clone(&notices);
-        let driver = Driver::new(Arc::new(move |notice| heard.lock().unwrap().push(notice)));
         Self {
             _dir: dir,
             data_dir,
@@ -68,8 +67,9 @@ impl Fx {
             _project: project,
             workspace,
             env,
-            notices,
-            driver,
+            notices: Mutex::default(),
+            progress: Progress::default(),
+            driver: Driver::in_this_process(),
             _turn: turn,
         }
     }
@@ -115,9 +115,18 @@ impl Fx {
             .unwrap()
     }
 
-    /// Carry the queued runs out, and wait for them.
+    /// Carry the queued runs out, and wait for them, looking on as a window's thread does.
     fn drive(&self) {
         assert!(self.tick(), "a queued run is a change");
+        let going = || {
+            let mut going = self.driver.going.lock().unwrap();
+            going.values_mut().any(|run| !run.ended())
+        };
+        while going() {
+            let seen = self.progress.look(&self.store).unwrap();
+            self.notices.lock().unwrap().extend(seen);
+            std::thread::sleep(Duration::from_millis(20));
+        }
         self.driver.join();
         assert!(self.tick(), "a finished run is a change");
     }

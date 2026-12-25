@@ -1550,6 +1550,17 @@ computer, confused them. Planned in [51](51-one-sign-in.md).
       that takes over from the window, its start at login and its switch, released in 0.44.0. On a real Linux
       computer, closing the window and a restart passed; a sleep with it closed, macOS and Windows are not tried.
 
+## M40 — Runs with the window closed
+
+Asked for by the owner on 2026-12-24, once a computer stayed reachable with its window closed. Planned in
+[53](53-runs-when-closed.md).
+
+- [x] Slice 1, the threads that carry work out leave the app for the core.
+- [x] Slice 2, nothing is lost as the profile changes hands: a smoke test is a process of its own.
+- [x] Slice 3, the background process and `yardsort-host` carry work out.
+- [x] Slice 4, the switch, the start at login and the closing question.
+- [ ] Slice 5, on a real computer.
+
 ## Later (unordered)
 
 - Commit / push / open PR from the UI; show PR + CI status on the workspace row.

@@ -173,6 +173,24 @@ pub struct SessionInfo {
     /// Milliseconds since the session last produced output (saturating). Drives "busy / waiting" indicators
     /// without anyone having to parse what the program printed.
     pub idle_ms: u32,
+    /// The last stretch of work that ended, for whoever was not listening when
+    /// [`HostEvent::Quiet`] said so. None before the first one, and from a daemon older than the
+    /// field. Not in the window's types: it has no use for it.
+    #[serde(default)]
+    #[cfg_attr(feature = "specta", specta(skip))]
+    pub last_work: Option<Work>,
+}
+
+/// A burst of output that is over, and lasted long enough to have been work
+/// ([`crate::DEFAULT_WORK_AFTER`]): a repaint or an echoed key does not take its place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Work {
+    /// How long it lasted, as its [`HostEvent::Quiet`] said.
+    pub busy_ms: u32,
+    /// When that was said, in milliseconds since the Unix epoch. A time and not an age: a computer
+    /// that slept has a longer night than a running clock counts.
+    pub quiet_at: i64,
 }
 
 /// Host-wide notifications, delivered to the sink given to [`crate::PtyHost::new`].

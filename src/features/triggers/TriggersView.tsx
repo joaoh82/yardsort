@@ -228,7 +228,7 @@ export function TriggersView() {
                 ? "Loading triggers…"
                 : focus
                   ? "No triggers here yet. A trigger starts a workflow or a smoke test when something happens: the agent says it is done, a review comes in, the checks fail."
-                  : "No triggers yet. A trigger starts a workflow or a smoke test when something happens in a workspace — the agent says it is done, a review comes in, the checks fail — while Yardsort is open."}
+                  : "No triggers yet. A trigger starts a workflow or a smoke test when something happens in a workspace — the agent says it is done, a review comes in, the checks fail."}
             </p>
           ) : (
             <ul aria-label="Triggers">

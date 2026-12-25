@@ -298,10 +298,19 @@ output goes to files under Yardsort's data directory, `test-runs/<run id>/<step>
 **Cancelling.** `ys test cancel <run>` ends a run that is waiting or queued at once. A running
 run is asked to stop: the step it is on is ended, with its process and everything that process
 started, or the request or question it was waiting on, the steps not reached are marked
-cancelled, the teardown runs, and the run ends as cancelled. If Yardsort stops during a run, the
-next start ends the run as _errored_ and stops any server it left behind. A run Yardsort could
-not see through for a reason of its own, its database locked for too long for one, ends as
-_errored_ with that reason, its servers stopped.
+cancelled, the teardown runs, and the run ends as cancelled.
+
+**Closing Yardsort during a run** does not stop it. Each run is a process of its own, so it goes on
+when you close the window, when the window crashes and while an update restarts Yardsort, except on
+Windows, where the update ends it. Open Yardsort again to see how it went. A `manual` step has nobody
+to ask at the window meanwhile and waits, within its own time limit and the run's. A test that is still
+queued [starts all the same](terminals-and-sessions.md#workflows-schedules-and-triggers-when-yardsort-is-closed), unless
+you turned that off.
+
+If the run's own process is ended, by the computer turning off for one, Yardsort ends the run as
+_errored_ the next time it looks, and stops any server it left behind. A run Yardsort could not see
+through for a reason of its own, its database locked for too long for one, ends as _errored_ with
+that reason, its servers stopped.
 
 **The verdict.** `ys test wait <run>` blocks until the run ends and prints it the way an agent
 can act on it:

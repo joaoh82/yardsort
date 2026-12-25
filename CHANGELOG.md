@@ -3,6 +3,29 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
+## 0.46.0
+
+- **Schedules, triggers and workflows go on when you close Yardsort.** Smoke tests too, and it does not need
+  Remote. A small background process takes over when the window closes or crashes, starts what is due, shows
+  the notifications, and hands back when you open Yardsort. With a schedule or a trigger on it also starts
+  when you log in. The computer has to be awake. Yardsort tells you once if you have any, and **Run
+  schedules, triggers and workflows when Yardsort is closed** in **Settings → General** turns it off. See
+  [When Yardsort is closed](docs/guide/terminals-and-sessions.md#workflows-schedules-and-triggers-when-yardsort-is-closed).
+- **Closing Yardsort says when runs are under way**, and **Stop them** cancels those as well as stopping the
+  agents.
+- **Approve and answer from your phone with Yardsort closed**, as you can with it open.
+- **A computer with no screen runs workflows, smoke tests, schedules and triggers.** `yardsort-host serve`
+  carries them out by the same rules as the app. Approve and answer from your phone, or there with the new
+  `yardsort-host waiting`, which no agent can use. See
+  [Workflows, tests, schedules and triggers](docs/guide/headless-host.md#workflows-tests-schedules-and-triggers).
+- **A smoke test goes on when you close Yardsort.** Each run is a process of its own, so closing the
+  window, a crash or a restart no longer ends it, and Yardsort shows how it went when you open it
+  again. An update on Windows still ends one. See [Smoke tests](docs/guide/smoke-tests.md).
+- **Nothing is missed while Yardsort is closed for a moment.** An agent that finishes its work then is
+  noticed when Yardsort opens, by the workflow waiting for it and by triggers, whether or not its
+  harness reports turns. A test result waiting for a busy agent is typed once the agent is quiet, even
+  if Yardsort was closed in between.
+
 ## 0.45.0
 
 - **Running out of memory no longer stops every agent.** On Linux, when the system ended one program in a

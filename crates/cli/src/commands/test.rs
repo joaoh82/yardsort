@@ -336,7 +336,7 @@ fn start_run(
     }
     super::someone_carries_it_out(
         ys,
-        "Yardsort is not running. Smoke tests run in the app: open it, then run this again. \
+        "Yardsort is not running, so nothing would run this: open it, then try again. \
              Nothing was queued.",
     )?;
     // From an agent's terminal, the launch environment says which conversation asked.
@@ -373,8 +373,13 @@ fn start_run(
     out.emit(&answer, || {
         let short = memory::short_id(&queued.id);
         if queued.awaiting_approval {
+            let place = if super::no_screen(ys) {
+                "with `yardsort-host waiting`, in a terminal of your own, or from your phone"
+            } else {
+                "in Yardsort"
+            };
             sayln!(
-                "Queued `{id}` in {} as run {short}: waiting for you to approve it in Yardsort.",
+                "Queued `{id}` in {} as run {short}: waiting for you to approve it {place}.",
                 workspace.name
             );
         } else {

@@ -7,13 +7,17 @@
 //! keeps the Notifications list from then on. The caller holds the profile's lock before it, and
 //! keeps the link after it (`account::connect`), so that one process at a time has the sign-in.
 //!
-//! It carries out no workflow runs, smoke tests, schedules or triggers: only the app does.
+//! [`Windowless::drive`] then carries out the profile's workflow runs and smoke tests, and fires its
+//! schedules and triggers, as the app does. While it does, a device with a right to may approve and
+//! answer what waits for a person.
 
-use std::path::PathBuf;
-use std::sync::{Arc, OnceLock, Weak};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
+use std::time::Duration;
 
-use pty_host::{HostEvent, SessionInfo};
+use pty_host::{HostEvent, SessionInfo, TerminalHost};
 use yardsort_core::daemon::{self, Connected};
+use yardsort_core::drivers::{self, Change, Drivers};
 use yardsort_core::env::ShellEnv;
 use yardsort_core::error::IpcResult;
 use yardsort_core::git::Git;
@@ -22,15 +26,20 @@ use yardsort_core::remote::host::CredentialStore;
 use yardsort_core::remote::pull::polled::{self, Polled};
 use yardsort_core::remote::serve::Context;
 use yardsort_core::remote::start::{Starter, Starting};
-use yardsort_core::remote::{HostIdentity, PullRequests};
+use yardsort_core::remote::workflow::WorkflowGate;
+use yardsort_core::remote::{HostIdentity, PullRequests, TestGate};
 use yardsort_core::runtime::{self, InboxWatcher};
-use yardsort_core::settings::SettingsFile;
-use yardsort_core::store::Store;
+use yardsort_core::settings::{Settings, SettingsFile};
+use yardsort_core::store::{Store, StoreResult};
 
 use crate::account::{self, Home, LetIn, Remote, Request};
 
 /// How the host's refresh credential is reached, asked each time it is needed.
 pub type Credentials = Box<dyn Fn() -> account::Result<Box<dyn CredentialStore>> + Send + Sync>;
+
+/// How the person at this computer is shown a notification: its title and its text, which may hold a
+/// one-time code.
+pub type Notify = Arc<dyn Fn(&str, Option<&str>) -> Result<(), String> + Send + Sync>;
 
 /// Where a host keeps its things.
 pub struct Place {
@@ -71,6 +80,10 @@ pub struct Windowless {
     pub notifications: notifications::Keeper,
     /// The projects' pull requests, read here when a device asks about them.
     pulls: Arc<Polled>,
+    /// What carries work out, while something does. Weak, since it holds this host.
+    driving: Mutex<Weak<Drivers>>,
+    /// A device's approvals and answers, on their way to what carries work out.
+    gate: Arc<Gate>,
 }
 
 impl Windowless {
@@ -94,6 +107,8 @@ impl Windowless {
             starting: Arc::new(WindowlessStarting(home.clone())),
             notifications: notifications::Keeper::new(|| {}),
             pulls: Arc::new(pulls(home.clone())),
+            driving: Mutex::default(),
+            gate: Arc::new(Gate(home.clone())),
         }))
     }
 
@@ -122,6 +137,10 @@ impl Windowless {
                 // The Notifications list hears of a turn that ended and of an agent that stopped.
                 home.notifications
                     .observe(&home.store, &event, ended.as_deref());
+                // Last, once the session's record is settled: a workflow may wait for it.
+                if let Some(drivers) = home.drivers() {
+                    drivers.observe(&event);
+                }
             }),
         );
         if let Some(problem) = &connected.status.problem {
@@ -155,6 +174,34 @@ impl Windowless {
         }
         let _ = shared.set(Arc::downgrade(&home));
         Ok(home)
+    }
+
+    /// Carry out the profile's workflow runs and smoke tests, and fire its schedules and triggers,
+    /// for as long as what is returned is kept. Only for whoever holds the profile's lock, and
+    /// before the link: a device is told as it connects what it can do here.
+    pub fn drive(self: &Arc<Self>, notify: Notify) -> Driving {
+        let drivers = Arc::new(Drivers::start(Arc::new(AtWork {
+            host: Arc::clone(self),
+            notify,
+        })));
+        *self.driving.lock().unwrap_or_else(PoisonError::into_inner) = Arc::downgrade(&drivers);
+        Driving(drivers)
+    }
+
+    /// What carries work out here, while something does.
+    pub fn drivers(&self) -> Option<Arc<Drivers>> {
+        self.driving
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .upgrade()
+    }
+
+    /// A smoke test run was let go or refused: look at the runs now.
+    pub fn test_decided(&self) {
+        self.notifications.look(&self.store);
+        if let Some(drivers) = self.drivers() {
+            drivers.workflows.wake();
+        }
     }
 
     /// Drain the activity inbox as it fills.
@@ -255,6 +302,7 @@ impl Home for Windowless {
         let Ok(id) = remote_proto::HostId::new(row.host_id) else {
             return;
         };
+        let drives = self.drivers().is_some();
         let env = self.env();
         let conversations = yardsort_core::remote::Conversations {
             sources: yardsort_core::usage::logs::Sources::from_env(&|name| {
@@ -269,9 +317,9 @@ impl Home for Windowless {
             host: &HostIdentity { id, name: row.name },
             interactive: terminals.host.shares_control(),
             starting: Some(Arc::clone(&self.starting) as Arc<dyn Starting>),
-            workflow: None,
+            workflow: drives.then(|| Arc::clone(&self.gate) as Arc<dyn WorkflowGate>),
             conversations: Some(&conversations),
-            tests: None,
+            tests: drives.then(|| Arc::clone(&self.gate) as Arc<dyn TestGate>),
             pulls: Some(Arc::clone(&self.pulls) as Arc<dyn PullRequests>),
             notifications: Some(&self.notifications),
         });
@@ -284,6 +332,97 @@ impl Home for Windowless {
 
     fn let_in(&self, device: LetIn) {
         let _ = self.asked.send(Told::LetIn(device));
+    }
+}
+
+/// Work being carried out ([`Windowless::drive`]). Dropped, it is told to stop and not waited for.
+pub struct Driving(Arc<Drivers>);
+
+impl Driving {
+    /// Stop, and wait for each pass under way to end, so that whoever has the profile next finds
+    /// nothing half done. A smoke test under way goes on in its own process.
+    pub fn stop(&self) {
+        self.0.stop();
+    }
+
+    /// [`Driving::stop`], but no longer than `limit`: false when something was still at work.
+    pub fn stop_within(&self, limit: Duration) -> bool {
+        self.0.stop_within(limit)
+    }
+}
+
+/// The host as the home of what carries work out by itself.
+struct AtWork {
+    host: Arc<Windowless>,
+    notify: Notify,
+}
+
+impl drivers::Home for AtWork {
+    fn store(&self) -> &Store {
+        &self.host.store
+    }
+
+    fn data_dir(&self) -> &Path {
+        &self.host.data_dir
+    }
+
+    fn terminals(&self) -> &dyn TerminalHost {
+        let terminals = self.host.terminals.as_ref();
+        terminals.expect("only a started host drives").host.as_ref()
+    }
+
+    fn env(&self) -> Arc<ShellEnv> {
+        Arc::clone(self.host.env())
+    }
+
+    fn settings(&self) -> Settings {
+        self.host.settings.get()
+    }
+
+    /// There is no window to tell: only what this host itself keeps up to date.
+    fn changed(&self, change: Change) {
+        match change {
+            Change::SessionStarted { .. } => self.host.look_again(),
+            Change::WorkflowRuns | Change::TestRuns | Change::Schedules | Change::Triggers => {
+                self.host.notifications.look(&self.host.store);
+            }
+            Change::TestResultSent {
+                run_id,
+                failed: Some(why),
+                ..
+            } => eprintln!("smoke test run {run_id}: its agent was not told: {why}"),
+            Change::TestResultSent { .. } | Change::TestOutput { .. } | Change::WorkflowFiles => {}
+        }
+    }
+
+    fn notify(&self, title: &str, body: Option<&str>) -> Result<(), String> {
+        (self.notify)(title, body)
+    }
+}
+
+/// What a device decided, handed to what carries work out.
+struct Gate(Weak<Windowless>);
+
+impl WorkflowGate for Gate {
+    fn challenge(&self, store: &Store, run_id: &str, step_id: &str) -> StoreResult<Option<String>> {
+        match self.0.upgrade().and_then(|host| host.drivers()) {
+            Some(drivers) => drivers.workflows.code_for_phone(store, run_id, step_id),
+            None => Ok(None),
+        }
+    }
+
+    fn wake(&self) {
+        if let Some(drivers) = self.0.upgrade().and_then(|host| host.drivers()) {
+            drivers.workflows.wake();
+        }
+    }
+}
+
+impl TestGate for Gate {
+    fn decided(&self) {
+        if let Some(host) = self.0.upgrade() {
+            host.test_decided();
+        }
     }
 }
 

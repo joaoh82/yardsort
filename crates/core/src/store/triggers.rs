@@ -165,6 +165,8 @@ pub struct EndedRun {
     pub target_id: String,
     pub workspace_id: String,
     pub status: String,
+    /// When it was queued.
+    pub asked_at: i64,
     pub ended_at: i64,
 }
 
@@ -847,12 +849,12 @@ impl Store {
         for (kind, sql) in [
             (
                 "workflow",
-                "SELECT id, workflow_id, workspace_id, status, ended_at FROM workflow_runs
+                "SELECT id, workflow_id, workspace_id, status, ended_at, created_at FROM workflow_runs
                  WHERE ended_at > ? AND ended_at <= ? AND workspace_id IS NOT NULL",
             ),
             (
                 "test",
-                "SELECT id, test_id, workspace_id, status, ended_at FROM test_runs
+                "SELECT id, test_id, workspace_id, status, ended_at, created_at FROM test_runs
                  WHERE ended_at > ? AND ended_at <= ? AND workspace_id IS NOT NULL",
             ),
         ] {
@@ -865,6 +867,7 @@ impl Store {
                     workspace_id: row.get(2)?,
                     status: row.get(3)?,
                     ended_at: row.get(4)?,
+                    asked_at: row.get(5)?,
                 })
             })?;
             for row in rows {

@@ -3,7 +3,7 @@
 #
 #   sh .yardsort/tests/support/app.sh seed | open | again | close | copies | drives-runs | stop-everything
 #   sh .yardsort/tests/support/app.sh shut | crash | log-in
-#   sh .yardsort/tests/support/app.sh seed-a-test | seed-a-pull-request | ys [args…]
+#   sh .yardsort/tests/support/app.sh seed-a-test | seed-a-workflow | seed-a-pull-request | keeps | ys [args…]
 #
 # Its profile, worktrees, sign-ins and stand-in browser are in the run's folder, or in
 # $YS_APP_DIR when a test runs another program there on a profile of its own.
@@ -31,7 +31,7 @@ BROWSER
   if [ -x "$app/loginshell" ]; then export SHELL="$app/loginshell"; fi
 }
 
-# On this profile: the daemon and the keeper too, which are the same program.
+# On this profile: the daemon, the keeper and a smoke test's run too, which are the same program.
 everything() {
   for pid in $(pgrep -x yardsort); do
     if grep -qz "^YARDSORT_DATA_DIR=$profile\$" "/proc/$pid/environ" 2>/dev/null; then echo "$pid"; fi
@@ -40,7 +40,8 @@ everything() {
 
 copies() {
   for pid in $(everything); do
-    if ! grep -qz -e --yardsort-daemon -e --yardsort-keeper "/proc/$pid/cmdline" 2>/dev/null; then
+    if ! grep -qz -e --yardsort-daemon -e --yardsort-keeper -e --yardsort-test-run \
+      "/proc/$pid/cmdline" 2>/dev/null; then
       echo "$pid"
     fi
   done
@@ -82,6 +83,38 @@ steps:
       stdout_contains: let-go-from-the-phone
 TEST
     echo "seeded hello.yaml"
+    ;;
+  seed-a-workflow)
+    # Two agents, one after the other, and each says in a file that it was there. The first works
+    # for long enough for the window to be closed under it.
+    mkdir -p "$profile/workflows"
+    cat > "$profile/workflows/relay.yaml" <<WORKFLOW
+id: relay
+name: Relay
+version: 1
+trigger:
+  kind: manual
+steps:
+  - id: first
+    action: start_session
+    harness: sh-agent
+    prompt: echo first >> $YS_RUN_DIR/relay; sleep 12
+  - id: first_done
+    needs: [first]
+    action: wait_session
+    session: "{{ steps.first.session }}"
+    until: exited
+  - id: second
+    needs: [first_done]
+    action: start_session
+    harness: sh-agent
+    prompt: echo second >> $YS_RUN_DIR/relay
+WORKFLOW
+    echo "seeded relay.yaml"
+    ;;
+  keeps)
+    # Whether the program that stands in for a closed window has the profile.
+    grep -q "carrying its work out" "$profile/remote.log" && [ -z "$(copies)" ] && echo "carried on with no window"
     ;;
   seed-a-pull-request)
     # The repository as one on a forge, on a branch with a pull request, and a `gh` that answers

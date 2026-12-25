@@ -11,7 +11,7 @@ use std::io::{Read, Write};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 
@@ -23,7 +23,7 @@ use crate::replay::Replay;
 use crate::snapshot::Headless;
 use crate::types::{
     AttachmentId, ExitInfo, HostError, HostEvent, LaunchPlan, Numbered, OutputSeq, Result,
-    SessionId, SessionInfo, SessionState, TermSize,
+    SessionId, SessionInfo, SessionState, TermSize, Work,
 };
 use crate::{EventSink, NumberedSink, OutputSink};
 
@@ -67,6 +67,14 @@ struct Io {
     writer: Option<Box<dyn Write + Send>>,
 }
 
+/// How a session's output is read: see [`crate::DEFAULT_QUIET_AFTER`] and
+/// [`crate::DEFAULT_WORK_AFTER`].
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Pace {
+    pub(crate) quiet_after: Duration,
+    pub(crate) work_after: Duration,
+}
+
 /// What viewers see: the headless terminal plus whoever is currently watching.
 struct View {
     terminal: Headless,
@@ -77,9 +85,13 @@ struct View {
     seq: OutputSeq,
     state: SessionState,
     last_output: Instant,
+    /// The same by the clock on the wall, which goes on while the computer sleeps.
+    last_output_at: SystemTime,
     has_output: bool,
     /// When the current burst of output began, while there is one: busy since then.
     busy_since: Option<Instant>,
+    /// The last burst that ended and was long enough to be work.
+    last_work: Option<Work>,
     control: Control,
     queries: Queries,
     /// The size the person here last asked for. A lease holder's size wins while it holds
@@ -142,7 +154,7 @@ impl Session {
     pub(crate) fn spawn(
         plan: LaunchPlan,
         events: EventSink,
-        quiet_after: Duration,
+        pace: Pace,
         holds: Holds,
     ) -> Result<Arc<Self>> {
         let size = plan.size.sanitized();
@@ -193,8 +205,10 @@ impl Session {
                 seq: 0,
                 state: SessionState::Running,
                 last_output: Instant::now(),
+                last_output_at: SystemTime::now(),
                 has_output: false,
                 busy_since: None,
+                last_work: None,
                 control: Control::new(holds),
                 queries: Queries::default(),
                 local_size: size,
@@ -231,7 +245,7 @@ impl Session {
         let pumped = Arc::clone(&session);
         thread::Builder::new()
             .name(name("pump"))
-            .spawn(move || pumped.pump(&rx, &events, quiet_after))?;
+            .spawn(move || pumped.pump(&rx, &events, pace))?;
 
         Ok(session)
     }
@@ -254,7 +268,14 @@ impl Session {
             has_output: view.has_output,
             busy: view.busy_since.is_some(),
             busy_ms: view.busy_since.map_or(0, |since| millis(since.elapsed())),
-            idle_ms: u32::try_from(view.last_output.elapsed().as_millis()).unwrap_or(u32::MAX),
+            // The longer of the two: the running clock stands still while the computer sleeps, and
+            // the one on the wall can be put back.
+            idle_ms: millis(
+                view.last_output
+                    .elapsed()
+                    .max(view.last_output_at.elapsed().unwrap_or_default()),
+            ),
+            last_work: view.last_work,
         }
     }
 
@@ -551,7 +572,11 @@ impl Session {
         Ok(result?)
     }
 
-    fn pump(&self, rx: &Receiver<Msg>, events: &EventSink, quiet_after: Duration) {
+    fn pump(&self, rx: &Receiver<Msg>, events: &EventSink, pace: Pace) {
+        let Pace {
+            quiet_after,
+            work_after,
+        } = pace;
         let mut exit: Option<ExitInfo> = None;
         let mut eof = false;
         let mut batch = Vec::new();
@@ -575,11 +600,21 @@ impl Session {
                     Ok(msg) => msg,
                     Err(RecvTimeoutError::Timeout) => {
                         busy_since = None;
-                        self.view().busy_since = None;
+                        // The burst ended when the output did, not when we noticed.
+                        let busy_ms = millis(since.elapsed().saturating_sub(quiet_after));
+                        {
+                            let mut view = self.view();
+                            view.busy_since = None;
+                            if busy_ms >= millis(work_after) {
+                                view.last_work = Some(Work {
+                                    busy_ms,
+                                    quiet_at: epoch_ms(),
+                                });
+                            }
+                        }
                         events(HostEvent::Quiet {
                             id: self.id.clone(),
-                            // The burst ended when the output did, not when we noticed.
-                            busy_ms: millis(since.elapsed().saturating_sub(quiet_after)),
+                            busy_ms,
                         });
                         continue;
                     }
@@ -721,6 +756,7 @@ impl Session {
         });
         view.terminal.feed(batch);
         view.last_output = Instant::now();
+        view.last_output_at = SystemTime::now();
         view.has_output = true;
 
         if responder.is_some() && !scan.is_empty() {
@@ -767,6 +803,15 @@ fn pasted(text: &str, bracketed: bool) -> String {
     } else {
         normalized.replace('\n', "\r")
     }
+}
+
+/// Now, in milliseconds since the Unix epoch.
+fn epoch_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+        })
 }
 
 fn millis(duration: Duration) -> u32 {
