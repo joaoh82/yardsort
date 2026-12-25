@@ -3,7 +3,7 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
-## Unreleased
+## 0.46.1
 
 - **The host dashboard's tunnel address is shown as `https://`.** `yardsort-host dashboard`,
   `status` and the page showed it as `http://…`, which is how rustunnel names it; the link
