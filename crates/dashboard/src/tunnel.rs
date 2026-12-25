@@ -397,7 +397,7 @@ fn event(line: &str) -> Option<Event> {
     let text = |key: &str| value.get(key)?.as_str().map(str::to_owned);
     match value.get("event")?.as_str()? {
         "tunnel_ready" => Some(Event::Ready {
-            url: text("public_url")?,
+            url: over_https(text("public_url")?),
         }),
         "reconnecting" => Some(Event::Reconnecting {
             reason: text("reason").unwrap_or_default(),
@@ -407,6 +407,18 @@ fn event(line: &str) -> Option<Event> {
             hint: text("hint"),
         }),
         _ => None,
+    }
+}
+
+/// The tunnel's address as a browser is to open it. The server names it after the protocol the
+/// client asked for, so an `http` tunnel, which is what the dashboard's is, comes back as
+/// `http://…` (rustunnel 0.8.9, against rustunnel.com on 2026-11-20). Through a tunnel the
+/// dashboard answers over HTTPS only (`http.rs`), so that is the address to show and to put in a
+/// sign-in link: the same host, over HTTPS.
+fn over_https(url: String) -> String {
+    match url.strip_prefix("http://") {
+        Some(rest) => format!("https://{rest}"),
+        None => url,
     }
 }
 
@@ -449,8 +461,17 @@ mod tests {
 
     #[test]
     fn the_clients_events_say_how_the_tunnel_stands() {
+        // As the real client prints it for the dashboard's tunnel: named `http://`, served over
+        // HTTPS.
         let ready = event(
-            r#"{"event":"tunnel_ready","protocol":"http","public_url":"https://build-box.eu.edge.rustunnel.com","local_port":28680,"local_host":"127.0.0.1"}"#,
+            r#"{"event":"tunnel_ready","protocol":"http","public_url":"http://build-box.eu.edge.rustunnel.com","local_port":28680,"local_host":"127.0.0.1"}"#,
+        );
+        assert!(
+            matches!(ready, Some(Event::Ready { ref url }) if url == "https://build-box.eu.edge.rustunnel.com")
+        );
+        // One already named `https://` is left as it is.
+        let ready = event(
+            r#"{"event":"tunnel_ready","protocol":"https","public_url":"https://build-box.eu.edge.rustunnel.com","local_port":28680,"local_host":"127.0.0.1"}"#,
         );
         assert!(
             matches!(ready, Some(Event::Ready { ref url }) if url == "https://build-box.eu.edge.rustunnel.com")
@@ -579,12 +600,13 @@ mod tests {
         fn the_tunnel_is_up_at_the_address_the_client_says_and_ends_with_it() {
             let dir = tempfile::tempdir().unwrap();
             let pid = dir.path().join("pid");
-            // Says what it was run with, then that it is up, and stays.
+            // Says what it was run with, then that it is up, and stays. The address is named as
+            // the real client names it, `http://`; it is shown as it is served, over HTTPS.
             yardsort_core::program::testing::executable(
                 dir.path().join("rustunnel"),
                 format!(
                     "#!/bin/sh\necho $$ > {pid}\necho \"$*\" > {args}\n\
-                     echo '{{\"event\":\"tunnel_ready\",\"public_url\":\"https://build-box.edge.example.test\"}}'\n\
+                     echo '{{\"event\":\"tunnel_ready\",\"public_url\":\"http://build-box.edge.example.test\"}}'\n\
                      exec sleep 600\n",
                     pid = pid.display(),
                     args = dir.path().join("args").display(),

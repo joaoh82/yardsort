@@ -7,8 +7,10 @@ signing in to a server from the page came first, as #285: [Remote from the page]
 The other four are in [The owner's other answers](#the-owners-other-answers-2026-11-19): a
 terminal in the page, a record of what was done, and rustunnel alone, in the full image. Its
 tests pass, its page was looked at in a real browser against a stand-in host, and
-`yardsort-host` was run with it on a throwaway profile. **Not yet run through a real tunnel, on
-a real server, or by the owner.** What was and was not checked is in [Checked](#checked).
+`yardsort-host` was run with it on a throwaway profile. Since 2026-11-20 it has run on a real
+server, through a real tunnel, and the owner has used it there:
+[A real tunnel, on a real server](#a-real-tunnel-on-a-real-server). What was and was not checked
+is in [Checked](#checked).
 
 ## What was asked
 
@@ -310,13 +312,10 @@ server = "tunnel.example.com:4040"   # a rustunnel server of your own
 
 Not checked, and said in the guide where it matters:
 
-- **A real tunnel.** The tunnel was tested against a stand-in for rustunnel's client that prints
-  its documented events. What rustunnel's server does to a request, that it keeps the `Host` it
-  was asked for and sets `X-Forwarded-Proto` itself, was read in its source
-  (`crates/rustunnel-server/src/edge/http.rs`) and not seen. The agent that built this was not
-  allowed to open a tunnel from the owner's computer, rightly: it is the owner's to try.
-- A real server, with systemd: that the client ends with the service, and that the dashboard
-  comes back with it.
+- **A real tunnel**, and a real server with systemd. Not checked then: the tunnel was tested
+  against a stand-in for rustunnel's client that prints its documented events, and the agent
+  that built this was not allowed to open a tunnel from the owner's computer, rightly. Both were
+  run later, on the test server: [A real tunnel, on a real server](#a-real-tunnel-on-a-real-server).
 - macOS and Windows. It was built and run on Linux alone; CI compiles and tests it on the other
   two. The page's **Install** is not offered on Windows, nor for anything but the seven agents.
 - A container. See below.
@@ -495,17 +494,41 @@ sign-out, a pairing code shown, a device let in or turned away. The last 500, in
 - **The page**, in headless Chromium against the stand-in host: the terminal typed into as a
   keyboard would, and the Activity tab.
 
-Not checked: **a real tunnel**, still; the full image **built** with rustunnel in it (CI's
+Not checked then: **a real tunnel**; the full image **built** with rustunnel in it (CI's
 image job does that; here only the pinned download was run and its checksum matched); the
 terminal on macOS and Windows, which CI only compiles.
+
+### A real tunnel, on a real server
+
+Run on 2026-11-20, at the owner's word, on the test server (Ubuntu 24.04, `yardsort-host` as a
+systemd user service, rustunnel 0.8.9 against rustunnel.com), and left up; the owner has used
+the dashboard through it since.
+
+- **It comes up**, with the subdomain asked for, and the page, a sign-in with a one-time code
+  (the cookie `Secure`), a terminal typed into, and a quiet 20-second read of its output all
+  work through it. Plain `http://` at the tunnel's name is redirected to `https://` by the
+  tunnel's server before it reaches the host.
+- **One fault, fixed on 2026-11-30.** The address was shown as `http://…`: in `status`, in the
+  sign-in link, on the page. rustunnel's server names a tunnel's address after the protocol the
+  client asked for (`crates/rustunnel-server/src/control/session.rs`), and the dashboard's is an
+  `http` tunnel; the client's own documentation and tests show `https://`, which is what the
+  stand-in printed. The link still worked, by the server's redirect. The address is now taken
+  as it is served, over HTTPS, which is the only way the dashboard answers through a tunnel
+  (`over_https` in `tunnel.rs`), and the stand-ins print what the real client prints. Seen
+  right on the same server, against the same client.
+- **With systemd**: stopping the service ends the client (none left running), and starting it
+  brings the dashboard and the tunnel back at the same address, with the browser still signed
+  in.
+
+Still not run through a real tunnel: the dashboard in a container.
 
 ## Open questions
 
 Also in [06-open-questions](06-open-questions.md). The six this was first left with are settled,
 above. What they leave:
 
-1. **A real tunnel has still not been run.** It is the owner's to try, or to ask for on the
-   test box.
+1. ~~**A real tunnel has still not been run.**~~ Run on 2026-11-20, on the test server:
+   [A real tunnel, on a real server](#a-real-tunnel-on-a-real-server).
 2. **The app's dashboard does not manage Remote.** Its Settings do. If the app's dashboard is
    ever used from another computer for that, `Source::remote()` is where it would be given.
 3. **A terminal does not outlast the host.** An agent's terminal in Yardsort does, in the
