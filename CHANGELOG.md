@@ -3,6 +3,12 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
+## Unreleased
+
+- **The update window says what really happens to your terminals.** On Linux and macOS they keep running
+  while Yardsort restarts; it said they would be stopped. On Windows the installer does stop them, and it
+  still says so. See [Installing](docs/guide/updates.md#installing).
+
 ## 0.46.1
 
 - **The host dashboard's tunnel address is shown as `https://`.** `yardsort-host dashboard`,

@@ -59,7 +59,7 @@ const POINTS = [
   },
   {
     title: "Keeps itself current",
-    body: "Signed in-app updates on macOS, Windows and the Linux AppImage — one click, and your agents' conversations resume afterwards.",
+    body: "Signed in-app updates on macOS, Windows and the Linux AppImage — one click. On Linux and macOS your agents keep working through it.",
   },
   {
     title: "Remote, still under development",

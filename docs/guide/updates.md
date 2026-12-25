@@ -22,11 +22,18 @@ about you or your work.
 ## Installing
 
 Press the **update** pill. The dialog shows the release notes and, if terminals are running, how
-many will be stopped by the restart. **Install and restart** downloads the update, verifies it,
-installs it and starts the new version.
+many, and whether they go on. **Install and restart** downloads the update, verifies it, installs it
+and starts the new version.
 
-- **Your agents' conversations survive.** The restart stops running terminals, but afterwards you
-  pick the workspace and press **Resume** — see [Terminals & sessions](terminals-and-sessions.md).
+- **On Linux and macOS, your terminals and agents keep running.** They belong to a
+  [background process](terminals-and-sessions.md#agents-keep-working-when-you-close-the-window) that the
+  restart leaves alone, and the new version finds them where they were. With
+  `YARDSORT_NO_DAEMON=1`, or when that process could not be started, they stop, and the dialog says so.
+- **On Windows they stop**, because the installer ends every process of the program it replaces. The
+  agents' conversations are kept: pick the workspace afterwards and press
+  [**Resume**](terminals-and-sessions.md#resume).
+- **The update does not replace that background process while something runs in it**, so a fix to the
+  process itself may reach you only after you restart the computer.
 - **Updates are verified.** Each one is cryptographically signed by the project, and Yardsort
   refuses anything whose signature does not match the key it was built with.
 - **Later** closes the dialog; the pill stays beside **Settings** until you update.
