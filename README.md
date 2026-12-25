@@ -187,7 +187,7 @@ It is modeled on tools like Conductor and Superset, with the requirement they do
   with activity capture enabled, a [context hint](docs/guide/terminals-and-sessions.md#when-an-agents-context-fills-up)
   offers **Compact** when a conversation reaches 80 % of its context window.
 - **Keeps itself current.** Signed in-app updates on macOS, Windows and the Linux AppImage — one
-  click, and your agents' conversations resume afterwards.
+  click. On Linux and macOS your agents keep working through it.
 - **Scriptable.** [`ys`](docs/guide/cli.md), a small command-line client that comes with the app,
   starts a workspace and an agent without opening the window: `ys workspace new <project>
 "<prompt>"`. The agent belongs to the background process, so it carries on after the command

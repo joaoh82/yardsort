@@ -1,6 +1,8 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useId, useRef } from "react";
+import { isWindows } from "@/lib/platform";
 import { useModalFocus } from "@/lib/useModalFocus";
+import { useAppStore } from "@/stores/app";
 import { useTerminalStore } from "@/stores/terminals";
 import { useUpdatesStore } from "@/stores/updates";
 
@@ -13,6 +15,9 @@ export function UpdateDialog() {
   const progress = useUpdatesStore((s) => s.progress);
   const error = useUpdatesStore((s) => s.error);
   const running = useTerminalStore((s) => s.tabs.filter((tab) => !tab.exit).length);
+  // Terminals belong to the daemon, which a restart leaves alone. On Windows the installer ends
+  // every process of the program it replaces, the daemon with them.
+  const keepRunning = useAppStore((s) => s.daemon?.running === true) && !isWindows;
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useModalFocus(dialogRef);
@@ -62,8 +67,9 @@ export function UpdateDialog() {
               <span className="font-medium text-ink">
                 {running === 1 ? "1 terminal is" : `${running} terminals are`} running.
               </span>{" "}
-              Installing restarts Yardsort, which stops them. Agent conversations are kept: pick the
-              workspace afterwards and press Resume.
+              {keepRunning
+                ? `Installing restarts Yardsort. ${running === 1 ? "It keeps" : "They keep"} running meanwhile.`
+                : `Installing restarts Yardsort, which stops ${running === 1 ? "it" : "them"}. Agent conversations are kept: pick the workspace afterwards and press Resume.`}
             </p>
           )
         ) : (

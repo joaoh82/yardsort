@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DownloadProgress, UpdateStatus } from "@/lib/ipc";
+import type { DaemonStatus, DownloadProgress, UpdateStatus } from "@/lib/ipc";
 
 const core = vi.hoisted(() => ({ updateCheck: vi.fn(), updateInstall: vi.fn() }));
 const opener = vi.hoisted(() => ({ openUrl: vi.fn() }));
@@ -11,6 +11,13 @@ vi.mock("@/lib/ipc", async (original) => ({
   ipc: core,
 }));
 vi.mock("@tauri-apps/plugin-opener", () => opener);
+const system = vi.hoisted(() => ({ windows: false }));
+vi.mock("@/lib/platform", async (original) => ({
+  ...(await original<typeof import("@/lib/platform")>()),
+  get isWindows() {
+    return system.windows;
+  },
+}));
 
 import { useAppStore } from "@/stores/app";
 import { useTerminalStore, type TerminalTab } from "@/stores/terminals";
@@ -42,8 +49,20 @@ const tab = (id: string, exited = false): TerminalTab => ({
   busySince: null,
 });
 
+const daemon = (running: boolean): DaemonStatus => ({
+  running,
+  version: running ? "0.3.0" : null,
+  pid: running ? 4242 : null,
+  endpoint: "/run/yardsort.sock",
+  logPath: "/data/yardsortd.log",
+  problem: null,
+  strandedSessions: null,
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
+  system.windows = false;
+  useAppStore.setState({ daemon: daemon(true) });
   opener.openUrl.mockResolvedValue(undefined);
   useUpdatesStore.setState({
     status: null,
@@ -134,7 +153,7 @@ describe("UpdateDialog", () => {
     return userEvent.setup();
   };
 
-  it("shows what is new and, before restarting, what that will interrupt", () => {
+  it("shows what is new, and that running terminals go on through the restart", () => {
     useTerminalStore.setState({ tabs: [tab("a"), tab("b"), tab("done", true)] });
     open(status());
 
@@ -142,7 +161,32 @@ describe("UpdateDialog", () => {
     expect(dialog).toHaveTextContent("You have 0.3.0.");
     expect(dialog).toHaveTextContent("Fixes the thing");
     expect(dialog).toHaveTextContent("2 terminals are running.");
-    expect(dialog).toHaveTextContent(/conversations are kept.*Resume/);
+    expect(dialog).toHaveTextContent("They keep running meanwhile.");
+    expect(dialog).not.toHaveTextContent(/stops|Resume/);
+  });
+
+  it("says on Windows that the installer stops running terminals, and how to go on", () => {
+    system.windows = true;
+    useTerminalStore.setState({ tabs: [tab("a"), tab("b")] });
+    open(status());
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("2 terminals are running.");
+    expect(dialog).toHaveTextContent(/which stops them\..*conversations are kept.*Resume/);
+    expect(dialog).not.toHaveTextContent(/keep running/);
+  });
+
+  it.each([
+    ["terminals run inside the window", daemon(false)],
+    ["it is not known where terminals run", null],
+  ])("says they stop when %s", (_, where) => {
+    useAppStore.setState({ daemon: where });
+    useTerminalStore.setState({ tabs: [tab("a")] });
+    open(status());
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("1 terminal is running.");
+    expect(dialog).toHaveTextContent(/which stops it\..*Resume/);
   });
 
   it("says nothing about terminals when none are running", () => {
