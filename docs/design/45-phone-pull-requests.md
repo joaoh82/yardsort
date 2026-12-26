@@ -142,9 +142,10 @@ a screen showing them asks again each minute while it is in front.
 - P2 and P3 draw the card above Conversations, and so it was built. Changed on 2026-12-26, asked
   for by the owner after real use: a workspace is opened for its conversations, and one with
   several pull requests, most of them merged, pushed those off the screen. They are folded each
-  time the screen is opened, and sit above Activity, which has no end to put anything after. The
-  pictures in `docs/images/phone.png` and `phone-pull-request.png` are exports of those frames,
-  and still show the card on top.
+  time the screen is opened, and sit above Activity, which has no end to put anything after. P2,
+  dark and light, was redrawn the same day; the pictures in `docs/images/phone.png` and
+  `phone-pull-request.png` are exports of it. The frames of [48](48-phone-merge.md) still have the
+  card on top, as they were proposed.
 - The light colours for green's tint and for merged are not in the file, whose three new
   variables have dark values only. The app's are chosen to match the others: `#e3f3e8`,
   `#6b46c1` on `#ece6fb`.
