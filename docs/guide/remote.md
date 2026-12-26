@@ -194,11 +194,17 @@ nothing else on the phone changes one.
   review, red for a failed check, changes asked for or conflicts, purple for merged, and red
   struck through for one closed without merging. _#88 +2_ is a workspace with two more, and
   _lib#7_ is one it follows in another repository. Press the badge to see that pull request.
-- **In a workspace**, a card above its conversations: the number and state, the title, the branch
+- **In a workspace**, under its conversations and terminals, a folded **Pull requests** line with
+  how many are open, and **needs attention** in amber when one has a failed check, changes asked for
+  or conflicts. Press it for the first one's card: the number and state, the title, the branch
   and what it would merge into, lines added and removed, the checks, the review, and whether it
   conflicts. **Show** opens the checks to each by name, the failed ones first; they are open
-  already when one failed. **Open on GitHub** opens its page in the phone's browser. Others the
-  workspace opened or follows are listed under the card.
+  already when one failed. **Open on GitHub** opens its page in the phone's browser. Other open
+  ones the workspace opened or follows are listed under the card.
+- **Merged pull requests**, a second folded line with how many there are, holds the workspace's
+  that are over. It says **Closed** when they were closed without merging. Press it to list them,
+  and one to see its card. Both lines are folded again each time you open the workspace. One you
+  merge from its card stays under **Pull requests** until you leave the screen.
 - **Merge…**, on that card, when the pull request is the workspace's own, open and not a draft, on
   a computer that lets the phone type and has `gh`. It asks first, in a sheet: what it merges
   into, at which commit (the one shown now), on which computer, and how: **Squash** (chosen

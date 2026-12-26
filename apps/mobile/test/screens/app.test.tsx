@@ -1355,6 +1355,12 @@ describe("A computer", () => {
     const asked = (server: FakeServer, op: string) =>
       server.operations.filter((o) => o.op === op).map((o) => o.params);
 
+    /** From a computer's screen: opens the workspace, then its folded pull requests. */
+    const openPulls = async () => {
+      await fireEvent.press(await open());
+      await fireEvent.press(await button(/^Pull requests, /));
+    };
+
     test("a workspace's row carries its pull request, in words as well as colour, and how many more it has", async () => {
       const server = reading(failing(), followed());
       await paired(new MemoryVault(), server);
@@ -1393,7 +1399,7 @@ describe("A computer", () => {
       expect(screen.queryByRole("button", { name: /^Pull requests/ })).toBeNull();
       await fireEvent.press(row);
       await screen.findByText("The login page times out");
-      expect(screen.queryByText("Pull request")).toBeNull();
+      expect(screen.queryByRole("button", { name: /pull requests/i })).toBeNull();
       expect(asked(server, "pull.list")).toEqual([]);
       expect(asked(server, "pull.describe")).toEqual([]);
     });
@@ -1431,6 +1437,53 @@ describe("A computer", () => {
       );
     });
 
+    test("a workspace opens on its conversations, with its pull requests folded under them", async () => {
+      const merged = (number: number, title: string) => ({
+        ...failing(),
+        number,
+        title,
+        state: "merged",
+        conflicts: false,
+        updatedAt: Date.now() - 2 * 24 * 60 * 60_000,
+      });
+      const server = reading(failing(), followed(), merged(58, "Log in once"), merged(52, "Tidy"));
+      await paired(new MemoryVault(), server);
+      await fireEvent.press(await open());
+
+      const heading = await button("Pull requests, 2 open, needs attention");
+      const over = screen.getByRole("button", { name: "Merged pull requests, 2" });
+      await screen.findByText("The login page times out");
+      // From top to bottom, as they are drawn.
+      const headings = /^(Conversations|Pull requests|Merged pull requests|Activity)$/;
+      expect(screen.getAllByText(headings).map((heading) => heading.props.children)).toEqual([
+        "Conversations",
+        "Pull requests",
+        "Merged pull requests",
+        "Activity",
+      ]);
+      // Neither is open, and nothing is asked about one nobody has opened.
+      expect(heading.props.accessibilityState).toEqual({ expanded: false });
+      expect(over.props.accessibilityState).toEqual({ expanded: false });
+      expect(screen.queryByText("Retry uploads with backoff")).toBeNull();
+      expect(screen.queryByText("Log in once")).toBeNull();
+      expect(asked(server, "pull.describe")).toEqual([]);
+
+      await fireEvent.press(over);
+      const row = screen.getByRole("button", { name: "Log in once, pull request #58, merged" });
+      expect(within(row).getByText("merged 2 d ago")).toBeTruthy();
+      expect(within(row).getByText("#58")).toBeTruthy();
+      expect(screen.queryByText("Retry uploads with backoff")).toBeNull();
+      await fireEvent.press(row);
+      expect(await screen.findByLabelText("Pull request #58")).toBeTruthy();
+    });
+
+    test("a workspace whose pull requests are all over has only the line for those", async () => {
+      await paired(new MemoryVault(), reading({ ...failing(), state: "closed", conflicts: false }));
+      await fireEvent.press(await open());
+      expect(await button("Closed pull requests, 1")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /^Pull requests/ })).toBeNull();
+    });
+
     test("a workspace shows its pull request's card, each check by name, and opens its page on the forge", async () => {
       const server = reading(failing(), followed());
       server.computer.pullDetails["#61"] = {
@@ -1444,7 +1497,7 @@ describe("A computer", () => {
         waitingOn: [],
       };
       await paired(new MemoryVault(), server);
-      await fireEvent.press(await open());
+      await openPulls();
 
       const card = await screen.findByLabelText("Pull request #61");
       expect(within(card).getByText("Retry uploads with backoff")).toBeTruthy();
@@ -1474,7 +1527,6 @@ describe("A computer", () => {
       openURL.mockRestore();
 
       // The one it follows in another repository is listed under it, and opens as its own card.
-      expect(screen.getByText("Also opened from this workspace")).toBeTruthy();
       const other = screen.getByRole("button", {
         name: "Accept knots in parse(), pull request lib#7, a draft",
       });
@@ -1495,7 +1547,7 @@ describe("A computer", () => {
     test("a link that is not to a web page is no link, and a card has no way out by it", async () => {
       const server = reading({ ...failing(), url: "intent://evil#Intent;end" });
       await paired(new MemoryVault(), server);
-      await fireEvent.press(await open());
+      await openPulls();
       const card = await screen.findByLabelText("Pull request #61");
       expect(within(card).getByText("Conflicts with main")).toBeTruthy();
       expect(within(card).queryByRole("button", { name: /^Open / })).toBeNull();
@@ -1541,7 +1593,7 @@ describe("A computer", () => {
       test("asks first, naming the commit, and the computer merges exactly that one", async () => {
         const server = merging(ready());
         await paired(new MemoryVault(), server);
-        await fireEvent.press(await open());
+        await openPulls();
         const card = await screen.findByLabelText("Pull request #61");
         await fireEvent.press(await within(card).findByRole("button", { name: "Merge…" }));
         // The workspace's standing was asked of the forge, for the commit at its head.
@@ -1572,12 +1624,40 @@ describe("A computer", () => {
         // Read again: it is merged now, and there is nothing left to merge.
         expect(await within(card).findByText("Merged")).toBeTruthy();
         expect(within(card).queryByRole("button", { name: "Merge…" })).toBeNull();
+        // The card stays where it was pressed, rather than moving among the merged ones.
+        const heading = screen.getByRole("button", { name: "Pull requests, merged" });
+        expect(screen.queryByRole("button", { name: /^Merged pull requests/ })).toBeNull();
+        // Folding it away and opening it again does not lose what came of the merge.
+        await fireEvent.press(heading);
+        expect(screen.queryByLabelText("Pull request #61")).toBeNull();
+        await fireEvent.press(heading);
+        expect(screen.getByText(/^Squashed into main at a1b2c3d/)).toBeTruthy();
+      });
+
+      test("a read that lands before the merge is answered does not lose the card or the result", async () => {
+        const server = merging(ready(), { ...failing(), number: 70, title: "Another" });
+        let answer = () => {};
+        server.mergeAfter = new Promise((done) => (answer = done));
+        await paired(new MemoryVault(), server);
+        await openPulls();
+        const card = await screen.findByLabelText("Pull request #61");
+        await fireEvent.press(await within(card).findByRole("button", { name: "Merge…" }));
+        await fireEvent.press(await screen.findByRole("button", { name: "Squash and merge" }));
+        await waitFor(() => expect(asked(server, "pull_request.merge")).toHaveLength(1));
+
+        const { refreshControl } = screen.getByTestId("screen").props;
+        await act(async () => refreshControl.props.onRefresh());
+        expect(await within(card).findByText("Merged")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /^Merged pull requests/ })).toBeNull();
+
+        await act(async () => answer());
+        expect(await within(card).findByText(/^Squashed into main at a1b2c3d/)).toBeTruthy();
       });
 
       test("Cancel sends nothing", async () => {
         const server = merging(ready());
         await paired(new MemoryVault(), server);
-        await fireEvent.press(await open());
+        await openPulls();
         await fireEvent.press(await screen.findByRole("button", { name: "Merge…" }));
         await fireEvent.press(await screen.findByRole("button", { name: "Cancel" }));
         expect(asked(server, "pull_request.merge")).toEqual([]);
@@ -1586,7 +1666,7 @@ describe("A computer", () => {
       test("checks that did not all pass warn in the sheet, and do not stop it", async () => {
         const server = merging({ ...ready(), checks: { passed: 5, failed: 0, running: 1 } });
         await paired(new MemoryVault(), server);
-        await fireEvent.press(await open());
+        await openPulls();
         await fireEvent.press(await screen.findByRole("button", { name: "Merge…" }));
         expect(
           await screen.findByText(
@@ -1602,7 +1682,7 @@ describe("A computer", () => {
           "The pull request changed or is no longer ready to merge. Read it again and look before merging.";
         server.computer.refuses.set("pull_request.merge", said);
         await paired(new MemoryVault(), server);
-        await fireEvent.press(await open());
+        await openPulls();
         await fireEvent.press(await screen.findByRole("button", { name: "Merge…" }));
         await fireEvent.press(await screen.findByRole("button", { name: "Squash and merge" }));
         expect(await screen.findByText(said)).toBeTruthy();
@@ -1612,7 +1692,7 @@ describe("A computer", () => {
       test("conflicts show Merge… that cannot be pressed, and say why", async () => {
         const server = merging({ ...ready(), conflicts: true });
         await paired(new MemoryVault(), server);
-        await fireEvent.press(await open());
+        await openPulls();
         const card = await screen.findByLabelText("Pull request #61");
         expect(
           await within(card).findByText(
@@ -1626,7 +1706,7 @@ describe("A computer", () => {
       test("a draft says so, and a computer that does not merge offers nothing", async () => {
         const server = merging({ ...ready(), draft: true });
         await paired(new MemoryVault(), server);
-        await fireEvent.press(await open());
+        await openPulls();
         expect(
           await screen.findByText("It is a draft. Mark it ready for review on the forge first."),
         ).toBeTruthy();
@@ -1636,7 +1716,7 @@ describe("A computer", () => {
       test("a computer from before merging is not asked where the workspace stands", async () => {
         const server = reading(ready());
         await paired(new MemoryVault(), server);
-        await fireEvent.press(await open());
+        await openPulls();
         await screen.findByLabelText("Pull request #61");
         expect(screen.queryByRole("button", { name: "Merge…" })).toBeNull();
         expect(asked(server, "workspace.publish")).toEqual([]);

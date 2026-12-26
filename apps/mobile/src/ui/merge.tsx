@@ -30,17 +30,20 @@ import { Button, FONTS, useColors } from "./parts";
 /**
  * Merging a pull request from its card: asks the computer where the workspace that opened it
  * stands, which names the commit, and offers Merge… when it can be. `again` reads it again with
- * the card; `onDone` is called once a press was answered, either way, for the card to be read.
+ * the card; `onStart` is called as a merge is sent, and `onDone` once it was answered, either way,
+ * for the card to be read.
  */
 export function PullMerge({
   channel,
   pull,
   again,
+  onStart,
   onDone,
 }: {
   channel: Channel | null;
   pull: PullSummary;
   again: unknown;
+  onStart?: () => void;
   onDone: () => void;
 }) {
   const through = mergeWorkspace(pull);
@@ -78,6 +81,7 @@ export function PullMerge({
     // One press, one merge: a second tap before the first is answered sends nothing.
     if (!channel || !shown || sent.current) return;
     sent.current = true;
+    onStart?.();
     setMerging(true);
     setSaid(null);
     try {

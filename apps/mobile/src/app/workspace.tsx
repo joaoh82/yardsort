@@ -2,14 +2,16 @@
 // of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 /**
- * One workspace: a smoke test waiting there to be let run, its pull request, its conversations
- * and other terminals, and what has been recorded there, followed live. None of it is kept: it
- * shows only when the computer can be reached, and goes with the screen.
+ * One workspace: a smoke test waiting there to be let run, its conversations and other terminals,
+ * its pull requests folded under a line that counts them, and what has been recorded there,
+ * followed live. None of it is kept: it shows only when the computer can be reached, and goes
+ * with the screen.
  */
 
 import type {
   Channel,
   HostId,
+  PullSummary,
   SessionPage,
   SessionSummary,
   TerminalPurpose,
@@ -25,13 +27,25 @@ import { messageOf } from "../lib/accounts";
 import { useApp } from "../lib/context";
 import { moment, stamp } from "../lib/format";
 import type { ObservedWorkspace } from "../lib/observed";
-import { routeOf, standingWords, toneWords } from "../lib/pulls";
+import {
+  changedWords,
+  isOver,
+  keyOf,
+  overTitle,
+  refOf,
+  routeOf,
+  standingWords,
+  stateWords,
+  toneOf,
+  toneWords,
+} from "../lib/pulls";
 import { TESTS_EVERY_MS, WaitingTests } from "../lib/tests";
 import { NoLongerPaired, OfProfile, ReachLine, useChannelTo, useRead } from "../ui/live";
 import { canResume, canStart } from "./start";
 import {
   Body,
   Button,
+  Fold,
   Group,
   FONTS,
   Icon,
@@ -92,14 +106,24 @@ function Workspace({ host, workspace }: { host: HostId; workspace: WorkspaceId }
   );
   const sessions = useRead(channel, readSessions, asked);
 
-  // The workspace's own pull requests, the one the computer shows first leading, then any it
-  // follows in other repositories.
+  // The workspace's pull requests, in the computer's order: its own, the one shown first leading,
+  // then any it follows in other repositories. Folded each time the screen is opened: the
+  // conversations are what it is opened for.
   const pulls = usePulls(channel, "workspaces", asked).read;
-  const [pull, ...otherPulls] = useMemo(
-    () => pulls?.pulls.filter((p) => p.workspaces.includes(workspace)) ?? [],
-    [pulls, workspace],
-  );
-  const pullDetail = usePullDetail(channel, pull ?? null, pulls);
+  const [pullsOpen, setPullsOpen] = useState(false);
+  const [pullsOpened, setPullsOpened] = useState(false);
+  const [overOpen, setOverOpen] = useState(false);
+  // One merged from its card stays there until the screen is left. Set at the press: a read that
+  // lands before the answer may say it is merged, and moving it then would lose what came of it.
+  const [pressed, setPressed] = useState<string | null>(null);
+  const { current, over } = useMemo(() => {
+    const here = pulls?.pulls.filter((p) => p.workspaces.includes(workspace)) ?? [];
+    const stays = (p: PullSummary) => !isOver(p) || keyOf(p) === pressed;
+    return { current: here.filter(stays), over: here.filter((p) => !stays(p)) };
+  }, [pulls, workspace, pressed]);
+  const lead = current.find((p) => keyOf(p) === pressed) ?? current[0];
+  const openPulls = current.filter((p) => !isOver(p)).length;
+  const pullDetail = usePullDetail(channel, pullsOpened ? (lead ?? null) : null, pulls);
   const now = useNow();
 
   const feed = useMemo(() => new ActivityFeed(workspace), [workspace]);
@@ -145,6 +169,9 @@ function Workspace({ host, workspace }: { host: HostId; workspace: WorkspaceId }
       params: { host, terminal: terminal.id, label, workspace },
     });
 
+  const openPull = (which: PullSummary) =>
+    router.push({ pathname: "/pull", params: { host, ...routeOf(which) } });
+
   const name = detail.answer?.workspace.name ?? seen?.name ?? "Workspace";
   const project = detail.answer?.project.id ?? seen?.project;
   const title = <Stack.Screen options={{ title: name }} />;
@@ -182,40 +209,6 @@ function Workspace({ host, workspace }: { host: HostId; workspace: WorkspaceId }
           problem={waiting.problem}
           decide={channel ? (decision) => tests.decide(channel, test, decision) : undefined}
         />
-      )}
-
-      {pull && (
-        <Section title="Pull request">
-          <PullCard pull={pullDetail?.pull ?? pull} detail={pullDetail} now={now}>
-            <PullMerge
-              key={`${pull.project}#${pull.number}`}
-              channel={channel}
-              pull={pullDetail?.pull ?? pull}
-              again={pulls}
-              onDone={() => setAsked((n) => n + 1)}
-            />
-          </PullCard>
-        </Section>
-      )}
-      {otherPulls.length > 0 && (
-        <Section title="Also opened from this workspace" note={otherPulls.length}>
-          <Group>
-            {otherPulls.map((other) => (
-              <Row
-                key={`${other.followed ?? ""} ${other.number}`}
-                title={other.title}
-                plainTitle
-                detail={standingWords(other)}
-                monoDetail
-                trailing={<PullBadge pull={other} />}
-                label={`${other.title}, ${toneWords(other)}`}
-                onPress={() =>
-                  router.push({ pathname: "/pull", params: { host, ...routeOf(other) } })
-                }
-              />
-            ))}
-          </Group>
-        </Section>
       )}
 
       <Section title="Conversations" note={page?.sessions.length}>
@@ -289,6 +282,74 @@ function Workspace({ host, workspace }: { host: HostId; workspace: WorkspaceId }
             ))}
           </Group>
         </Section>
+      )}
+
+      {lead && (
+        <Fold
+          title="Pull requests"
+          note={openPulls > 0 ? `${openPulls} open` : stateWords(lead).toLowerCase()}
+          attention={current.some((p) => toneOf(p) === "failing") ? "needs attention" : undefined}
+          open={pullsOpen}
+          keep={pullsOpened}
+          onToggle={() => {
+            setPullsOpen(!pullsOpen);
+            setPullsOpened(true);
+          }}
+        >
+          <View style={styles.pulls}>
+            <PullCard pull={pullDetail?.pull ?? lead} detail={pullDetail} now={now}>
+              <PullMerge
+                key={keyOf(lead)}
+                channel={channel}
+                pull={pullDetail?.pull ?? lead}
+                again={pulls}
+                onStart={() => setPressed(keyOf(lead))}
+                onDone={() => setAsked((n) => n + 1)}
+              />
+            </PullCard>
+            <Group>
+              {current
+                .filter((other) => other !== lead)
+                .map((other) => (
+                  <Row
+                    key={keyOf(other)}
+                    title={other.title}
+                    plainTitle
+                    detail={standingWords(other)}
+                    monoDetail
+                    trailing={<PullBadge pull={other} />}
+                    label={`${other.title}, ${toneWords(other)}`}
+                    onPress={() => openPull(other)}
+                  />
+                ))}
+            </Group>
+          </View>
+        </Fold>
+      )}
+      {over.length > 0 && (
+        <Fold
+          title={overTitle(over)}
+          note={over.length}
+          open={overOpen}
+          onToggle={() => setOverOpen(!overOpen)}
+        >
+          <Group>
+            {over.map((other) => (
+              <Row
+                key={keyOf(other)}
+                title={other.title}
+                plainTitle
+                detail={[other.repo, changedWords(other, now) ?? stateWords(other).toLowerCase()]
+                  .filter(Boolean)
+                  .join(" · ")}
+                monoDetail
+                trailing={<PullBadge pull={other} words={refOf(other)} />}
+                label={`${other.title}, ${toneWords(other)}`}
+                onPress={() => openPull(other)}
+              />
+            ))}
+          </Group>
+        </Fold>
       )}
 
       {project && (
@@ -453,6 +514,7 @@ function purposeWords(purpose: TerminalPurpose, program: string): string {
 }
 
 const styles = StyleSheet.create({
+  pulls: { gap: 8 },
   mark: { width: 10, height: 10, borderRadius: 2 },
   event: { flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
   eventTime: { fontFamily: FONTS.mono, fontSize: 12, lineHeight: 18 },

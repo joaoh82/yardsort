@@ -112,6 +112,8 @@ export class FakeServer {
   presented: string[] = [];
   /** Offers answered only after their promise. */
   pairAfter = new Map<string, Promise<void>>();
+  /** When set, a merge is done at once and answered only after this. */
+  mergeAfter: Promise<void> | null = null;
   /** Computers the relay says are offline. */
   offline = new Set<string>();
   /** What a computer answers through a channel. */
@@ -523,6 +525,11 @@ export class FakeServer {
             const { requestId, op, params } = JSON.parse(data);
             this.operations.push({ op, params });
             const refusal = this.computer.refuses.get(op);
+            if (op === "pull_request.merge" && this.mergeAfter) {
+              const answer = this.#answered(requestId, op, params, socket);
+              void this.mergeAfter.then(() => say(answer));
+              return;
+            }
             if (this.unanswered.has(op)) {
               this.#answer(op, params, socket);
               return;

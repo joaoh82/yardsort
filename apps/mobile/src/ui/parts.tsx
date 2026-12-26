@@ -357,6 +357,7 @@ export function Fold({
   note,
   attention,
   open,
+  keep = false,
   onToggle,
   children,
 }: {
@@ -366,6 +367,8 @@ export function Fold({
   /** After the note, something inside worth opening it for. */
   attention?: string | undefined;
   open: boolean;
+  /** Folding only hides what is in it, for something under way in there that must not be lost. */
+  keep?: boolean;
   onToggle: () => void;
   children: ReactNode;
 }) {
@@ -390,7 +393,7 @@ export function Fold({
           <Text style={[styles.label, { color: colors.accentText }]}>· {attention}</Text>
         )}
       </Pressable>
-      {open && children}
+      {keep ? <View style={open ? undefined : styles.hidden}>{children}</View> : open && children}
     </View>
   );
 }
@@ -632,6 +635,7 @@ const styles = StyleSheet.create({
   },
   section: { gap: 8, marginTop: 8 },
   fold: { marginTop: 2 },
+  hidden: { display: "none" },
   foldLine: {
     flexDirection: "row",
     alignItems: "center",
