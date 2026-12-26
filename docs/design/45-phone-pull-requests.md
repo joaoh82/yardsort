@@ -124,10 +124,13 @@ a screen showing them asks again each minute while it is in front.
   struck through for closed. A merged or closed one says so in place of its number. `#88 +2` is
   a workspace with two more; `lib#7` is one in another repository. A screen reader is told what
   the colour means in words.
-- **The workspace's screen** (P2, P3) has the card above Conversations: number, state, title,
+- **The workspace's screen** (P2, P3) has a folded **Pull requests** line below Conversations and
+  Other terminals, with how many are open and whether one needs attention. Opened, it has the
+  first one's card: number, state, title,
   branch and base, lines added and removed, the checks in a line that opens to each by name,
   the review, conflicts, and **Open on GitHub**. The checks are open without a press when one
-  failed. Others the workspace opened or follows are listed under it.
+  failed. Other open ones the workspace opened or follows are listed under it. Merged and
+  closed ones are rows under a second folded line, **Merged pull requests**.
 - **Pull requests** (P4), a button on the computer's screen with the count of open ones, lists
   them over every project: **Open**, **Merged** and **Closed**. Merged and closed are those among
   the newest fifty of each project, which is what the computer reads of them.
@@ -136,6 +139,12 @@ a screen showing them asks again each minute while it is in front.
 
 ## Where it differs from the Figma file
 
+- P2 and P3 draw the card above Conversations, and so it was built. Changed on 2026-12-26, asked
+  for by the owner after real use: a workspace is opened for its conversations, and one with
+  several pull requests, most of them merged, pushed those off the screen. They are folded each
+  time the screen is opened, and sit above Activity, which has no end to put anything after. The
+  pictures in `docs/images/phone.png` and `phone-pull-request.png` are exports of those frames,
+  and still show the card on top.
 - The light colours for green's tint and for merged are not in the file, whose three new
   variables have dark values only. The app's are chosen to match the others: `#e3f3e8`,
   `#6b46c1` on `#ece6fb`.

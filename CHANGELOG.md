@@ -5,6 +5,9 @@ has the downloads and the full commit lists.
 
 ## Unreleased
 
+- **On the phone, a workspace opens on its conversations.** Its pull requests moved below them, folded under
+  a line that says how many are open and whether one needs attention. Merged and closed ones have a folded
+  line of their own. See [Pull requests on the phone](docs/guide/remote.md#pull-requests-on-the-phone).
 - **The update window says what really happens to your terminals.** On Linux and macOS they keep running
   while Yardsort restarts; it said they would be stopped. On Windows the installer does stop them, and it
   still says so. See [Installing](docs/guide/updates.md#installing).

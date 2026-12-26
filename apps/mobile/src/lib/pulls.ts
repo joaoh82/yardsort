@@ -101,6 +101,19 @@ export function toneOf(pull: PullSummary): PullTone {
   return pull.state === "open" ? "open" : "waiting";
 }
 
+/** Whether it is over: merged, or closed without merging. */
+export function isOver(pull: PullSummary): boolean {
+  return pull.state === "merged" || pull.state === "closed";
+}
+
+/** The heading over a workspace's pull requests that are over, by which kinds there are. */
+export function overTitle(over: readonly PullSummary[]): string {
+  const merged = over.some((pull) => pull.state === "merged");
+  const closed = over.some((pull) => pull.state === "closed");
+  if (merged && closed) return "Merged and closed pull requests";
+  return closed ? "Closed pull requests" : "Merged pull requests";
+}
+
 /** How it is named in a line: `#42`, or `lib#7` for one in another repository. */
 export function refOf(pull: Pick<PullSummary, "number" | "repo">): string {
   const repo = pull.repo?.split("/").pop();

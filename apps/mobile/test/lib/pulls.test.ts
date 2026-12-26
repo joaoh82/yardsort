@@ -18,7 +18,9 @@ import {
   checksShort,
   checksWords,
   keyOf,
+  isOver,
   openWords,
+  overTitle,
   readPulls,
   refOf,
   reviewLine,
@@ -125,6 +127,20 @@ describe("what a pull request is called", () => {
       number: "7",
       followed: "follow-1",
     });
+  });
+});
+
+describe("the ones that are over", () => {
+  const merged = pull({ state: "merged" });
+  const closed = pull({ state: "closed" });
+  test("are the merged and the closed, and not one in a state this phone does not know", () => {
+    expect([merged, closed].every(isOver)).toBe(true);
+    expect([pull(), pull({ draft: true }), pull({ state: "other" })].some(isOver)).toBe(false);
+  });
+  test("are headed by what they are", () => {
+    expect(overTitle([merged])).toBe("Merged pull requests");
+    expect(overTitle([closed])).toBe("Closed pull requests");
+    expect(overTitle([merged, closed])).toBe("Merged and closed pull requests");
   });
 });
 
