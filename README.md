@@ -525,7 +525,7 @@ See [Triggers](docs/guide/triggers.md).
 
 ## On your phone
 
-![The phone app: a computer's workspaces with their pull requests, one pull request's checks, a conversation as a chat, and an agent's permission question](docs/images/phone.png)
+![The phone app: a computer's workspaces with their pull requests, a workspace's conversation and its pull request's checks, a conversation as a chat, and an agent's permission question](docs/images/phone.png)
 
 Yardsort has a phone app that reaches the agents on your computer. See what each workspace is
 doing and how its pull request stands, read a conversation as a chat at the phone's width, answer

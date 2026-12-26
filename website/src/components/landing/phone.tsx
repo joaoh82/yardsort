@@ -21,7 +21,7 @@ const SCREENS = [
   },
   {
     name: "phone-pull-request",
-    alt: "The phone app: a pull request's checks by name, its review and Open on GitHub",
+    alt: "The phone app: a workspace's conversation, and under it its pull request with the checks by name and the review",
     title: "Pull requests",
     body: "The checks by name, the review and conflicts, as the computer last read them. Merge a workspace's own from its card.",
   },
