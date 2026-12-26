@@ -171,12 +171,14 @@ mod tests {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        // `tail` keeps the one endless line it is given in memory, until the kernel ends it.
+        // `dd` fills a buffer larger than the limit, until the kernel ends it. One program and not a
+        // pipe: the other end, still writing, can meet the limit again before the first is gone,
+        // and the kernel then kills the shell.
         let mut neighbour = Command::new("sh")
             .arg("-c")
             .arg(
                 "while [ ! -e go ]; do sleep 0.05; done
-                 head -c 400000000 /dev/zero | tail -n 1 >/dev/null; echo $? > ended
+                 dd if=/dev/zero of=/dev/null bs=400000000 count=1; echo $? > ended
                  exec sleep 60",
             )
             .current_dir(dir.path())
@@ -208,7 +210,7 @@ mod tests {
         let _ = neighbour.wait();
         assert!(moved, "systemd did not move it");
         assert!(limited.is_some(), "the scope took no memory limit");
-        assert_eq!(ended, "137", "the kernel should have killed `tail`");
+        assert_eq!(ended, "137", "the kernel should have killed `dd`");
         assert!(alive, "the neighbour was stopped with it");
     }
 }
