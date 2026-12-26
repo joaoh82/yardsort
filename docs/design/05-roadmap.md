@@ -1562,7 +1562,8 @@ Asked for by the owner on 2026-12-24, once a computer stayed reachable with its 
 - [x] Slice 2, nothing is lost as the profile changes hands: a smoke test is a process of its own.
 - [x] Slice 3, the background process and `yardsort-host` carry work out.
 - [x] Slice 4, the switch, the start at login and the closing question.
-- [ ] Slice 5, on a real computer.
+- [x] Slice 5, on a real computer. Released in 0.46.0. On a real Linux computer a schedule fired on time with
+      the window closed; a restart, a sleep, macOS and Windows are not tried, and are left to daily use.
 
 ## Later (unordered)
 
