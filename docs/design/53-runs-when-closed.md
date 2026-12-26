@@ -94,7 +94,11 @@ and triggers stay on.
    middle of a run and opens it again. **Built.** A keeper is started as soon as there is work and then left waiting,
    since more may come: with the window gone it looks for itself whether there is any, every two seconds while no
    device may reach it. The login entry is there for a schedule or a trigger, not for a run under way alone.
-5. **On a real computer.**
+5. **On a real computer.** **Closed passed**, on Linux with 0.46.1 on 2026-12-26: a smoke test on a schedule of every
+   15 minutes, with the window closed for 27 minutes. Both times that fell in it fired on their minute and passed, and
+   the computer was reachable again 1 s after closing and 3 s after opening. The same after a restart with the window
+   not opened, and across a sleep, are not tried: the owner closed the slice without them, to be seen in daily use.
+   Neither are macOS, Windows and a schedule on `yardsort-host`.
 
 Each has tests with real processes: a run carried across close, crash and open, and a schedule that fires once when
 the change of hands falls on its minute. No server change. An older phone app works as it is.
