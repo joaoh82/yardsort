@@ -3,7 +3,7 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
-## Unreleased
+## 0.46.2
 
 - **On the phone, a workspace opens on its conversations.** Its pull requests moved below them, folded under
   a line that says how many are open and whether one needs attention. Merged and closed ones have a folded
