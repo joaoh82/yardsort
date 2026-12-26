@@ -4,7 +4,7 @@
 > few weeks. To try it before then, [write to us](mailto:hello@yardsort.sh). It is part of
 > [Remote](remote.md), which is still under development: expect it to change.
 
-![The phone app: a computer's workspaces with their pull requests, one pull request's checks, a conversation as a chat, and an agent's permission question](../images/phone.png)
+![The phone app: a computer's workspaces with their pull requests, a workspace's conversation and its pull request's checks, a conversation as a chat, and an agent's permission question](../images/phone.png)
 
 Yardsort on your phone reaches the agents on your computer. See what each workspace is doing, read a
 conversation, answer what an agent asks, and start new work, away from your desk. The agents run on
