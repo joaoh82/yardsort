@@ -113,7 +113,8 @@ function Workspace({ host, workspace }: { host: HostId; workspace: WorkspaceId }
   const [pullsOpen, setPullsOpen] = useState(false);
   const [pullsOpened, setPullsOpened] = useState(false);
   const [overOpen, setOverOpen] = useState(false);
-  // One merged from its card stays there, with what came of it, until the screen is left.
+  // One merged from its card stays there until the screen is left. Set at the press: a read that
+  // lands before the answer may say it is merged, and moving it then would lose what came of it.
   const [pressed, setPressed] = useState<string | null>(null);
   const { current, over } = useMemo(() => {
     const here = pulls?.pulls.filter((p) => p.workspaces.includes(workspace)) ?? [];
@@ -302,10 +303,8 @@ function Workspace({ host, workspace }: { host: HostId; workspace: WorkspaceId }
                 channel={channel}
                 pull={pullDetail?.pull ?? lead}
                 again={pulls}
-                onDone={() => {
-                  setPressed(keyOf(lead));
-                  setAsked((n) => n + 1);
-                }}
+                onStart={() => setPressed(keyOf(lead))}
+                onDone={() => setAsked((n) => n + 1)}
               />
             </PullCard>
             <Group>

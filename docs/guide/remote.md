@@ -204,8 +204,7 @@ nothing else on the phone changes one.
 - **Merged pull requests**, a second folded line with how many there are, holds the workspace's
   that are over. It says **Closed** when they were closed without merging. Press it to list them,
   and one to see its card. Both lines are folded again each time you open the workspace. One you
-  merge from its card stays under **Pull requests**, with what came of it, until you leave the
-  screen.
+  merge from its card stays under **Pull requests** until you leave the screen.
 - **Merge…**, on that card, when the pull request is the workspace's own, open and not a draft, on
   a computer that lets the phone type and has `gh`. It asks first, in a sheet: what it merges
   into, at which commit (the one shown now), on which computer, and how: **Squash** (chosen

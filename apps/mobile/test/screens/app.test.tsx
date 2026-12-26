@@ -1634,6 +1634,26 @@ describe("A computer", () => {
         expect(screen.getByText(/^Squashed into main at a1b2c3d/)).toBeTruthy();
       });
 
+      test("a read that lands before the merge is answered does not lose the card or the result", async () => {
+        const server = merging(ready(), { ...failing(), number: 70, title: "Another" });
+        let answer = () => {};
+        server.mergeAfter = new Promise((done) => (answer = done));
+        await paired(new MemoryVault(), server);
+        await openPulls();
+        const card = await screen.findByLabelText("Pull request #61");
+        await fireEvent.press(await within(card).findByRole("button", { name: "Merge…" }));
+        await fireEvent.press(await screen.findByRole("button", { name: "Squash and merge" }));
+        await waitFor(() => expect(asked(server, "pull_request.merge")).toHaveLength(1));
+
+        const { refreshControl } = screen.getByTestId("screen").props;
+        await act(async () => refreshControl.props.onRefresh());
+        expect(await within(card).findByText("Merged")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /^Merged pull requests/ })).toBeNull();
+
+        await act(async () => answer());
+        expect(await within(card).findByText(/^Squashed into main at a1b2c3d/)).toBeTruthy();
+      });
+
       test("Cancel sends nothing", async () => {
         const server = merging(ready());
         await paired(new MemoryVault(), server);
