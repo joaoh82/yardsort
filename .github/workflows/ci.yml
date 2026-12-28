@@ -61,7 +61,6 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       # Not `RUST`: the cache's key takes in every variable whose name starts with that.
       CHECK_RUST: ${{ needs.changes.outputs.rust }}
-      CHECK_WEB: ${{ needs.changes.outputs.web }}
     steps:
       - uses: actions/checkout@v5
 
@@ -85,7 +84,7 @@ jobs:
         run: bash .github/apt-install.sh
 
       - uses: oven-sh/setup-bun@v2
-        if: runner.os == 'Linux' || env.CHECK_WEB == 'true' || env.CHECK_RUST == 'true'
+        if: runner.os == 'Linux' || env.CHECK_RUST == 'true'
         with:
           bun-version: 1.4.2
 
@@ -102,20 +101,16 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - run: bun install --frozen-lockfile
-        if: runner.os == 'Linux' || env.CHECK_WEB == 'true' || env.CHECK_RUST == 'true'
+        if: runner.os == 'Linux' || env.CHECK_RUST == 'true'
 
       # The same answer on every system, so one gives it, and for any change: it reads the docs too.
       - name: Formatting, frontend lint and types
         if: runner.os == 'Linux'
         run: bun run format:check && bun run lint && bun run typecheck
 
-      - name: Frontend — test
-        if: env.CHECK_WEB == 'true'
-        run: bun run test
-
       # `generate_context!` embeds the frontend at compile time, so it has to exist first.
       - name: Build frontend
-        if: env.CHECK_WEB == 'true' || env.CHECK_RUST == 'true'
+        if: env.CHECK_RUST == 'true'
         run: bun run build
 
       - name: Rust — format
@@ -149,6 +144,39 @@ jobs:
         if: env.CHECK_RUST == 'true'
         shell: bash
         run: git diff --exit-code -- src/lib/bindings.ts
+
+  # Beside `check` rather than in it, where it held up the Rust tests by two or three minutes. Like
+  # `check`, its jobs always run and their steps decide, so that a ruleset can require them by name.
+  frontend:
+    name: Frontend (${{ matrix.os }})
+    needs: changes
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      CHECK_WEB: ${{ needs.changes.outputs.web }}
+    steps:
+      - uses: actions/checkout@v5
+        if: env.CHECK_WEB == 'true'
+
+      - uses: oven-sh/setup-bun@v2
+        if: env.CHECK_WEB == 'true'
+        with:
+          bun-version: 1.4.2
+
+      - run: bun install --frozen-lockfile
+        if: env.CHECK_WEB == 'true'
+
+      - name: Test
+        if: env.CHECK_WEB == 'true'
+        run: bun run test
+
+      - name: Build
+        if: env.CHECK_WEB == 'true'
+        run: bun run build
 
   # On Linux alone: these run on phones, and no phone is involved here. The client's tests and the
   # app's logic run against a real server and host, the server's `stand-in` example; the app's
