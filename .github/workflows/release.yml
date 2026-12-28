@@ -25,6 +25,8 @@ env:
   TAG: ${{ inputs.tag || github.ref_name }}
   CARGO_TERM_COLOR: always
 
+# No job here caches Rust builds: a cache saved by a tag's run is read by that tag's runs alone, so
+# the next release never finds it, and it pushes CI's out of the 10 GB the repository has.
 jobs:
   draft:
     name: Draft release
@@ -106,10 +108,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: release
 
       - run: bun install --frozen-lockfile
 
@@ -286,10 +284,6 @@ jobs:
           ref: ${{ env.TAG }}
 
       - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: release-host
 
       - name: Build, check and attach the tarball
         env:

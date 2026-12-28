@@ -163,9 +163,18 @@ throwaway one on Hetzner Cloud, builds your checkout there, and deletes it when 
 
 CI runs the checks on Linux, macOS and Windows. Platform-specific failures are common in this
 codebase — that is what the matrix is for — so do not be discouraged by a red Windows run; the
-logs usually say exactly what differed. A ruleset on `main` requires all three `Check` jobs and
-`Website` to pass before a pull request merges, so `gh pr merge --auto` waits for them; `main`
-cannot be deleted or force-pushed. Repository admins can bypass it — which is what lets
+logs usually say exactly what differed. The phone app, the protocol client, formatting, frontend lint
+and types are checked on Linux alone.
+
+CI runs what a change can affect: one that only touches the docs runs no tests, one to the phone app
+runs the phone's, and one to Rust, the build files or anything unsorted runs everything.
+`scripts/ci-changes.mjs` holds the rules; a new top-level folder that one kind of test covers can get a
+line there. Installers are built from `main` each night it has something new, not for every push
+(`gh workflow run installers.yml --ref <branch>` builds a branch's, `just ci-artifacts` downloads the
+latest of `main`).
+
+A ruleset on `main` requires all three `Check` jobs and `Website` to pass before a pull request
+merges, so `gh pr merge --auto` waits for them; `main` cannot be deleted or force-pushed. Repository admins can bypass it — which is what lets
 `just release` push its version commit and tag straight to `main`.
 
 ### Style
