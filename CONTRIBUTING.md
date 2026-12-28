@@ -163,8 +163,9 @@ throwaway one on Hetzner Cloud, builds your checkout there, and deletes it when 
 
 CI runs the checks on Linux, macOS and Windows. Platform-specific failures are common in this
 codebase — that is what the matrix is for — so do not be discouraged by a red Windows run; the
-logs usually say exactly what differed. The phone app, the protocol client, formatting, frontend lint
-and types are checked on Linux alone.
+logs usually say exactly what differed. `Check` holds the Rust lints and tests, and `Frontend` the
+frontend's tests and build. The phone app, the protocol client, formatting, frontend lint and types
+are checked on Linux alone.
 
 CI runs what a change can affect: one that only touches the docs runs no tests, one to the phone app
 runs the phone's, and one to Rust, the build files or anything unsorted runs everything.
