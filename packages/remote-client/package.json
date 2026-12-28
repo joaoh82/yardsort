@@ -19,8 +19,8 @@
     "pair": "bun tools/pair.ts"
   },
   "devDependencies": {
-    "@types/bun": "1.4.2",
+    "@types/bun": "1.5.0",
     "typescript": "6.0.3"
   },
-  "packageManager": "bun@1.4.2"
+  "packageManager": "bun@1.5.0"
 }

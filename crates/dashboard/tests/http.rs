@@ -803,7 +803,18 @@ fn a_repository_is_cloned_by_the_host_and_listed_as_a_project() {
 
 #[test]
 fn an_agent_is_installed_by_its_vendors_installer_into_local_bin_and_then_found() {
-    let mut served = Served::start();
+    // Only the tools the installer needs, and not the system's folders: this computer may have a
+    // `grok` of its own there.
+    let mut served = Served::start_as(|source| {
+        let bin = source.projects_dir.parent().unwrap().join("bin");
+        for tool in ["sh", "bash", "cat", "chmod", "mkdir"] {
+            let system = ["/usr/bin", "/bin"].map(|dir| Path::new(dir).join(tool));
+            let found = system.iter().find(|path| path.exists()).expect(tool);
+            std::os::unix::fs::symlink(found, bin.join(tool)).unwrap();
+        }
+        let env = Arc::get_mut(&mut source.env).unwrap();
+        env.vars.insert("PATH".into(), bin.display().to_string());
+    });
     // What the network would have given: an installer that puts a `grok` where it was told to.
     executable(
         served.bin().join("curl"),
