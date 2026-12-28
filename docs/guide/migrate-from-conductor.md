@@ -58,7 +58,7 @@ Or download your system's build from the [latest release](https://github.com/joa
 - macOS: open the universal dmg and drag Yardsort to Applications.
 - Windows: use the setup exe or msi. Builds are not yet code-signed, so SmartScreen can warn: choose **More info**, then **Run anyway**. [Git for Windows](https://git-scm.com/download/win) is required.
 
-A source build needs [Rust](https://rustup.rs) (stable), [Bun](https://bun.sh), Git, [`just`](https://just.systems) and Tauri's [system dependencies](https://tauri.app/start/prerequisites/). The [README](https://github.com/joaoh82/yardsort#build-from-source) then gives:
+A source build needs [Rust](https://rustup.rs) (stable), [Bun](https://bun.sh) 1.5 or later, Git, [`just`](https://just.systems) and Tauri's [system dependencies](https://tauri.app/start/prerequisites/). The [README](https://github.com/joaoh82/yardsort#build-from-source) then gives:
 
 ```sh
 git clone https://github.com/joaoh82/yardsort && cd yardsort

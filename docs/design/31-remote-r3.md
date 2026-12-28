@@ -129,8 +129,8 @@ isolated linker by default, and this repository's lockfile already selects that 
 `workspaces` to the root `package.json` would change how the desktop app's own dependencies are
 laid out, for no gain to it. Expo also fails at run time when one app ends up with two copies of
 React or React Native. So `apps/mobile` has its own `package.json` and lockfile, and takes the
-protocol client from `packages/remote-client` as a local file dependency. That package has no
-dependencies, so it brings nothing to resolve twice.
+protocol client from `packages/remote-client` as a link to its folder (`link:`, which needs Bun 1.5
+or later). That package has no dependencies, so it brings nothing to resolve twice.
 
 **Building.** Android development builds are made on Linux with the Android SDK, without EAS.
 **iOS builds need macOS and Xcode.** The owner has both, an iPhone, and a paid Apple account, so

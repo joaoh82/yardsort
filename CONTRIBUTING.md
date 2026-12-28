@@ -25,7 +25,7 @@ where the project is heading and what it deliberately is not.
 
 ## Getting set up
 
-You need [Rust](https://rustup.rs) (stable), [Bun](https://bun.sh), git,
+You need [Rust](https://rustup.rs) (stable), [Bun](https://bun.sh) 1.5 or later, git,
 [`just`](https://just.systems) (`cargo install just`) and Tauri's
 [system dependencies](https://tauri.app/start/prerequisites/) for your OS.
 
