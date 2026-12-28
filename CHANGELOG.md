@@ -3,7 +3,7 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
-## Unreleased
+## 0.47.0
 
 - **Agents' builds no longer slow the rest of your computer.** Every program in a terminal now gives way to
   your other applications when both want the processor, on Linux, macOS and Windows. Builds still use what
