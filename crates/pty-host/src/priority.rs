@@ -31,7 +31,39 @@ pub(crate) fn lower(child: &(dyn Child + Send + Sync)) {
     // Where no cgroup shares the processor out, Linux does it by session, and `nice` counts only
     // within one. Each terminal is a session of its own, so the session is lowered too.
     #[cfg(target_os = "linux")]
-    let _ = std::fs::write(format!("/proc/{pid}/autogroup"), NICE.to_string());
+    if lower_session(pid) == Lowered::AskAgain {
+        std::thread::spawn(move || {
+            for _ in 0..SESSION_TRIES {
+                std::thread::sleep(SESSION_WAIT);
+                if lower_session(pid) == Lowered::Done {
+                    return;
+                }
+            }
+        });
+    }
+}
+
+/// Linux takes one such change about every 100 ms from the whole computer, and refuses the rest, so
+/// terminals started together wait for one another. Enough tries for a good many of them.
+#[cfg(target_os = "linux")]
+const SESSION_WAIT: std::time::Duration = std::time::Duration::from_millis(110);
+#[cfg(target_os = "linux")]
+const SESSION_TRIES: u32 = 100;
+
+#[cfg(target_os = "linux")]
+#[derive(PartialEq, Eq)]
+enum Lowered {
+    /// Or never will be: the program is gone, or this kernel has no such thing.
+    Done,
+    AskAgain,
+}
+
+#[cfg(target_os = "linux")]
+fn lower_session(pid: u32) -> Lowered {
+    match std::fs::write(format!("/proc/{pid}/autogroup"), NICE.to_string()) {
+        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => Lowered::AskAgain,
+        _ => Lowered::Done,
+    }
 }
 
 /// The whole group, which the program leads: on Linux a single process means a single thread of it,

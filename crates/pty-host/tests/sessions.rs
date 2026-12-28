@@ -1377,6 +1377,37 @@ fn programs_in_terminals_run_below_the_rest_of_the_computer() {
     host.kill(&session.id).unwrap();
 }
 
+/// Linux refuses all but one of these changes in any 100 ms, and a workflow starts several agents
+/// at once.
+#[cfg(target_os = "linux")]
+#[test]
+fn terminals_started_together_are_all_lowered_as_sessions() {
+    let session_of = |pid: u32| std::fs::read_to_string(format!("/proc/{pid}/autogroup"));
+    if session_of(std::process::id()).is_err() {
+        eprintln!("skipped: this kernel does not share the processor out by session");
+        return;
+    }
+    let (host, _events) = host();
+    let sessions: Vec<_> = (0..5)
+        .map(|_| host.spawn(long_running()).unwrap())
+        .collect();
+    let deadline = std::time::Instant::now() + TIMEOUT;
+    for session in &sessions {
+        let pid = session.pid.unwrap();
+        loop {
+            let now = session_of(pid).unwrap();
+            if now.trim().ends_with(" nice 10") {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "{pid}: {now}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    for session in &sessions {
+        host.kill(&session.id).unwrap();
+    }
+}
+
 #[cfg(windows)]
 #[test]
 fn programs_in_terminals_run_below_the_rest_of_the_computer() {
