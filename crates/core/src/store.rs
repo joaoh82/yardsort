@@ -786,16 +786,26 @@ pub fn readable_copy_before_upgrade(database: &Path) -> Option<std::path::PathBu
     (schema > 0 && schema as usize <= MIGRATIONS.len()).then_some(copy)
 }
 
-/// Whether there is a database at `path` that this build can open: neither missing, nor upgraded by
-/// a newer Yardsort. Nothing is created, upgraded or written to find out.
-pub fn is_ours_to_open(path: &Path) -> bool {
+/// Why the database at `path` is not one for this build to open: it is gone, nothing has set it up,
+/// or a newer Yardsort has upgraded it. `None` when it is. Nothing is created, upgraded or written to
+/// find out. An error is none of these: it is there and could not be read, which may be over in a
+/// moment.
+pub fn why_not_ours(path: &Path) -> StoreResult<Option<String>> {
+    if !path.try_exists()? {
+        return Ok(Some("the database is gone".into()));
+    }
     let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE;
-    Connection::open_with_flags(path, flags)
-        .and_then(|conn| {
-            conn.busy_timeout(BUSY_TIMEOUT)?;
-            conn.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))
-        })
-        .is_ok_and(|schema| schema > 0 && schema as usize <= MIGRATIONS.len())
+    let conn = Connection::open_with_flags(path, flags)?;
+    conn.busy_timeout(BUSY_TIMEOUT)?;
+    let schema: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let known = MIGRATIONS.len();
+    Ok(match schema as usize {
+        0 => Some("the database is empty: no Yardsort has set it up".into()),
+        found if found > known => Some(format!(
+            "a newer Yardsort has upgraded it: the database has schema {found}, and this build knows {known}"
+        )),
+        _ => None,
+    })
 }
 
 /// Writes [`copy_before_upgrade`], replacing the one an earlier upgrade left. Written under
@@ -6092,14 +6102,26 @@ mod tests {
     fn a_database_is_ours_to_open_until_a_newer_yardsort_upgrades_it() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("yardsort.db");
-        assert!(!is_ours_to_open(&path));
+        let why = || why_not_ours(&path).unwrap();
+        assert_eq!(why().as_deref(), Some("the database is gone"));
         assert!(!path.exists(), "asking makes none");
+        std::fs::write(&path, "").unwrap();
+        assert!(why().unwrap().starts_with("the database is empty"));
         drop(Store::open(&path).unwrap());
-        assert!(is_ours_to_open(&path));
+        assert_eq!(why(), None);
         let conn = Connection::open(&path).unwrap();
-        conn.pragma_update(None, "user_version", MIGRATIONS.len() as u32 + 1)
-            .unwrap();
-        assert!(!is_ours_to_open(&path));
+        let newer = MIGRATIONS.len() as u32 + 1;
+        conn.pragma_update(None, "user_version", newer).unwrap();
+        let why = why().unwrap();
+        assert!(why.contains(&format!("schema {newer}")), "{why}");
+    }
+
+    #[test]
+    fn a_database_that_cannot_be_read_is_an_error_and_not_a_newer_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("yardsort.db");
+        std::fs::write(&path, "not a database ".repeat(100)).unwrap();
+        assert!(why_not_ours(&path).is_err());
     }
 
     #[test]

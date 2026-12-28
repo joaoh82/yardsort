@@ -75,6 +75,10 @@ as the earlier build: when it gets the lock it finds another's name, and gives w
 - The daemon goes away, as it does about three seconds after **Stop them**: the keeper starts again in place,
   with a daemon of its own.
 - The daemon or the credential store does not answer: it tries again every 30 seconds.
+- The database or `settings.toml` is there and cannot be read: it tries again for five seconds, then exits
+  and says what was wrong. It never goes on with default settings, since the file may say not to. Seen once,
+  with the database, in CI on Windows, as the window before was closing. A database that is gone, or that a
+  newer Yardsort has upgraded, is not waited for.
 - The server signed the computer out: it exits, and the window says so when it opens.
 
 What it says goes in `remote.log` with the window's lines, each beginning `keeper:`.

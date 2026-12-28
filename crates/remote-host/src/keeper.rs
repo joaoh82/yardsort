@@ -49,6 +49,10 @@ const LET_GO: Duration = Duration::from_secs(3);
 /// ends the pass it is in. A question to a slow forge can take longer.
 const STOP_WITHIN: Duration = Duration::from_secs(5);
 
+/// How long the profile may be unreadable as the window before it goes, and how often it is tried.
+const READ_WITHIN: Duration = Duration::from_secs(5);
+const READ_EVERY: Duration = Duration::from_millis(200);
+
 /// How often one that is here for the work alone looks whether there is any left.
 const LOOK_FOR_WORK_EVERY: Duration = Duration::from_secs(2);
 
@@ -171,7 +175,7 @@ fn run(
     let mut unreachable = None;
     let why = loop {
         let place = place();
-        let mut here_for = match reasons(data_dir, &place.settings, name) {
+        let mut here_for = match reasons(data_dir, &place.settings, name, std::thread::sleep) {
             Ok(here_for) => here_for,
             Err(why) => break why,
         };
@@ -226,25 +230,63 @@ impl HereFor {
     }
 }
 
-/// What this keeper is to do with the profile, or why it should not touch it.
-fn reasons(data_dir: &Path, settings: &Path, name: &str) -> Result<HereFor, String> {
+/// Why a keeper does not have the profile's reasons to be here.
+enum Not {
+    /// It should not touch it.
+    Ever(String),
+    /// The database or the settings are there and could not be read: which, and what was wrong.
+    Yet(String),
+}
+
+/// What this keeper is to do with the profile, or why it should not touch it. A database or
+/// settings that cannot be read are tried again for [`READ_WITHIN`], with a `pause` between: the
+/// window before may still be letting go of its files, and with the keeper gone nobody keeps this
+/// computer reachable.
+fn reasons(
+    data_dir: &Path,
+    settings: &Path,
+    name: &str,
+    mut pause: impl FnMut(Duration),
+) -> Result<HereFor, String> {
+    let began = std::time::Instant::now();
+    let mut said = false;
+    loop {
+        let why = match reasons_now(data_dir, settings, name) {
+            Ok(here_for) => return Ok(here_for),
+            Err(Not::Ever(why)) => return Err(why),
+            Err(Not::Yet(why)) => why,
+        };
+        if began.elapsed() >= READ_WITHIN {
+            return Err(why);
+        }
+        if !said {
+            note(&format!("keeper: trying again: {why}"));
+            said = true;
+        }
+        pause(READ_EVERY);
+    }
+}
+
+fn reasons_now(data_dir: &Path, settings: &Path, name: &str) -> Result<HereFor, Not> {
+    let never = |why: &str| Err(Not::Ever(why.into()));
     if one_copy::asked(data_dir) {
-        return Err(OPENING.into());
+        return never(OPENING);
     }
     if std::fs::read_to_string(newest(data_dir)).is_ok_and(|newest| newest != name) {
-        return Err("a later window's keeper takes over".into());
+        return never("a later window's keeper takes over");
     }
     let database = data_dir.join("yardsort.db");
-    if !store::is_ours_to_open(&database) {
-        return Err("the database is gone, or a newer Yardsort has upgraded it".into());
+    let unreadable =
+        |error: store::StoreError| Not::Yet(format!("cannot read the profile: {error}"));
+    if let Some(why) = store::why_not_ours(&database).map_err(unreadable)? {
+        return never(&why);
     }
     let settings = SettingsFile::load(settings.to_owned());
     if let Some(problem) = settings.problem() {
-        // It may say not to.
-        return Err(format!("not without its settings: {problem}"));
+        // It may say not to, so never with the defaults instead.
+        return Err(Not::Yet(format!("not without its settings: {problem}")));
     }
     let settings = settings.get();
-    let unreadable = |error: store::StoreError| format!("cannot read the profile: {error}");
     let store = Store::open(&database).map_err(unreadable)?;
     let shared = store.remote_host().map_err(unreadable)?.is_some();
     let work_allowed = settings.general.runs_when_closed();
@@ -261,7 +303,7 @@ fn reasons(data_dir: &Path, settings: &Path, name: &str) -> Result<HereFor, Stri
     } else {
         "no other device may use this computer"
     };
-    Err(format!("{unreachable}, and it has no work to carry out"))
+    never(&format!("{unreachable}, and it has no work to carry out"))
 }
 
 const OPENING: &str = "a window is opening: it has the profile from here";
@@ -421,6 +463,84 @@ pub fn take_let_in(data_dir: &Path) -> Vec<LetIn> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const NOTHING_TO_DO: &str =
+        "no other device may use this computer, and it has no work to carry out";
+
+    /// The reasons of a keeper whose database is at first `content`, and what `pause` made of it.
+    fn asked_of(content: Option<&str>, pause: impl FnMut(Duration)) -> (String, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        if let Some(content) = content {
+            std::fs::write(dir.path().join("yardsort.db"), content).unwrap();
+        }
+        let settings = dir.path().join("settings.toml");
+        let why = reasons(dir.path(), &settings, "mine", pause).err().unwrap();
+        (why, dir)
+    }
+
+    #[test]
+    fn a_database_that_cannot_be_read_for_a_moment_is_tried_again() {
+        let whole = tempfile::tempdir().unwrap();
+        let whole = whole.path().join("yardsort.db");
+        drop(Store::open(&whole).unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("yardsort.db");
+        std::fs::write(&database, "not a database ".repeat(100)).unwrap();
+        let mut pauses = 0;
+        let settings = dir.path().join("settings.toml");
+        let why = reasons(dir.path(), &settings, "mine", |_| {
+            pauses += 1;
+            if pauses == 2 {
+                std::fs::copy(&whole, &database).unwrap();
+            }
+        });
+        assert_eq!(why.err().as_deref(), Some(NOTHING_TO_DO));
+        assert_eq!(pauses, 2);
+    }
+
+    #[test]
+    fn settings_that_cannot_be_read_for_a_moment_are_tried_again() {
+        let dir = tempfile::tempdir().unwrap();
+        drop(Store::open(&dir.path().join("yardsort.db")).unwrap());
+        let settings = dir.path().join("settings.toml");
+        std::fs::write(&settings, "[remote").unwrap();
+        let mut pauses = 0;
+        let why = reasons(dir.path(), &settings, "mine", |_| {
+            pauses += 1;
+            if pauses == 2 {
+                std::fs::write(&settings, "[remote]\n").unwrap();
+            }
+        });
+        assert_eq!(why.err().as_deref(), Some(NOTHING_TO_DO));
+        assert_eq!(pauses, 2);
+    }
+
+    #[test]
+    fn one_that_stays_unreadable_is_given_up_with_what_was_wrong() {
+        let garbage = "not a database ".repeat(100);
+        let (why, _dir) = asked_of(Some(&garbage), std::thread::sleep);
+        assert!(why.starts_with("cannot read the profile: "), "{why}");
+        assert!(why.contains("not a database"), "{why}");
+    }
+
+    #[test]
+    fn a_database_that_is_gone_is_not_waited_for() {
+        let (why, dir) = asked_of(None, |_| panic!("waited"));
+        assert!(why.starts_with("the database is gone"), "{why}");
+        assert!(!dir.path().join("yardsort.db").exists());
+    }
+
+    #[test]
+    fn a_window_that_opens_meanwhile_is_not_kept_waiting() {
+        let dir = tempfile::tempdir().unwrap();
+        let garbage = "not a database ".repeat(100);
+        std::fs::write(dir.path().join("yardsort.db"), garbage).unwrap();
+        let settings = dir.path().join("settings.toml");
+        let why = reasons(dir.path(), &settings, "mine", |_| {
+            std::fs::write(one_copy::request(dir.path()), "").unwrap();
+        });
+        assert_eq!(why.err().as_deref(), Some(OPENING));
+    }
 
     #[test]
     fn devices_let_in_with_no_window_are_told_to_the_next_one_once() {
