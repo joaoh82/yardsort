@@ -386,13 +386,15 @@ impl Computer {
         assert!(without < GAP, "{without:?} without this computer");
     }
 
-    /// No keeper is left, waiting or serving.
+    /// No keeper is left, waiting or serving, and the last one said why. It says so once it has let
+    /// go of its lock, so the lock may be free for a moment before the log has it.
     fn nobody_keeps_it(&self, why: &str) {
-        soon("the keeper to go", || {
+        soon(&format!("the keeper to go, saying {why:?}"), || {
             let lock = std::fs::File::open(self.data.join("keeper.lock"));
-            holder(&self.data).is_none() && lock.is_ok_and(|lock| lock.try_lock().is_ok())
+            holder(&self.data).is_none()
+                && lock.is_ok_and(|lock| lock.try_lock().is_ok())
+                && self.log().contains(why)
         });
-        assert!(self.log().contains(why), "{}", self.log());
     }
 
     fn log(&self) -> String {
@@ -510,11 +512,9 @@ fn superseded_keepers_give_way_to_the_last_windows(computer: &Computer) {
     });
     window.close();
     computer.answers_on_link(2, Holder::Keeper);
-    assert!(
-        computer.log().contains("a later window's keeper"),
-        "{}",
-        computer.log()
-    );
+    soon("the first keeper to say why it went", || {
+        computer.log().contains("a later window's keeper")
+    });
 }
 
 /// A package manager's update, opened once and closed: the database is the new build's, and an
