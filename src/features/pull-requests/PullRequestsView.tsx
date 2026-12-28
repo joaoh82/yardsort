@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from "react-resizable-panels";
 import type { Project, ProjectPullRequests } from "@/lib/ipc";
+import { inTurns } from "@/lib/rounds";
 import { recall, useProjectsStore } from "@/stores/projects";
 import { untrackPullRequest, usePublishStore } from "@/stores/publish";
 import { usePullRequestsStore } from "@/stores/pullRequests";
@@ -104,7 +105,7 @@ export function PullRequestsView() {
       const { loadProject } = usePublishStore.getState();
       // Someone asked: pull requests elsewhere that were merged or closed are read again too,
       // which the minute's own look leaves for a while.
-      await Promise.all(ids.map((id) => loadProject(id, true, true, true)));
+      await inTurns(ids, (id) => loadProject(id, true, true, true));
     } finally {
       setRefreshing(false);
     }

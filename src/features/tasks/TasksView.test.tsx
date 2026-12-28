@@ -198,6 +198,23 @@ describe("the list", () => {
     expect(core.projectTasks).toHaveBeenCalledWith(alpha.id, true, true);
     expect(core.projectTasks).toHaveBeenCalledWith(beta.id, true, true);
   });
+
+  it("asks about a few projects at a time on Refresh", async () => {
+    const user = show();
+    const many = Array.from({ length: 9 }, (_, n) => ({ ...alpha, id: `p${n}`, name: `p${n}` }));
+    act(() => useProjectsStore.setState({ projects: many }));
+    const waiting: (() => void)[] = [];
+    core.projectTasks.mockImplementation(
+      (id: string) =>
+        new Promise((done) => waiting.push(() => done(answers()[id] ?? answers()[alpha.id]))),
+    );
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(core.projectTasks).toHaveBeenCalledTimes(4);
+    await act(async () => waiting.shift()!());
+    await waitFor(() => expect(core.projectTasks).toHaveBeenCalledTimes(5));
+    while (waiting.length > 0) await act(async () => waiting.shift()!());
+    expect(core.projectTasks).toHaveBeenCalledTimes(9);
+  });
 });
 
 describe("filters", () => {

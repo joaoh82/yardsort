@@ -126,7 +126,8 @@ impl UsageSettings {
 #[serde(default)]
 pub struct TerminalSettings {
     pub limit_memory: bool,
-    /// Of the computer's memory, in percent. Read through [`TerminalSettings::memory_share`].
+    /// Of the computer's memory, in percent. Read through [`TerminalSettings::memory_share`], or
+    /// [`TerminalSettings::percent`] to show it.
     pub memory_percent: u8,
 }
 
@@ -143,13 +144,16 @@ impl TerminalSettings {
     /// Below the first an agent alone may not fit, and above the last nothing is kept for the rest.
     pub const PERCENT: std::ops::RangeInclusive<u8> = 10..=95;
 
-    /// The percentage in force, or `None` for no limit. One outside the range, which only a hand
-    /// can have written, counts as the nearest in it.
+    /// The percentage in force, or `None` for no limit.
     pub fn memory_share(&self) -> Option<u8> {
-        self.limit_memory.then(|| {
-            self.memory_percent
-                .clamp(*Self::PERCENT.start(), *Self::PERCENT.end())
-        })
+        self.limit_memory.then(|| self.percent())
+    }
+
+    /// The percentage while there is a limit. One outside the range, which only a hand can have
+    /// written, counts as the nearest in it.
+    pub fn percent(&self) -> u8 {
+        self.memory_percent
+            .clamp(*Self::PERCENT.start(), *Self::PERCENT.end())
     }
 
     fn is_default(&self) -> bool {
@@ -631,6 +635,9 @@ mod tests {
             read("[terminals]\nmemory_percent = 200").memory_share(),
             Some(95)
         );
+        // What Settings shows, and sends back when the switch is turned: always one it can save.
+        let off = read("[terminals]\nlimit_memory = false\nmemory_percent = 5");
+        assert_eq!((off.memory_share(), off.percent()), (None, 10));
         assert!(!render(&Settings::default()).contains("[terminals]"));
     }
 

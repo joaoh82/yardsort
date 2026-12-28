@@ -93,7 +93,7 @@ pub struct SettingsInfo {
 #[serde(rename_all = "camelCase")]
 pub struct TerminalMemoryDto {
     pub limit: bool,
-    /// Of the computer's memory.
+    /// Of the computer's memory. Always within the two below, whatever the file says.
     pub percent: u8,
     pub min_percent: u8,
     pub max_percent: u8,
@@ -406,7 +406,7 @@ pub(crate) fn settings_info(state: &AppState) -> IpcResult<SettingsInfo> {
             .and_then(crate::daemon::memory_to_share)
             .map(|total| TerminalMemoryDto {
                 limit: settings.terminals.limit_memory,
-                percent: settings.terminals.memory_percent,
+                percent: settings.terminals.percent(),
                 min_percent: *TerminalSettings::PERCENT.start(),
                 max_percent: *TerminalSettings::PERCENT.end(),
                 total_mb: u32::try_from(total >> 20).unwrap_or(u32::MAX),

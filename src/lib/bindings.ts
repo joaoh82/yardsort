@@ -4398,7 +4398,7 @@ export type TerminalLoad = {
 /**  See `yardsort_core::settings::TerminalSettings`. */
 export type TerminalMemoryDto = {
 	limit: boolean,
-	/**  Of the computer's memory. */
+	/**  Of the computer's memory. Always within the two below, whatever the file says. */
 	percent: number,
 	minPercent: number,
 	maxPercent: number,
