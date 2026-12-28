@@ -18,3 +18,11 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# The code that approves a workflow step is hashed 600,000 times on purpose. Unoptimised, that took
+# a third of the core tests' time. Dependencies only: these are never rebuilt while working.
+[profile.dev.package]
+sha2.opt-level = 3
+hmac.opt-level = 3
+digest.opt-level = 3
+block-buffer.opt-level = 3

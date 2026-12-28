@@ -18,8 +18,36 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # What the change can affect, so that the rest runs only that: scripts/ci-changes.mjs says which
+  # paths affect what. If this fails, `check` does not run and the pull request cannot merge.
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # To find the last commit of main that passed.
+      actions: read
+    outputs:
+      rust: ${{ steps.changes.outputs.rust }}
+      web: ${{ steps.changes.outputs.web }}
+      phone: ${{ steps.changes.outputs.phone }}
+      host: ${{ steps.changes.outputs.host }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # A pull request's merge commit and its parents.
+          fetch-depth: 2
+      - id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-changes.mjs
+
+  # The ruleset on main requires these three by name. A matrix skipped as a whole reports a job
+  # called `Check (${{ matrix.os }})` and never those, so the jobs always run and their steps decide.
   check:
     name: Check (${{ matrix.os }})
+    needs: changes
     strategy:
       fail-fast: false
       matrix:
@@ -31,53 +59,76 @@ jobs:
     env:
       # Backtraces keep their line numbers. With full debug info the tests' build takes 11 GB, not 6.6.
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      RUST: ${{ needs.changes.outputs.rust }}
+      WEB: ${{ needs.changes.outputs.web }}
     steps:
       - uses: actions/checkout@v5
 
       # What a Linux runner has free depends on its image, and one ran out building the tests.
-      # Nothing here uses these two. The number printed says how close it is next time.
+      # Nothing here uses these two, but deleting them takes minutes, so only when it is needed.
+      # The number printed says how close it is next time.
       - name: Free disk space
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && env.RUST == 'true'
         run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
           df -h /
+          if [ "$(df --output=avail -BG / | tail -1 | tr -dc 0-9)" -lt 40 ]; then
+            sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+            df -h /
+          fi
 
       - name: Install Linux dependencies
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && env.RUST == 'true'
         # A hung mirror once held a pull request's check for three hours; a healthy run takes
         # about two minutes. The script's worst case is 1050s, inside this limit.
         timeout-minutes: 20
         run: bash .github/apt-install.sh
 
       - uses: oven-sh/setup-bun@v2
+        if: runner.os == 'Linux' || env.WEB == 'true' || env.RUST == 'true'
         with:
           bun-version: 1.4.2
 
       - uses: dtolnay/rust-toolchain@stable
+        if: env.RUST == 'true'
         with:
           components: rustfmt, clippy
 
+      # Saved from main alone, here and below: every pull request reads main's caches, and its own
+      # would push them out of the 10 GB the repository has.
       - uses: Swatinem/rust-cache@v2
+        if: env.RUST == 'true'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - run: bun install --frozen-lockfile
+        if: runner.os == 'Linux' || env.WEB == 'true' || env.RUST == 'true'
 
-      - name: Frontend — format, lint, typecheck, test
-        run: bun run check
+      # The same answer on every system, so one gives it, and for any change: it reads the docs too.
+      - name: Formatting, frontend lint and types
+        if: runner.os == 'Linux'
+        run: bun run format:check && bun run lint && bun run typecheck
+
+      - name: Frontend — test
+        if: env.WEB == 'true'
+        run: bun run test
 
       # `generate_context!` embeds the frontend at compile time, so it has to exist first.
       - name: Build frontend
+        if: env.WEB == 'true' || env.RUST == 'true'
         run: bun run build
 
       - name: Rust — format
+        if: runner.os == 'Linux' && env.RUST == 'true'
         run: cargo fmt --all -- --check
 
       - name: Rust — clippy
+        if: env.RUST == 'true'
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       # The server's PostgreSQL store is tested against a real one. Linux only: the macOS and
       # Windows runners have no containers, and its tests skip the PostgreSQL half there.
       - name: PostgreSQL for the server's tests
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && env.RUST == 'true'
         timeout-minutes: 5
         # The image creates the database itself. It does that on a temporary server that listens
         # only on its socket and then restarts, so readiness is asked over TCP: asked over the
@@ -90,9 +141,45 @@ jobs:
           echo "YARDSORT_REQUIRE_TEST_DATABASE=1" >> "$GITHUB_ENV"
 
       - name: Rust — test
+        if: env.RUST == 'true'
         run: cargo test --workspace
 
-      # After the Rust tests, which build the server's stand-in example that these run against.
+      - name: TypeScript bindings are up to date
+        if: env.RUST == 'true'
+        shell: bash
+        run: git diff --exit-code -- src/lib/bindings.ts
+
+  # On Linux alone: these run on phones, and no phone is involved here. The client's tests and the
+  # app's logic run against a real server and host, the server's `stand-in` example; the app's
+  # screens run under Jest.
+  phone:
+    name: Phone app and protocol client
+    needs: changes
+    if: needs.changes.outputs.phone == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # The tests start it with `cargo run`, and would time out waiting for it to build.
+      - name: Build the stand-in server
+        run: cargo build -p yardsort-server --example stand-in
+
+      # The app links the client's files, which find their own dependencies from the root.
+      - run: bun install --frozen-lockfile
+
       - name: Protocol client — typecheck, test
         working-directory: packages/remote-client
         run: |
@@ -100,7 +187,6 @@ jobs:
           bun run typecheck
           bun test
 
-      # Its logic runs against the same stand-in; its screens run under Jest. No phone is involved.
       - name: Phone app — typecheck, lint, test
         working-directory: apps/mobile
         run: |
@@ -109,15 +195,13 @@ jobs:
           bun run lint
           bun run test
 
-      - name: TypeScript bindings are up to date
-        shell: bash
-        run: git diff --exit-code -- src/lib/bindings.ts
-
   # One whole sign-in against a real ZITADEL, through the server's container image, ending with the
   # image's own `revoke-account` signing the account out (`just server-e2e`). ZITADEL's login pages
   # are not rendered: the tool makes the two API calls they make. Linux: it needs containers.
   server-e2e:
     name: Server end to end
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -132,6 +216,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: server-e2e
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: PostgreSQL and ZITADEL, with the server's app
         timeout-minutes: 10
@@ -148,6 +233,8 @@ jobs:
   # both images for both architectures and publishes them. See docs/guide/headless-host.md.
   host-package:
     name: Host package (${{ matrix.arch }})
+    needs: changes
+    if: needs.changes.outputs.host == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -166,6 +253,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: host-package
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build the tarball
         run: echo "TARBALL=$(scripts/host-package.sh)" >> "$GITHUB_ENV"
@@ -242,8 +330,7 @@ jobs:
           docker logs host
           [ "$code" = 0 ] || { echo "::error::serve exited $code when stopped"; exit 1; }
 
-  # Installers for all three platforms. Only on main (and on demand): these are the slow,
-  # expensive jobs — macOS minutes are billed at 10x on private repos.
+  # Always, whatever changed: it is required by name, takes half a minute, and renders the docs.
   website:
     name: Website
     runs-on: ubuntu-24.04
@@ -262,55 +349,3 @@ jobs:
       # The build renders every page in docs/ and the changelog, so a doc that breaks the site
       # fails here.
       - run: bun run build
-
-  bundle:
-    name: Bundle (${{ matrix.os }})
-    if: github.event_name != 'pull_request'
-    needs: check
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Install Linux dependencies
-        if: runner.os == 'Linux'
-        # A hung mirror once held a pull request's check for three hours; a healthy run takes
-        # about two minutes. The script's worst case is 1050s, inside this limit.
-        timeout-minutes: 20
-        run: bash .github/apt-install.sh
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.2
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: bundle
-
-      - run: bun install --frozen-lockfile
-
-      # Every bundle carries `ys` beside the app; see `src-tauri/src/ys.rs`.
-      - name: Stage the ys sidecar
-        run: bun scripts/sidecar.mjs
-
-      - name: Build installers
-        run: bun tauri build --config src-tauri/tauri.bundle.conf.json
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: yardsort-${{ runner.os }}-${{ github.sha }}
-          if-no-files-found: error
-          retention-days: 14
-          path: |
-            target/release/bundle/appimage/*.AppImage
-            target/release/bundle/deb/*.deb
-            target/release/bundle/rpm/*.rpm
-            target/release/bundle/dmg/*.dmg
-            target/release/bundle/nsis/*.exe
-            target/release/bundle/msi/*.msi
