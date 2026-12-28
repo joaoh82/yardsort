@@ -59,8 +59,9 @@ jobs:
     env:
       # Backtraces keep their line numbers. With full debug info the tests' build takes 11 GB, not 6.6.
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      RUST: ${{ needs.changes.outputs.rust }}
-      WEB: ${{ needs.changes.outputs.web }}
+      # Not `RUST`: the cache's key takes in every variable whose name starts with that.
+      CHECK_RUST: ${{ needs.changes.outputs.rust }}
+      CHECK_WEB: ${{ needs.changes.outputs.web }}
     steps:
       - uses: actions/checkout@v5
 
@@ -68,7 +69,7 @@ jobs:
       # Nothing here uses these two, but deleting them takes minutes, so only when it is needed.
       # The number printed says how close it is next time.
       - name: Free disk space
-        if: runner.os == 'Linux' && env.RUST == 'true'
+        if: runner.os == 'Linux' && env.CHECK_RUST == 'true'
         run: |
           df -h /
           if [ "$(df --output=avail -BG / | tail -1 | tr -dc 0-9)" -lt 40 ]; then
@@ -77,31 +78,31 @@ jobs:
           fi
 
       - name: Install Linux dependencies
-        if: runner.os == 'Linux' && env.RUST == 'true'
+        if: runner.os == 'Linux' && env.CHECK_RUST == 'true'
         # A hung mirror once held a pull request's check for three hours; a healthy run takes
         # about two minutes. The script's worst case is 1050s, inside this limit.
         timeout-minutes: 20
         run: bash .github/apt-install.sh
 
       - uses: oven-sh/setup-bun@v2
-        if: runner.os == 'Linux' || env.WEB == 'true' || env.RUST == 'true'
+        if: runner.os == 'Linux' || env.CHECK_WEB == 'true' || env.CHECK_RUST == 'true'
         with:
           bun-version: 1.4.2
 
       - uses: dtolnay/rust-toolchain@stable
-        if: env.RUST == 'true'
+        if: env.CHECK_RUST == 'true'
         with:
           components: rustfmt, clippy
 
       # Saved from main alone, here and below: every pull request reads main's caches, and its own
       # would push them out of the 10 GB the repository has.
       - uses: Swatinem/rust-cache@v2
-        if: env.RUST == 'true'
+        if: env.CHECK_RUST == 'true'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - run: bun install --frozen-lockfile
-        if: runner.os == 'Linux' || env.WEB == 'true' || env.RUST == 'true'
+        if: runner.os == 'Linux' || env.CHECK_WEB == 'true' || env.CHECK_RUST == 'true'
 
       # The same answer on every system, so one gives it, and for any change: it reads the docs too.
       - name: Formatting, frontend lint and types
@@ -109,26 +110,26 @@ jobs:
         run: bun run format:check && bun run lint && bun run typecheck
 
       - name: Frontend — test
-        if: env.WEB == 'true'
+        if: env.CHECK_WEB == 'true'
         run: bun run test
 
       # `generate_context!` embeds the frontend at compile time, so it has to exist first.
       - name: Build frontend
-        if: env.WEB == 'true' || env.RUST == 'true'
+        if: env.CHECK_WEB == 'true' || env.CHECK_RUST == 'true'
         run: bun run build
 
       - name: Rust — format
-        if: runner.os == 'Linux' && env.RUST == 'true'
+        if: runner.os == 'Linux' && env.CHECK_RUST == 'true'
         run: cargo fmt --all -- --check
 
       - name: Rust — clippy
-        if: env.RUST == 'true'
+        if: env.CHECK_RUST == 'true'
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       # The server's PostgreSQL store is tested against a real one. Linux only: the macOS and
       # Windows runners have no containers, and its tests skip the PostgreSQL half there.
       - name: PostgreSQL for the server's tests
-        if: runner.os == 'Linux' && env.RUST == 'true'
+        if: runner.os == 'Linux' && env.CHECK_RUST == 'true'
         timeout-minutes: 5
         # The image creates the database itself. It does that on a temporary server that listens
         # only on its socket and then restarts, so readiness is asked over TCP: asked over the
@@ -141,11 +142,11 @@ jobs:
           echo "YARDSORT_REQUIRE_TEST_DATABASE=1" >> "$GITHUB_ENV"
 
       - name: Rust — test
-        if: env.RUST == 'true'
+        if: env.CHECK_RUST == 'true'
         run: cargo test --workspace
 
       - name: TypeScript bindings are up to date
-        if: env.RUST == 'true'
+        if: env.CHECK_RUST == 'true'
         shell: bash
         run: git diff --exit-code -- src/lib/bindings.ts
 
