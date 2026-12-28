@@ -204,9 +204,9 @@ ci:
 ci-watch:
     gh run watch "$(gh run list --limit 1 --json databaseId -q '.[0].databaseId')" --exit-status
 
-# Download installers from the latest successful CI run on main into ./artifacts
+# Download the latest nightly installers of main into ./artifacts. `gh workflow run installers.yml` builds them now.
 ci-artifacts:
-    gh run download "$(gh run list --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId')" --dir artifacts
+    gh run download --pattern "yardsort-*-$(gh run list --workflow installers.yml --branch main --status success --limit 1 --json headSha -q '.[0].headSha')" --dir artifacts
 
 # Run the website (website/) with hot reload
 site-dev:

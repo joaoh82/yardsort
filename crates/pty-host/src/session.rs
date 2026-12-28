@@ -174,6 +174,7 @@ impl Session {
                     program: plan.program.clone(),
                     reason: e.to_string(),
                 })?;
+        crate::priority::lower(child.as_ref());
         // Keep no handle to the slave side, or we would never see end-of-file.
         drop(pair.slave);
 

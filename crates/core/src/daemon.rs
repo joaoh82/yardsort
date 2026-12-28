@@ -18,6 +18,8 @@ use pty_ipc::{DaemonClient, Endpoint, ServeOptions, IDLE_GRACE};
 use serde::Serialize;
 use specta::Type;
 
+use crate::settings::TerminalSettings;
+
 /// Makes this executable *be* the daemon. See [`run_daemon_and_exit_if_asked`].
 const DAEMON_FLAG: &str = "--yardsort-daemon";
 
@@ -85,11 +87,65 @@ pub struct Connected {
     pub status: DaemonStatus,
 }
 
-/// Find the daemon for `data_dir`, starting one if there is none, and connect to it.
+/// What became of [`share_out`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Share {
+    Set,
+    /// Their programs hold more memory than the ceiling now, and setting it would end some of them.
+    /// Everything else was set.
+    InUse,
+    /// The terminals have no scope of their own: not Linux, no systemd, or a service somebody
+    /// wrote. Nothing limits them.
+    NoScope,
+    /// systemd would not.
+    Refused,
+}
+
+/// Set what the terminals of the daemon `pid` may use of this computer: less of the processor than
+/// other applications while both want it, and no more memory together than `settings` allow.
+pub fn share_out(pid: u32, settings: &TerminalSettings) -> Share {
+    #[cfg(target_os = "linux")]
+    return crate::own_scope::share_out(pid, settings);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (pid, settings);
+        Share::NoScope
+    }
+}
+
+/// This computer's memory in bytes, when [`share_out`] can limit how much of it the terminals of the
+/// daemon `pid` use.
+pub fn memory_to_share(pid: u32) -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    return crate::own_scope::memory_to_share(pid);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = pid;
+        None
+    }
+}
+
+/// Find the daemon for `data_dir`, starting one if there is none, and connect to it. Its terminals
+/// get their share of the computer from `terminals`, whoever started it.
 ///
 /// `YARDSORT_NO_DAEMON` keeps the host in this process instead — for debugging, and so the tests
 /// do not each need a second process.
-pub fn connect(data_dir: &Path, events: EventSink) -> Connected {
+pub fn connect(data_dir: &Path, terminals: &TerminalSettings, events: EventSink) -> Connected {
+    let connected = connect_to_any(data_dir, events);
+    if let Some(pid) = connected.status.pid {
+        match share_out(pid, terminals) {
+            Share::Set | Share::NoScope => {}
+            Share::InUse => eprintln!(
+                "the terminals use more memory than their limit now, so it is not set until \
+                 Yardsort next starts"
+            ),
+            Share::Refused => eprintln!("systemd would not limit what the terminals use"),
+        }
+    }
+    connected
+}
+
+fn connect_to_any(data_dir: &Path, events: EventSink) -> Connected {
     let endpoints = Endpoint::all_for_data_dir(data_dir);
     let endpoint = endpoints[0].clone();
     let log_path = data_dir.join("daemon.log");

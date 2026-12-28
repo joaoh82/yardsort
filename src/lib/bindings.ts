@@ -87,6 +87,11 @@ export const commands = {
 	 *  are rewritten now when its folder exists; a running one reads them the next time it starts.
 	 */
 	settingsSaveFloorManager: (level: FloorManagerLevel_Deserialize) => typedError<SettingsInfo_Serialize, IpcError>(__TAURI_INVOKE("settings_save_floor_manager", { level })),
+	/**
+	 *  The memory the terminals' programs may use together. Set at once, for agents at work too, unless
+	 *  they hold more than that now: it would end some of them.
+	 */
+	settingsSaveTerminalMemory: (limit: boolean, percent: number) => typedError<SettingsInfo_Serialize, IpcError>(__TAURI_INVOKE("settings_save_terminal_memory", { limit, percent })),
 	projectBranches: (projectId: string) => typedError<BranchList, IpcError>(__TAURI_INVOKE("project_branches", { projectId })),
 	/**
 	 *  The core loop: make a worktree — on a new branch, or for an existing one — and start a harness in it with the user's
@@ -4035,6 +4040,11 @@ export type SettingsInfo_Deserialize = {
 	runsWhenClosed: boolean,
 	/**  They do, something here fires by itself, and the person has not been told yet. */
 	runsWhenClosedUntold: boolean,
+	/**
+	 *  The memory the terminals' programs may use together. `None` where nothing can limit it: only
+	 *  Linux can, with the terminals in a systemd scope of their own.
+	 */
+	terminalMemory: TerminalMemoryDto | null,
 };
 
 export type SettingsInfo_Serialize = {
@@ -4065,6 +4075,11 @@ export type SettingsInfo_Serialize = {
 	runsWhenClosed: boolean,
 	/**  They do, something here fires by itself, and the person has not been told yet. */
 	runsWhenClosedUntold: boolean,
+	/**
+	 *  The memory the terminals' programs may use together. `None` where nothing can limit it: only
+	 *  Linux can, with the terminals in a systemd scope of their own.
+	 */
+	terminalMemory: TerminalMemoryDto | null,
 };
 
 /**  Where a workflow came from. */
@@ -4378,6 +4393,17 @@ export type TerminalLoad = {
 	/**  Set for a project's run command. */
 	run: boolean,
 	load: Load,
+};
+
+/**  See `yardsort_core::settings::TerminalSettings`. */
+export type TerminalMemoryDto = {
+	limit: boolean,
+	/**  Of the computer's memory. Always within the two below, whatever the file says. */
+	percent: number,
+	minPercent: number,
+	maxPercent: number,
+	/**  The computer's memory, in MiB. */
+	totalMb: number,
 };
 
 /**

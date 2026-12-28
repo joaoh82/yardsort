@@ -15,6 +15,7 @@ const core = vi.hoisted(() => ({
   settingsSaveGeneral: vi.fn(),
   settingsSaveRunsWhenClosed: vi.fn(),
   settingsSaveFloorManager: vi.fn(),
+  settingsSaveTerminalMemory: vi.fn(),
   settingsSaveActivity: vi.fn(),
   activityDiagnostics: vi.fn(),
   activityClear: vi.fn(),
@@ -89,6 +90,7 @@ const settings: SettingsInfo = {
   approvalCodeInNotification: true,
   runsWhenClosed: true,
   runsWhenClosedUntold: false,
+  terminalMemory: null,
   workspaces: { worktreeRoot: null, branchPrefix: "ys" },
   defaultWorktreeRoot: "/home/me/yardsort",
   worktreeRootOverride: null,
@@ -506,6 +508,79 @@ describe("Settings", () => {
     expect(core.settingsSaveRunsWhenClosed).toHaveBeenLastCalledWith(false);
     expect(runs).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  describe("the memory limit", () => {
+    const memory = {
+      limit: true,
+      percent: 75,
+      minPercent: 10,
+      maxPercent: 95,
+      totalMb: 64 * 1024,
+    };
+    const openGeneral = async (terminalMemory: SettingsInfo["terminalMemory"]) => {
+      core.settingsGet.mockResolvedValue({ ...settings, terminalMemory });
+      core.settingsSaveTerminalMemory.mockImplementation(
+        async (limit: boolean, percent: number) => ({
+          ...settings,
+          terminalMemory: { ...memory, limit, percent },
+        }),
+      );
+      const { user } = await openSettings();
+      await user.click(screen.getByRole("tab", { name: "General" }));
+      await screen.findByLabelText("Editor command");
+      return user;
+    };
+    const theSwitch = () => screen.queryByRole("switch", { name: /Limit the memory/ });
+
+    it("is not offered where nothing can limit it", async () => {
+      await openGeneral(null);
+      expect(theSwitch()).toBeNull();
+    });
+
+    it("is set at once, and says how much memory that is", async () => {
+      const user = await openGeneral(memory);
+      expect(screen.getByText("48 GB of 64 GB.")).toBeInTheDocument();
+      const percent = screen.getByLabelText(/in percent of this computer/);
+      const set = screen.getByRole("button", { name: "Set limit" });
+      expect(set).toBeDisabled();
+
+      await user.clear(percent);
+      await user.type(percent, "5");
+      expect(screen.getByRole("alert")).toHaveTextContent("between 10 and 95");
+      expect(set).toBeDisabled();
+
+      await user.type(percent, "0{Enter}");
+      expect(core.settingsSaveTerminalMemory).toHaveBeenCalledExactlyOnceWith(true, 50);
+      expect(core.settingsSaveGeneral).not.toHaveBeenCalled();
+      expect(await screen.findByText("32 GB of 64 GB.")).toBeInTheDocument();
+    });
+
+    it("is turned off on its own", async () => {
+      const user = await openGeneral(memory);
+      await user.click(theSwitch()!);
+      expect(core.settingsSaveTerminalMemory).toHaveBeenCalledExactlyOnceWith(false, 75);
+      expect(theSwitch()).not.toBeChecked();
+      expect(screen.queryByLabelText(/in percent of this computer/)).toBeNull();
+    });
+
+    it("says when it waits because the agents use more now, and shows what was saved", async () => {
+      const user = await openGeneral(memory);
+      core.settingsSaveTerminalMemory.mockRejectedValue({
+        code: "x",
+        message: "Not in effect yet",
+      });
+      core.settingsGet.mockResolvedValue({
+        ...settings,
+        terminalMemory: { ...memory, percent: 20 },
+      });
+      const percent = screen.getByLabelText(/in percent of this computer/);
+      await user.clear(percent);
+      await user.type(percent, "20");
+      await user.click(screen.getByRole("button", { name: "Set limit" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Not in effect yet");
+      expect(screen.getByRole("button", { name: "Set limit" })).toBeDisabled();
+    });
   });
 
   it("saves the Floor Manager permission as soon as it is chosen", async () => {

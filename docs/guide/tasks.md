@@ -250,9 +250,9 @@ still offered, so it can be taken off.
 ## How often GitHub is asked
 
 Once for each project when Yardsort starts, so the sidebar's number is there. After that, only
-while the Tasks view is open: when you open it, when the window comes back into focus, every
-minute, on **Refresh**, and after anything you do to a task. With the view closed nothing is asked, so the number in the sidebar
-is as of the last time you looked.
+while the Tasks view is open: when you open it, when the window comes back into focus (at most
+every half minute), every minute, on **Refresh**, and after anything you do to a task. Projects are asked about four at a time.
+With the view closed nothing is asked, so the number in the sidebar is as of the last time you looked.
 
 ## When something is missing
 

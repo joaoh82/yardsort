@@ -101,8 +101,8 @@ and `yardsort-host-<version>-linux-aarch64.tar.gz`: `yardsort-host`, `ys`, the s
 a README, made by `scripts/host-package.sh`. Its own job builds each on Ubuntu 22.04, the oldest
 runner there is, on that architecture's own runner, so the glibc it needs is 22.04's. The job runs
 both programs with an empty environment before attaching the tarball, and the release is published
-only once both are attached. Pull requests build the same tarballs, and both container images, in CI's
-**Host package** job.
+only once both are attached. Pull requests that can
+affect them build the same tarballs, and both container images, in CI's **Host package** job.
 
 **Its container images** go to the GitHub Container Registry, since a release cannot carry them:
 `ghcr.io/joaoh82/yardsort-host`, the slim one (`crates/host/Dockerfile`), and

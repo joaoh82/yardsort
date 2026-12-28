@@ -114,6 +114,7 @@ fn ipc_builder() -> Builder<tauri::Wry> {
             workspaces::commands::settings_save_general,
             workspaces::commands::settings_save_runs_when_closed,
             workspaces::commands::settings_save_floor_manager,
+            workspaces::commands::settings_save_terminal_memory,
             workspaces::commands::project_branches,
             workspaces::commands::workspace_create,
             workspaces::commands::workspace_delete,
@@ -589,6 +590,7 @@ fn start(app: &mut tauri::App, drives: bool) -> Result<(), Box<dyn std::error::E
     let hearing = heard.clone();
     let connected = daemon::connect(
         &data_dir,
+        &settings.get().terminals,
         std::sync::Arc::new(move |event| {
             // Settle the record first, so a client reacting to the event reads the truth.
             let mut ended = None;

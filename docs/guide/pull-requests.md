@@ -317,7 +317,8 @@ shell tab to the fork's URL and branch.
 - **When Yardsort starts**, every open pull request is read once, so the count is right and the
   view opens with rows in it.
 - **While the view is open**: when you open it, when you come back to the window, once a minute,
-  on **Refresh**, and after anything you do to a pull request.
+  on **Refresh**, and after anything you do to a pull request. Projects are asked about four at a time.
+  Coming back within half a minute of the last time waits until the half minute is over.
 - **While it is closed**, only the newest fifty per project are read, as they always have been
   for the workspace badges — plus, one at a time, any older open pull request a workspace shows,
   so its badge does not stay as it was when Yardsort started.

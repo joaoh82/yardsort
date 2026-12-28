@@ -3,6 +3,7 @@ import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from "react-re
 import { separator, useNarrowerThan } from "@/features/pull-requests/layout";
 import { Link, Notice } from "@/features/pull-requests/PullRequestsView";
 import type { Project, ProjectTasks } from "@/lib/ipc";
+import { inTurns } from "@/lib/rounds";
 import { recall, useProjectsStore } from "@/stores/projects";
 import { useTasksStore } from "@/stores/tasks";
 import {
@@ -134,7 +135,7 @@ export function TasksView() {
     setRefreshing(true);
     try {
       const { loadProject } = useTasksStore.getState();
-      await Promise.all(ids.map((id) => loadProject(id, true, closedWanted)));
+      await inTurns(ids, (id) => loadProject(id, true, closedWanted));
     } finally {
       setRefreshing(false);
     }

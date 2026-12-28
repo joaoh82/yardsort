@@ -72,6 +72,9 @@ stops copying in Yardsort's text fields:
 o.window("yardsort", { tag = "+terminal" })
 ```
 
+**Links open in your browser**, whether the address is written out or an agent put it behind other
+text. Hover over one to see where it goes. Only `http://` and `https://` links open.
+
 A plain click belongs to the program too. See [Keyboard shortcuts](shortcuts.md) for why.
 
 ### Typing to an agent
@@ -276,6 +279,29 @@ Yardsort has [work to do in the background](#workflows-schedules-and-triggers-wh
 There is one
 per profile (see `YARDSORT_DATA_DIR` in [Settings](settings.md#environment-variables)), and the
 status bar shows its process id.
+
+### What agents may use of your computer
+
+An agent's build can start a compiler for every core, and several agents build at once. Two things keep
+that from slowing everything else:
+
+- **The processor.** Programs in terminals give way to your other applications when both want it, on Linux,
+  macOS and Windows. When nothing else does, a build has every core and takes as long as before. Smoke
+  tests' commands do not run in a terminal, and are not lowered.
+- **Memory, on Linux.** All terminals together may use 75% of the computer's memory, and swap worth another
+  10%. At the limit Linux ends one program, usually the largest, such as a compiler or a linker, and
+  everything else goes on: the agent sees its build fail and can try again. What Linux keeps of files it has
+  read counts too, but is given back before any program is ended. Files in a `/tmp` that is kept in memory
+  count and are not.
+
+Change the memory limit in **Settings → General**, or turn it off there. It is in force at once, for agents
+already at work too, unless they use more than the new limit at that moment: Yardsort then says so, ends
+nothing, and sets it the next time it starts. It is kept as `memory_percent` (10 to 95) and `limit_memory`
+under `[terminals]` in `settings.toml`.
+
+The memory limit needs the scope described below, and the switch only shows where there is one. Terminals
+under `yardsort-host`'s own service, or inside Yardsort with `YARDSORT_NO_DAEMON=1`, have none:
+[a line in the service file](headless-host.md#as-a-service) limits those.
 
 **If Linux runs out of memory** and ends a program in one of your terminals, such as a large build, only
 that program stops. On a desktop that starts its applications through systemd, as most do, Yardsort

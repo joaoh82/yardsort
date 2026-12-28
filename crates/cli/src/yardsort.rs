@@ -136,7 +136,7 @@ impl Yardsort {
     /// Attach to this profile's daemon, starting one if there is none.
     pub fn daemon_or_start(&self) -> daemon::Connected {
         self.drain_spool();
-        daemon::connect(&self.data_dir, Arc::new(|_| {}))
+        daemon::connect(&self.data_dir, &self.settings.terminals, Arc::new(|_| {}))
     }
 
     /// Find a project by id, or by name if that is unambiguous.

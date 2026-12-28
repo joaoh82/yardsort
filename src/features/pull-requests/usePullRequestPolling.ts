@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { hasCore, ipc } from "@/lib/ipc";
+import { goRound, inTurns } from "@/lib/rounds";
 import { useProjectsStore } from "@/stores/projects";
 import { usePublishStore } from "@/stores/publish";
 
@@ -14,8 +15,9 @@ const POLL_MS = 60_000;
  * Keep every project's pull requests loaded, so each workspace row can show its own and the
  * Pull requests view has its list.
  *
- * One request per project rather than one per workspace — see `crate::publish`. Coming back to
- * the window asks again, because that is when something has usually moved.
+ * One request per project rather than one per workspace — see `crate::publish` — and a few
+ * projects at a time, the one on screen first. Coming back to the window asks again, because that
+ * is when something has usually moved, unless a round has only just ended: see `goRound`.
  *
  * *Every* open pull request is read once at the start, so the sidebar's count is right and the
  * view opens with rows in it, and after that only while the view is showing: on a busy
@@ -35,16 +37,22 @@ export function usePullRequestPolling() {
 
   useEffect(() => {
     if (!hasCore() || ids === "") return;
-    const load = (refresh: boolean, full: boolean) => {
-      for (const id of ids.split(" ")) {
-        void usePublishStore.getState().loadProject(id, refresh, full);
-      }
-    };
     const looking = () => useProjectsStore.getState().pullRequestsOpen;
-    load(false, true);
-    const onFocus = () => load(true, looking());
-    window.addEventListener("focus", onFocus);
-    const timer = window.setInterval(() => load(true, looking()), POLL_MS);
+    const stop = goRound({
+      everyMs: POLL_MS,
+      first: (stopped) =>
+        inTurns(
+          shownFirst(ids),
+          (id) => usePublishStore.getState().loadProject(id, false, true),
+          stopped,
+        ),
+      again: (stopped) =>
+        inTurns(
+          shownFirst(ids),
+          (id) => usePublishStore.getState().loadProject(id, true, looking()),
+          stopped,
+        ),
+    });
     // An agent opened a pull request elsewhere and its workspace follows it now: show it at
     // once. The core reads one it has not seen yet whatever `refresh` says.
     const unlisten = ipc.onTrackedPullRequestsChanged((projectIds) => {
@@ -53,15 +61,32 @@ export function usePullRequestPolling() {
       }
     });
     return () => {
-      window.removeEventListener("focus", onFocus);
-      window.clearInterval(timer);
-      void unlisten.then((stop) => stop());
+      stop();
+      void unlisten.then((unlistenNow) => unlistenNow());
     };
   }, [ids]);
 
   // Opening the view asks for the whole list, unless the core's copy is still fresh.
   useEffect(() => {
     if (!viewing || !hasCore() || ids === "") return;
-    for (const id of ids.split(" ")) void usePublishStore.getState().loadProject(id, false, true);
+    let closed = false;
+    void inTurns(
+      shownFirst(ids),
+      (id) => usePublishStore.getState().loadProject(id, false, true),
+      () => closed,
+    );
+    return () => {
+      closed = true;
+    };
   }, [viewing, ids]);
+}
+
+/** The projects, with the selected workspace's in front: its badge is the one being looked at. */
+function shownFirst(ids: string): string[] {
+  const { projects, selectedWorkspaceId } = useProjectsStore.getState();
+  const shown = projects.find((project) =>
+    project.workspaces.some((workspace) => workspace.id === selectedWorkspaceId),
+  )?.id;
+  const all = ids.split(" ");
+  return shown && all.includes(shown) ? [shown, ...all.filter((id) => id !== shown)] : all;
 }

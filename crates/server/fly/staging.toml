@@ -3,7 +3,8 @@
 #
 #   fly deploy . --config crates/server/fly/staging.toml --dockerfile crates/server/Dockerfile
 #
-# Only settings that are not secret live here. The client secret and DATABASE_URL are Fly secrets
+# Only settings that are not secret live here. The client secret, DATABASE_URL and the two tokens
+# for the managed service (YARDSORT_ENTITLEMENTS_TOKEN, YARDSORT_OPERATOR_TOKEN) are Fly secrets
 # (`fly secrets list -a yardsort-remote-staging` shows their names, never their values).
 
 app = "yardsort-remote-staging"
@@ -23,6 +24,10 @@ kill_timeout = "10s"
   # link, named by FLY_MACHINE_ID, which Fly sets. With it the app can run on more than one
   # Machine (docs/design/27-remote-r2.md §12).
   YARDSORT_ROUTING = "fly-replay"
+  # The managed service's plans (docs/design/46-remote-r7.md, slice 9): asked before another
+  # device, a connection to a host or more synced data. Its token is a Fly secret, as is
+  # YARDSORT_OPERATOR_TOKEN, which the same service presents to the operator endpoint.
+  YARDSORT_ENTITLEMENTS_URL = "https://yardsort-cloud-staging.fly.dev/v1/entitlements"
 
 [http_service]
   internal_port = 8080

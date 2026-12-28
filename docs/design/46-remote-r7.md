@@ -444,6 +444,12 @@ sign-in limit. Slice 9 itself is being
 designed in `yardsort-cloud`: Stripe, a Free and a Pro plan, sign-up open once Free's limits are
 enforced.
 
+**Staging asks it** (2026-12-26): `yardsort-cloud` runs on staging as its own Fly app, and
+staging's server sets `YARDSORT_ENTITLEMENTS_URL` to it (`crates/server/fly/staging.toml`), with
+`YARDSORT_ENTITLEMENTS_TOKEN` and `YARDSORT_OPERATOR_TOKEN` as Fly secrets. So staging enforces the
+Free plan's limits from then on, and its account page signs people in against staging's ZITADEL.
+Production is unchanged.
+
 **What it does not do yet.** Nothing reads the counters but the command and the export: slice 9's
 service decides from its own view, and asks for the counts the server sends. No client shows a
 plan, a quota or usage; each shows the refusal's words where it happens. The desktop's, the
