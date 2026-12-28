@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 
+use tokio_postgres::error::SqlState;
 use yardsort_server::postgres::PgRecords;
 
 pub const URL_VAR: &str = "YARDSORT_TEST_DATABASE_URL";
@@ -72,7 +73,7 @@ impl TestDatabase {
     }
 
     pub async fn drop(self) {
-        admin(&self.url, &format!("DROP SCHEMA {} CASCADE", self.schema)).await;
+        drop_schema(&self.url, &self.schema).await;
     }
 
     /// A copy of every row in it, in a schema of its own migrated the same way: the backup a
@@ -113,14 +114,33 @@ impl TestDatabase {
 
 impl EmptySchema {
     pub async fn drop(self) {
-        admin(&self.url, &format!("DROP SCHEMA {} CASCADE", self.schema)).await;
+        drop_schema(&self.url, &self.schema).await;
     }
 }
 
 async fn admin(url: &str, sql: &str) {
+    let client = connect(url).await;
+    client.batch_execute(sql).await.expect(sql);
+}
+
+/// The test's own server may still be at a query, and hold a table this wants while it waits for
+/// one this has. PostgreSQL ends one of the two, and when that is this one it is asked again.
+async fn drop_schema(url: &str, schema: &str) {
+    let client = connect(url).await;
+    let sql = format!("DROP SCHEMA {schema} CASCADE");
+    for _ in 0..5 {
+        match client.batch_execute(&sql).await {
+            Err(error) if error.code() == Some(&SqlState::T_R_DEADLOCK_DETECTED) => {}
+            done => return done.expect(&sql),
+        }
+    }
+    panic!("{sql}: a deadlock each time");
+}
+
+async fn connect(url: &str) -> tokio_postgres::Client {
     let (client, connection) = tokio_postgres::connect(url, tokio_postgres::NoTls)
         .await
         .expect("connecting to the test database");
     tokio::spawn(connection);
-    client.batch_execute(sql).await.expect(sql);
+    client
 }
