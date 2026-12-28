@@ -18,6 +18,7 @@ use crate::terminal::{spawn_in_workspace, HarnessRequest, Launch};
 use crate::triggers::commands::PresetPick;
 use yardsort_core::instructions::{self, StandingInstruction, StandingInstructionInfo};
 use yardsort_core::models::{self, HarnessModels};
+use yardsort_core::settings::TerminalSettings;
 use yardsort_core::workspaces::naming;
 
 /// A harness definition plus whether its command can be found on this machine.
@@ -82,6 +83,22 @@ pub struct SettingsInfo {
     pub runs_when_closed: bool,
     /// They do, something here fires by itself, and the person has not been told yet.
     pub runs_when_closed_untold: bool,
+    /// The memory the terminals' programs may use together. `None` where nothing can limit it: only
+    /// Linux can, with the terminals in a systemd scope of their own.
+    pub terminal_memory: Option<TerminalMemoryDto>,
+}
+
+/// See `yardsort_core::settings::TerminalSettings`.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalMemoryDto {
+    pub limit: bool,
+    /// Of the computer's memory.
+    pub percent: u8,
+    pub min_percent: u8,
+    pub max_percent: u8,
+    /// The computer's memory, in MiB.
+    pub total_mb: u32,
 }
 
 /// The activity switches, as Settings → General shows them. See `crate::activity`.
@@ -383,6 +400,17 @@ pub(crate) fn settings_info(state: &AppState) -> IpcResult<SettingsInfo> {
         runs_when_closed_untold: settings.general.run_when_closed.is_none()
             && remote_host::keeper::possible()
             && state.store.fires_by_itself()?,
+        terminal_memory: state
+            .daemon
+            .pid
+            .and_then(crate::daemon::memory_to_share)
+            .map(|total| TerminalMemoryDto {
+                limit: settings.terminals.limit_memory,
+                percent: settings.terminals.memory_percent,
+                min_percent: *TerminalSettings::PERCENT.start(),
+                max_percent: *TerminalSettings::PERCENT.end(),
+                total_mb: u32::try_from(total >> 20).unwrap_or(u32::MAX),
+            }),
         editor_command: settings.general.editor_command,
         workspaces: WorkspaceSettingsDto {
             worktree_root: workspaces.worktree_root,
@@ -751,6 +779,57 @@ pub async fn settings_save_runs_when_closed(app: AppHandle, on: bool) -> IpcResu
     .await?;
     crate::keeper::settle(&settled);
     Ok(info)
+}
+
+/// The memory the terminals' programs may use together. Set at once, for agents at work too, unless
+/// they hold more than that now: it would end some of them.
+#[tauri::command]
+#[specta::specta]
+pub async fn settings_save_terminal_memory(
+    app: AppHandle,
+    limit: bool,
+    percent: u8,
+) -> IpcResult<SettingsInfo> {
+    use crate::daemon::Share;
+    blocking(app, move |state| {
+        let range = TerminalSettings::PERCENT;
+        if !range.contains(&percent) {
+            return Err(IpcError::new(
+                "invalid_settings",
+                format!(
+                    "The limit has to be between {} and {} percent.",
+                    range.start(),
+                    range.end()
+                ),
+            ));
+        }
+        let settings = state
+            .settings
+            .update(|settings| {
+                settings.terminals.limit_memory = limit;
+                settings.terminals.memory_percent = percent;
+            })
+            .map_err(save_failed)?;
+        let share = state
+            .daemon
+            .pid
+            .map(|pid| crate::daemon::share_out(pid, &settings.terminals));
+        match share {
+            Some(Share::InUse) => Err(IpcError::new(
+                "terminal_memory_in_use",
+                "Saved, but not in effect yet: the programs in your terminals use more than that \
+                 now, and some of them would be ended. It takes effect the next time Yardsort \
+                 starts and they use less.",
+            )),
+            Some(Share::Refused) => Err(IpcError::new(
+                "terminal_memory_refused",
+                "Saved, but systemd would not set it now. Yardsort tries again the next time it \
+                 starts.",
+            )),
+            Some(Share::Set | Share::NoScope) | None => settings_info(state),
+        }
+    })
+    .await
 }
 
 /// The Floor Manager's permission. The next `ys` command it runs follows this. Its instructions

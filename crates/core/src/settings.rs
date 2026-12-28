@@ -28,6 +28,9 @@ pub struct Settings {
     pub activity: ActivitySettings,
     #[serde(skip_serializing_if = "UsageSettings::is_default")]
     pub usage: UsageSettings,
+    /// What the programs in terminals may use of this computer. See [`TerminalSettings`].
+    #[serde(skip_serializing_if = "TerminalSettings::is_default")]
+    pub terminals: TerminalSettings,
     #[serde(skip_serializing_if = "RemoteSettings::is_default")]
     pub remote: RemoteSettings,
     /// The host dashboard: a web page this computer serves to itself. See [`DashboardSettings`].
@@ -112,6 +115,43 @@ impl Default for UsageSettings {
 }
 
 impl UsageSettings {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// The memory every terminal's programs may use together, agents and their builds. Linux only, and
+/// only where systemd keeps the terminals in a scope of their own: see [`crate::daemon::share_out`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TerminalSettings {
+    pub limit_memory: bool,
+    /// Of the computer's memory, in percent. Read through [`TerminalSettings::memory_share`].
+    pub memory_percent: u8,
+}
+
+impl Default for TerminalSettings {
+    fn default() -> Self {
+        Self {
+            limit_memory: true,
+            memory_percent: 75,
+        }
+    }
+}
+
+impl TerminalSettings {
+    /// Below the first an agent alone may not fit, and above the last nothing is kept for the rest.
+    pub const PERCENT: std::ops::RangeInclusive<u8> = 10..=95;
+
+    /// The percentage in force, or `None` for no limit. One outside the range, which only a hand
+    /// can have written, counts as the nearest in it.
+    pub fn memory_share(&self) -> Option<u8> {
+        self.limit_memory.then(|| {
+            self.memory_percent
+                .clamp(*Self::PERCENT.start(), *Self::PERCENT.end())
+        })
+    }
+
     fn is_default(&self) -> bool {
         *self == Self::default()
     }
@@ -568,6 +608,30 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config").join("settings.toml");
         (dir, path)
+    }
+
+    #[test]
+    fn terminals_have_a_ceiling_unless_it_is_turned_off() {
+        let read = |text: &str| toml::from_str::<Settings>(text).unwrap().terminals;
+        assert_eq!(read("").memory_share(), Some(75));
+        assert_eq!(
+            read("[terminals]\nmemory_percent = 50").memory_share(),
+            Some(50)
+        );
+        assert_eq!(
+            read("[terminals]\nlimit_memory = false").memory_share(),
+            None
+        );
+        // Only a hand writes these.
+        assert_eq!(
+            read("[terminals]\nmemory_percent = 0").memory_share(),
+            Some(10)
+        );
+        assert_eq!(
+            read("[terminals]\nmemory_percent = 200").memory_share(),
+            Some(95)
+        );
+        assert!(!render(&Settings::default()).contains("[terminals]"));
     }
 
     #[test]

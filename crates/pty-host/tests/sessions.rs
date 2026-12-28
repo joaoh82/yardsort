@@ -1331,3 +1331,64 @@ fn a_terminal_answering_a_query_does_not_take_control() {
     host.kill(&session.id).unwrap();
     wait_for_exit(&host, &events, &session.id);
 }
+
+/// A build an agent starts must not slow everything else: what runs in a terminal gives way.
+#[cfg(unix)]
+#[test]
+fn programs_in_terminals_run_below_the_rest_of_the_computer() {
+    // Safety: takes plain numbers.
+    let nice = |pid: u32| unsafe { libc::getpriority(libc::PRIO_PROCESS, pid as _) };
+    let ours = nice(std::process::id());
+    // These tests may themselves run in a terminal of Yardsort's, or lower still.
+    let lowered = ours.max(10);
+    let (host, _events) = host();
+    let session = host.spawn(shell("sleep 1; sleep 30 & wait")).unwrap();
+    let pid = session.pid.unwrap();
+    assert_eq!(nice(pid), lowered);
+    assert_eq!(nice(std::process::id()), ours, "the host itself does not");
+    // What it starts later inherits it.
+    let deadline = std::time::Instant::now() + TIMEOUT;
+    let child = loop {
+        let found = std::process::Command::new("ps")
+            .args(["-A", "-o", "pid=,ppid=,args="])
+            .output()
+            .unwrap();
+        let found = String::from_utf8_lossy(&found.stdout)
+            .lines()
+            .filter_map(|line| {
+                let mut words = line.split_whitespace();
+                let (child, parent) = (words.next()?, words.next()?);
+                (parent == pid.to_string() && line.ends_with("sleep 30")).then(|| child.parse())
+            })
+            .next();
+        match found {
+            Some(child) => break child.unwrap(),
+            None => assert!(std::time::Instant::now() < deadline, "it started nothing"),
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(nice(child), lowered);
+    host.kill(&session.id).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn programs_in_terminals_run_below_the_rest_of_the_computer() {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        GetPriorityClass, OpenProcess, BELOW_NORMAL_PRIORITY_CLASS,
+        PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    let (host, _events) = host();
+    let session = host.spawn(long_running()).unwrap();
+    // Safety: the handle is checked, used here and closed.
+    let class = unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, session.pid.unwrap());
+        assert!(!handle.is_null());
+        let class = GetPriorityClass(handle);
+        CloseHandle(handle);
+        class
+    };
+    assert_eq!(class, BELOW_NORMAL_PRIORITY_CLASS);
+    host.kill(&session.id).unwrap();
+}

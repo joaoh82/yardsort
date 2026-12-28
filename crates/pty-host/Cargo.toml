@@ -18,6 +18,12 @@ thiserror = "2"
 uuid = { version = "1", features = ["v4"] }
 specta = { version = "=2.0.0-rc.25", optional = true, features = ["derive"] }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
 [features]
 # Derive `specta::Type` on the public message types so the app can generate TS bindings.
 specta = ["dep:specta"]
