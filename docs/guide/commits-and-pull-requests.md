@@ -238,7 +238,8 @@ nothing complains about that: it is a supported way to use Yardsort, not a fault
 expecting numbers and there are none, the pull request dialog says what `gh` actually replied.
 
 Yardsort asks the forge once per project, not once per workspace, and reuses the answer for half
-a minute. It asks again when you come back to the window, every minute while it is open, and
+a minute. It asks again when you come back to the window (once that half minute is over), every minute
+while it is open, and
 straight after anything you do that changes the answer. What it asks for is the newest fifty pull
 requests; every _open_ one is read as well when Yardsort starts and while the
 [Pull requests](pull-requests.md#how-often-github-is-asked) view is open, so a workspace whose

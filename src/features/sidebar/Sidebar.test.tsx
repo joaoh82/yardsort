@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   added,
   notification,
@@ -131,7 +131,14 @@ async function renderWithWorktree() {
 const rowButton = (name: string) =>
   within(screen.getByRole("treeitem", { name })).getAllByRole("button")[0]!;
 
+/** Polling rests for half a minute after a round: let it pass, without waiting for it. */
+const halfAMinuteLater = () => {
+  const later = Date.now() + 31_000;
+  vi.spyOn(Date, "now").mockImplementation(() => later);
+};
+
 describe("Sidebar", () => {
+  afterEach(() => void vi.restoreAllMocks());
   beforeEach(() => {
     vi.clearAllMocks();
     core.uiStateLoad.mockResolvedValue({});
@@ -291,7 +298,10 @@ describe("Sidebar", () => {
     act(() => useProjectsStore.getState().openTasks(true));
     await waitFor(() => expect(core.projectTasks).toHaveBeenCalledTimes(2));
     expect(core.projectTasks).toHaveBeenLastCalledWith("p-alpha", false, false);
-    // …and coming back while it is open asks the source again.
+    // …and coming back while it is open asks the source again, once the last answer has rested.
+    act(() => void window.dispatchEvent(new Event("focus")));
+    expect(core.projectTasks).toHaveBeenCalledTimes(2);
+    halfAMinuteLater();
     act(() => void window.dispatchEvent(new Event("focus")));
     await waitFor(() => expect(core.projectTasks).toHaveBeenCalledTimes(3));
     expect(core.projectTasks).toHaveBeenLastCalledWith("p-alpha", true, false);
@@ -391,6 +401,7 @@ describe("Sidebar", () => {
 
     // Coming back to the window with the view closed: the newest fifty, as before.
     core.projectPullRequests.mockClear();
+    halfAMinuteLater();
     act(() => void window.dispatchEvent(new Event("focus")));
     await waitFor(() =>
       expect(core.projectPullRequests).toHaveBeenCalledWith("p-alpha", true, false, false),
@@ -404,6 +415,7 @@ describe("Sidebar", () => {
       expect(core.projectPullRequests).toHaveBeenCalledWith("p-alpha", false, true, false),
     );
     core.projectPullRequests.mockClear();
+    halfAMinuteLater();
     act(() => void window.dispatchEvent(new Event("focus")));
     await waitFor(() =>
       expect(core.projectPullRequests).toHaveBeenCalledWith("p-alpha", true, true, false),

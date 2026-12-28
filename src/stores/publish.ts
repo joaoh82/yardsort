@@ -14,7 +14,7 @@ import { useProjectsStore } from "./projects";
 /** Which button is mid-flight. Only one at a time: each of them moves the others' ground. */
 export type Busy = "commit" | "push" | "pullRequest";
 
-const NO_PULL_REQUESTS: ProjectPullRequests = {
+export const NO_PULL_REQUESTS: ProjectPullRequests = {
   gh: false,
   pullRequests: [],
   problem: null,

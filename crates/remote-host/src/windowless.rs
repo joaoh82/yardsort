@@ -124,6 +124,7 @@ impl Windowless {
         let events = shared.clone();
         let connected = daemon::connect(
             &place.data_dir,
+            &SettingsFile::load(place.settings.clone()).get().terminals,
             Arc::new(move |event| {
                 let Some(home) = events.get().and_then(Weak::upgrade) else {
                     return;

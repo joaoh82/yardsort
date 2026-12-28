@@ -32,6 +32,7 @@
 //! since (see [`replay`]).
 
 pub mod control;
+mod priority;
 mod prompt;
 mod queries;
 pub mod replay;

@@ -399,6 +399,23 @@ describe("when there is nothing to show, or not everything", () => {
     expect(core.projectPullRequests).toHaveBeenCalledWith(alpha.id, true, true, true);
     expect(core.projectPullRequests).toHaveBeenCalledWith(beta.id, true, true, true);
   });
+
+  it("asks about a few projects at a time on Refresh", async () => {
+    const user = show();
+    const many = Array.from({ length: 9 }, (_, n) => ({ ...alpha, id: `p${n}`, name: `p${n}` }));
+    act(() => useProjectsStore.setState({ projects: many }));
+    const waiting: (() => void)[] = [];
+    core.projectPullRequests.mockImplementation(
+      (id: string) =>
+        new Promise((done) => waiting.push(() => done(answers()[id] ?? answers()[alpha.id]))),
+    );
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(core.projectPullRequests).toHaveBeenCalledTimes(4);
+    await act(async () => waiting.shift()!());
+    await waitFor(() => expect(core.projectPullRequests).toHaveBeenCalledTimes(5));
+    while (waiting.length > 0) await act(async () => waiting.shift()!());
+    expect(core.projectPullRequests).toHaveBeenCalledTimes(9);
+  });
 });
 
 describe("the details", () => {

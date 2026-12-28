@@ -6,6 +6,7 @@ import { usePreflightStore } from "@/stores/preflight";
 import { useRunsWhenClosedStore } from "@/stores/runsWhenClosed";
 import { useUpdatesStore } from "@/stores/updates";
 import { ActivitySettings } from "./ActivitySettings";
+import { TerminalMemory } from "./TerminalMemory";
 import { buttonClass, Field, inputClass, primaryButtonClass, Switch } from "./fields";
 
 /** The running version, and a way to look for a newer one right now. */
@@ -285,6 +286,7 @@ export function GeneralSettings() {
           {runsError}
         </p>
       )}
+      {info.terminalMemory && <TerminalMemory memory={info.terminalMemory} onSaved={setInfo} />}
       <FloorManagerPermission
         level={info.floorManager}
         disabled={savingLevel}

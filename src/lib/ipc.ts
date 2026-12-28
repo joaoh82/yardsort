@@ -119,6 +119,7 @@ import {
   type SessionInfo,
   type SessionRecord,
   type SettingsInfo,
+  type TerminalMemoryDto,
   type SpawnRequest,
   type Suggestion,
   type TermSize,
@@ -446,6 +447,7 @@ export type {
   SessionInfo,
   SessionRecord,
   SettingsInfo,
+  TerminalMemoryDto,
   SpawnRequest,
   Suggestion,
   TermSize,
@@ -604,6 +606,9 @@ export const ipc = {
 
   /** Whether schedules, triggers and runs go on with the window closed. Saved on its own. */
   settingsSaveRunsWhenClosed: (on: boolean) => unwrap(commands.settingsSaveRunsWhenClosed(on)),
+  /** The memory the terminals' programs may use together. Saved on its own, and set at once. */
+  settingsSaveTerminalMemory: (limit: boolean, percent: number) =>
+    unwrap(commands.settingsSaveTerminalMemory(limit, percent)),
   settingsSaveGeneral: (general: {
     editorCommand: string | null;
     notifyWhenQuiet: boolean;

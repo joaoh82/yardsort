@@ -3,6 +3,21 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
+## 0.47.0
+
+- **Agents' builds no longer slow the rest of your computer.** Every program in a terminal now gives way to
+  your other applications when both want the processor, on Linux, macOS and Windows. Builds still use what
+  nothing else needs.
+- **A limit on the memory agents use together, on Linux.** Several builds side by side could fill the
+  computer's memory and leave it crawling through swap. All terminals together now get 75% of it: at the
+  limit Linux ends one program, usually the largest, and the other agents go on. Change it or turn it off in
+  **Settings → General**. It needs systemd, as most desktops have. See
+  [What agents may use of your computer](docs/guide/terminals-and-sessions.md#what-agents-may-use-of-your-computer).
+- **Fewer processes to keep pull requests and tasks current.** With many projects, Yardsort started a `gh`
+  for every one of them at once, each minute and every time you came back to the window. It now asks about
+  four projects at a time, starting with the one on screen, and coming back does not ask again within half a
+  minute of the last time.
+
 ## 0.46.3
 
 - **Links in an agent's text open again.** A link an agent put behind other text brought up "Do you want to
