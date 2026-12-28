@@ -691,7 +691,7 @@ says no.
 
 ## Build from source
 
-You need [Rust](https://rustup.rs) (stable), [Bun](https://bun.sh), git,
+You need [Rust](https://rustup.rs) (stable), [Bun](https://bun.sh) 1.5 or later, git,
 [`just`](https://just.systems), and Tauri's
 [system dependencies](https://tauri.app/start/prerequisites/) for your OS.
 
