@@ -92,6 +92,17 @@ export function TerminalSurface({
     if (!container) return;
 
     const prefersLight = window.matchMedia("(prefers-color-scheme: light)");
+    const links = {
+      activate: (event: MouseEvent, uri: string) => {
+        // Plain clicks belong to the program (mouse reporting); links need the modifier.
+        if (isMac ? event.metaKey : event.ctrlKey) void openUrl(uri).catch(console.error);
+      },
+      // A program can put any text over a link, so say where it goes, and how to follow it.
+      hover: (_event: MouseEvent, uri: string) => {
+        container.title = `${uri}\n${isMac ? "⌘" : "Ctrl+"}click to open`;
+      },
+      leave: () => container.removeAttribute("title"),
+    };
     const term = new Terminal({
       allowProposedApi: true, // required by the unicode11 addon
       cursorBlink: true,
@@ -103,17 +114,16 @@ export function TerminalSurface({
       theme: prefersLight.matches ? lightTheme : darkTheme,
       disableStdin: !typingRef.current,
       altClickMovesCursor: fitsRef.current,
+      // Links a program marks as such (OSC 8), as agents do. Without a handler xterm asks in a
+      // dialog and then calls `window.open`, which opens nothing in the webview.
+      linkHandler: links,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.loadAddon(new Unicode11Addon());
     term.unicode.activeVersion = "11";
-    term.loadAddon(
-      new WebLinksAddon((event, uri) => {
-        // Plain clicks belong to the program (mouse reporting); links need the modifier.
-        if (isMac ? event.metaKey : event.ctrlKey) void openUrl(uri).catch(console.error);
-      }),
-    );
+    // Addresses written out as plain text.
+    term.loadAddon(new WebLinksAddon(links.activate, links));
     term.open(container);
     termRef.current = term;
     attachRenderer(term, rendererPreference(rendererOverride), (kind) => {
@@ -310,6 +320,7 @@ export function TerminalSurface({
       stop?.();
       refitRef.current = null;
       termRef.current = null;
+      links.leave();
       setMenu(null);
       term.dispose();
     };

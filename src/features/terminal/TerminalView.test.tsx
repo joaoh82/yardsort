@@ -2,6 +2,11 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type KeyHandler = (event: KeyboardEvent) => boolean;
+interface LinkHandler {
+  activate: (event: MouseEvent, uri: string) => void;
+  hover: (event: MouseEvent, uri: string) => void;
+  leave: () => void;
+}
 type DragHandler = (event: { payload: unknown }) => void;
 
 // A stand-in for xterm: records the handlers the view attaches so the test can drive them.
@@ -31,6 +36,7 @@ const fake = vi.hoisted(() => {
     parseLater: false,
     buffer: "normal",
     wheelHandler: null as (() => boolean) | null,
+    webLinks: null as LinkHandler | null,
   };
   class Terminal {
     constructor(options: object = {}) {
@@ -113,7 +119,15 @@ vi.mock("@xterm/addon-fit", () => ({
   },
 }));
 vi.mock("@xterm/addon-unicode11", () => ({ Unicode11Addon: class {} }));
-vi.mock("@xterm/addon-web-links", () => ({ WebLinksAddon: class {} }));
+vi.mock("@xterm/addon-web-links", () => ({
+  WebLinksAddon: class {
+    constructor(activate: LinkHandler["activate"], options: Omit<LinkHandler, "activate">) {
+      fake.state.webLinks = { ...options, activate };
+    }
+  },
+}));
+const opener = vi.hoisted(() => ({ openUrl: vi.fn() }));
+vi.mock("@tauri-apps/plugin-opener", () => opener);
 vi.mock("./renderer", () => ({ attachRenderer: () => {}, rendererPreference: () => "dom" }));
 vi.mock("@tauri-apps/api/webview", () => ({
   getCurrentWebview: () => ({
@@ -183,6 +197,7 @@ beforeEach(() => {
   fake.state.mouseTrackingMode = "none";
   clipboard.readText.mockResolvedValue("pasted text");
   clipboard.writeText.mockResolvedValue(undefined);
+  opener.openUrl.mockResolvedValue(undefined);
   core.ptyWrite.mockResolvedValue(undefined);
   core.ptyResize.mockResolvedValue(undefined);
   core.ptyAttach.mockResolvedValue(1);
@@ -209,6 +224,33 @@ describe("Shift+Enter", () => {
     fake.state.csi.get("?u")!();
     expect(shiftEnter().handled).toBe(true);
     expect(core.ptyWrite).toHaveBeenCalledWith("s1", "\x1b[13;2u");
+  });
+});
+
+describe("links", () => {
+  const url = "https://example.com/account";
+  const handlers = {
+    // Without this one xterm opens a dialog of its own, whose OK does nothing in the webview.
+    "a link the program marked (OSC 8)": () =>
+      (fake.state.terminals[0] as { options: { linkHandler?: LinkHandler } }).options.linkHandler!,
+    "an address in plain text": () => fake.state.webLinks!,
+  };
+
+  it.each(Object.entries(handlers))("opens %s on Ctrl+click only", async (_kind, handler) => {
+    await mount();
+    handler().activate(new MouseEvent("mouseup"), url);
+    expect(opener.openUrl).not.toHaveBeenCalled();
+    handler().activate(new MouseEvent("mouseup", { ctrlKey: true }), url);
+    expect(opener.openUrl).toHaveBeenCalledExactlyOnceWith(url);
+  });
+
+  it.each(Object.entries(handlers))("says where %s goes while hovering", async (_kind, handler) => {
+    const { container } = render(<TerminalView sessionId="s1" />);
+    const view = container.firstElementChild as HTMLElement;
+    handler().hover(new MouseEvent("mousemove"), url);
+    expect(view.title).toBe(`${url}\nCtrl+click to open`);
+    handler().leave();
+    expect(view.hasAttribute("title")).toBe(false);
   });
 });
 
