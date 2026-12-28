@@ -234,13 +234,14 @@ impl HereFor {
 enum Not {
     /// It should not touch it.
     Ever(String),
-    /// The database is there and could not be read.
-    Yet(store::StoreError),
+    /// The database or the settings are there and could not be read: which, and what was wrong.
+    Yet(String),
 }
 
-/// What this keeper is to do with the profile, or why it should not touch it. A database that cannot
-/// be read is tried again for [`READ_WITHIN`], with a `pause` between: the window before may still be
-/// letting go of its files, and with the keeper gone nobody keeps this computer reachable.
+/// What this keeper is to do with the profile, or why it should not touch it. A database or
+/// settings that cannot be read are tried again for [`READ_WITHIN`], with a `pause` between: the
+/// window before may still be letting go of its files, and with the keeper gone nobody keeps this
+/// computer reachable.
 fn reasons(
     data_dir: &Path,
     settings: &Path,
@@ -250,18 +251,16 @@ fn reasons(
     let began = std::time::Instant::now();
     let mut said = false;
     loop {
-        let error = match reasons_now(data_dir, settings, name) {
+        let why = match reasons_now(data_dir, settings, name) {
             Ok(here_for) => return Ok(here_for),
             Err(Not::Ever(why)) => return Err(why),
-            Err(Not::Yet(error)) => error,
+            Err(Not::Yet(why)) => why,
         };
         if began.elapsed() >= READ_WITHIN {
-            return Err(format!("cannot read the profile: {error}"));
+            return Err(why);
         }
         if !said {
-            note(&format!(
-                "keeper: cannot read the profile yet, trying again: {error}"
-            ));
+            note(&format!("keeper: trying again: {why}"));
             said = true;
         }
         pause(READ_EVERY);
@@ -277,21 +276,23 @@ fn reasons_now(data_dir: &Path, settings: &Path, name: &str) -> Result<HereFor, 
         return never("a later window's keeper takes over");
     }
     let database = data_dir.join("yardsort.db");
-    if !store::is_ours_to_open(&database).map_err(Not::Yet)? {
-        return never("the database is gone, or a newer Yardsort has upgraded it");
+    let unreadable =
+        |error: store::StoreError| Not::Yet(format!("cannot read the profile: {error}"));
+    if let Some(why) = store::why_not_ours(&database).map_err(unreadable)? {
+        return never(&why);
     }
     let settings = SettingsFile::load(settings.to_owned());
     if let Some(problem) = settings.problem() {
-        // It may say not to.
-        return never(&format!("not without its settings: {problem}"));
+        // It may say not to, so never with the defaults instead.
+        return Err(Not::Yet(format!("not without its settings: {problem}")));
     }
     let settings = settings.get();
-    let store = Store::open(&database).map_err(Not::Yet)?;
-    let shared = store.remote_host().map_err(Not::Yet)?.is_some();
+    let store = Store::open(&database).map_err(unreadable)?;
+    let shared = store.remote_host().map_err(unreadable)?.is_some();
     let work_allowed = settings.general.runs_when_closed();
     let here_for = HereFor {
         devices: shared && settings.remote.stays_reachable(),
-        work: work_allowed && store.has_work().map_err(Not::Yet)?,
+        work: work_allowed && store.has_work().map_err(unreadable)?,
         work_allowed,
     };
     if here_for.devices || here_for.work {
@@ -491,6 +492,23 @@ mod tests {
             pauses += 1;
             if pauses == 2 {
                 std::fs::copy(&whole, &database).unwrap();
+            }
+        });
+        assert_eq!(why.err().as_deref(), Some(NOTHING_TO_DO));
+        assert_eq!(pauses, 2);
+    }
+
+    #[test]
+    fn settings_that_cannot_be_read_for_a_moment_are_tried_again() {
+        let dir = tempfile::tempdir().unwrap();
+        drop(Store::open(&dir.path().join("yardsort.db")).unwrap());
+        let settings = dir.path().join("settings.toml");
+        std::fs::write(&settings, "[remote").unwrap();
+        let mut pauses = 0;
+        let why = reasons(dir.path(), &settings, "mine", |_| {
+            pauses += 1;
+            if pauses == 2 {
+                std::fs::write(&settings, "[remote]\n").unwrap();
             }
         });
         assert_eq!(why.err().as_deref(), Some(NOTHING_TO_DO));
