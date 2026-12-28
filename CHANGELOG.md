@@ -3,6 +3,13 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
+## Unreleased
+
+- **Closing the window no longer risks taking the computer offline.** If the database could not be read in
+  the moment the window closed, the background process that keeps this computer reachable and its schedules
+  running stopped at once, and said wrongly that the database was gone. It now tries again for a few seconds,
+  and `remote.log` says what was wrong.
+
 ## 0.47.0
 
 - **Agents' builds no longer slow the rest of your computer.** Every program in a terminal now gives way to
