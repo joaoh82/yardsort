@@ -3,6 +3,13 @@
 Notable changes in each release. The [releases page](https://github.com/joaoh82/yardsort/releases)
 has the downloads and the full commit lists.
 
+## 0.46.3
+
+- **Links in an agent's text open again.** A link an agent put behind other text brought up "Do you want to
+  navigate to…", and **OK** opened nothing. It now opens in your browser with `Ctrl`+click (`⌘`+click on
+  macOS), like an address written out, and hovering over any link shows where it goes. See
+  [Copy, paste, links](docs/guide/terminals-and-sessions.md#copy-paste-links).
+
 ## 0.46.2
 
 - **On the phone, a workspace opens on its conversations.** Its pull requests moved below them, folded under

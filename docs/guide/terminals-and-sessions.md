@@ -72,6 +72,9 @@ stops copying in Yardsort's text fields:
 o.window("yardsort", { tag = "+terminal" })
 ```
 
+**Links open in your browser**, whether the address is written out or an agent put it behind other
+text. Hover over one to see where it goes. Only `http://` and `https://` links open.
+
 A plain click belongs to the program too. See [Keyboard shortcuts](shortcuts.md) for why.
 
 ### Typing to an agent
