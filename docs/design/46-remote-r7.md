@@ -151,8 +151,11 @@ on 2026-11-19 not to buy ZITADEL Pro (US$100 a month): production runs ZITADEL i
    [`docs/privacy/policy.md`](../privacy/policy.md), published at `yardsort.sh/privacy/`. Open:
    ZITADEL keeps a deleted user's email, name and sign-in addresses in its event store, which
    the GDPR's right to erasure may not accept; the operator's postal address; and the providers'
-   data processing terms, accepted in each one's console. The terms and the license questions are
-   still the owner's and counsel's.
+   data processing terms, accepted in each one's console. The license questions are still the
+   owner's and counsel's. The terms of service: a draft for counsel written 2026-12-26 in
+   [`docs/legal/terms.md`](../legal/terms.md), not in effect, with its open points marked; it
+   names no prices or limits, which live in `yardsort-cloud`. Billing will also need the privacy
+   policy to name Stripe and the billing records before Pro goes on sale.
 10. **Backup retention and the restore point** of production's database, and whether logs are kept
     and for how long. Lean: the provider's default point-in-time window, written down in the
     runbook, and request logs kept seven days.
