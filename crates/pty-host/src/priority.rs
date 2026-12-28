@@ -18,16 +18,32 @@ pub(crate) fn lower(child: &(dyn Child + Send + Sync)) {
     let Some(pid) = child.process_id() else {
         return;
     };
-    // The whole group, which the program leads: on Linux a single process means a single thread
-    // of it, and it may have started others by now.
-    // Safety: takes plain numbers, and reports failure by its return value.
-    unsafe {
-        libc::setpriority(libc::PRIO_PGRP, pid as _, NICE);
-    }
+    lower_group(pid);
+    // macOS starts a program in a copy of the process, and puts the copy in its place at the end.
+    // We hear that it started before that, and what is set in between goes with the original.
+    #[cfg(target_os = "macos")]
+    std::thread::spawn(move || {
+        for wait in [10, 100, 1000] {
+            std::thread::sleep(std::time::Duration::from_millis(wait));
+            lower_group(pid);
+        }
+    });
     // Where no cgroup shares the processor out, Linux does it by session, and `nice` counts only
     // within one. Each terminal is a session of its own, so the session is lowered too.
     #[cfg(target_os = "linux")]
     let _ = std::fs::write(format!("/proc/{pid}/autogroup"), NICE.to_string());
+}
+
+/// The whole group, which the program leads: on Linux a single process means a single thread of it,
+/// and it may have started others by now. One that is as low already, or lower, is left alone.
+#[cfg(unix)]
+fn lower_group(pid: u32) {
+    // Safety: both take plain numbers, and report failure by their return value.
+    unsafe {
+        if libc::getpriority(libc::PRIO_PGRP, pid as _) < NICE {
+            libc::setpriority(libc::PRIO_PGRP, pid as _, NICE);
+        }
+    }
 }
 
 #[cfg(windows)]

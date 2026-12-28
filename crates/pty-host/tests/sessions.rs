@@ -1344,6 +1344,12 @@ fn programs_in_terminals_run_below_the_rest_of_the_computer() {
     let (host, _events) = host();
     let session = host.spawn(shell("sleep 1; sleep 30 & wait")).unwrap();
     let pid = session.pid.unwrap();
+    // At once, but on macOS, where it may take until the program has quite started.
+    let deadline = std::time::Instant::now() + TIMEOUT;
+    while cfg!(target_os = "macos") && nice(pid) != lowered && std::time::Instant::now() < deadline
+    {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert_eq!(nice(pid), lowered);
     assert_eq!(nice(std::process::id()), ours, "the host itself does not");
     // What it starts later inherits it.
