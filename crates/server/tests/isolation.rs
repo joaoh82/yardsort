@@ -74,6 +74,10 @@ const UNPROBED: &[(&str, &str)] = &[
         "answers only the operator's token, never a device's: tests/operator.rs",
     ),
     (
+        "/v1/operator/deleted",
+        "answers only the operator's token, never a device's: tests/operator.rs",
+    ),
+    (
         "/account/delete",
         "the page deletes whoever signs in at the provider: tests/delete.rs",
     ),

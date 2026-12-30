@@ -160,7 +160,14 @@ pub fn router<R: Records + Clone + 'static>(
         .route("/v1/server", get(describe::<R>))
         .route(
             "/v1/operator/account",
-            post(operator_account::<R>)
+            post(operator_account::<R>).route_layer(middleware::from_fn_with_state(
+                operator.clone(),
+                limited::<R>,
+            )),
+        )
+        .route(
+            "/v1/operator/deleted",
+            get(operator_deleted::<R>)
                 .route_layer(middleware::from_fn_with_state(operator, limited::<R>)),
         )
         .route(
@@ -1048,6 +1055,41 @@ async fn operator_account<R: Records>(
             .operator_account(&request.subject, request.create, now_ms())
             .await
             .map(|account| OperatorAccount { account: account.0 }),
+    )
+}
+
+/// `GET /v1/operator/deleted?after=<cursor>`: what an operator's service asks to learn of
+/// deleted accounts ([`ControlService::operator_deleted`]).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OperatorDeletedQuery {
+    after: Option<String>,
+}
+
+async fn operator_deleted<R: Records>(
+    State(service): State<Service<R>>,
+    headers: HeaderMap,
+    query: Result<Query<OperatorDeletedQuery>, QueryRejection>,
+) -> Response {
+    let presented = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .map(str::trim);
+    // The token first, as for the account look-up.
+    if let Err(error) = service.operator(presented) {
+        return failure(error);
+    }
+    let Ok(Query(query)) = query else {
+        return failure(RemoteError::new(
+            ErrorCode::InvalidRequest,
+            "Ask with at most `after`, a cursor this answered.",
+        ));
+    };
+    answer(
+        service
+            .operator_deleted(query.after.as_deref(), now_ms())
+            .await,
     )
 }
 

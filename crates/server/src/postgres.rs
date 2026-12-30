@@ -2243,6 +2243,32 @@ impl Records for PgRecords {
         Ok(true)
     }
 
+    async fn journal_between(
+        &self,
+        after: Option<&str>,
+        before: &str,
+        limit: usize,
+    ) -> Result<Vec<journal::Row>> {
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        Ok(self
+            .client()
+            .await?
+            .query(
+                "SELECT key, body FROM journal
+                 WHERE ($1::TEXT IS NULL OR key > $1) AND key < $2
+                 ORDER BY key LIMIT $3",
+                &[&after, &before, &limit],
+            )
+            .await
+            .map_err(failed)?
+            .iter()
+            .map(|row| journal::Row {
+                key: row.get(0),
+                body: row.get(1),
+            })
+            .collect())
+    }
+
     async fn journal_unwritten(&self, limit: usize) -> Result<Vec<journal::Row>> {
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         Ok(self

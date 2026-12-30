@@ -9,6 +9,9 @@ has the downloads and the full commit lists.
   settings could not be read in the moment the window closed, the background process that keeps this computer
   reachable and its schedules running stopped at once, and could say wrongly that the database was gone. It
   now tries again for a few seconds, and `remote.log` says what was wrong.
+- **Server operators:** `GET /v1/operator/deleted` lists the accounts deleted since a cursor, with
+  the operator token, so a billing service can end a subscription when its person deletes their
+  account. See the [self-host guide](crates/server/self-host/README.md).
 
 ## 0.47.0
 

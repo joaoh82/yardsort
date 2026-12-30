@@ -763,6 +763,16 @@ pub trait Records: Send + Sync {
         limit: usize,
     ) -> impl Future<Output = Result<Vec<journal::Row>>> + Send;
 
+    /// Up to `limit` rows of the journal, written out or not, whose keys sort after `after` (or
+    /// from the first) and before `before`, oldest first. For an operator's service reading what
+    /// was closed ([`crate::service::ControlService::operator_deleted`]).
+    fn journal_between(
+        &self,
+        after: Option<&str>,
+        before: &str,
+        limit: usize,
+    ) -> impl Future<Output = Result<Vec<journal::Row>>> + Send;
+
     /// Note that these rows are written out. Unknown keys are passed over.
     fn journal_written(&self, keys: &[String]) -> impl Future<Output = Result<()>> + Send;
 
@@ -2339,6 +2349,30 @@ impl Records for MemoryRecords {
             s.journal
                 .iter()
                 .filter(|(_, (_, written))| !written)
+                .take(limit)
+                .map(|(key, (body, _))| journal::Row {
+                    key: key.clone(),
+                    body: body.clone(),
+                })
+                .collect()
+        })
+    }
+
+    async fn journal_between(
+        &self,
+        after: Option<&str>,
+        before: &str,
+        limit: usize,
+    ) -> Result<Vec<journal::Row>> {
+        use std::ops::Bound;
+        let after = after.map_or(Bound::Unbounded, |key| Bound::Excluded(key.to_owned()));
+        let before = Bound::Excluded(before.to_owned());
+        if matches!((&after, &before), (Bound::Excluded(a), Bound::Excluded(b)) if a >= b) {
+            return Ok(Vec::new());
+        }
+        self.with(|s| {
+            s.journal
+                .range((after, before))
                 .take(limit)
                 .map(|(key, (body, _))| journal::Row {
                     key: key.clone(),
