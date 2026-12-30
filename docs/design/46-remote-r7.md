@@ -450,6 +450,13 @@ staging's server sets `YARDSORT_ENTITLEMENTS_URL` to it (`crates/server/fly/stag
 Free plan's limits from then on, and its account page signs people in against staging's ZITADEL.
 Production is unchanged.
 
+**Staging proof** (2026-12-28 to 2026-12-30), by the owner with a phone and a browser: on Free, a
+new device's `POST /v1/token` was refused (403) after the server asked the service; after paying
+in Stripe's sandbox the same sign-in was let in once the cached answer expired; cancelling kept
+the paid plan until the period's end. The account page found the existing account through
+`POST /v1/operator/account` without making a second one. Self-registration and the drop back at
+the period's end are not proved yet; the detail is in `yardsort-cloud`'s design 01.
+
 **What it does not do yet.** Nothing reads the counters but the command and the export: slice 9's
 service decides from its own view, and asks for the counts the server sends. No client shows a
 plan, a quota or usage; each shows the refusal's words where it happens. The desktop's, the
