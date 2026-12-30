@@ -1,9 +1,10 @@
 # Yardsort privacy policy
 
-_Last updated: 17 December 2026_
+_Last updated: 30 December 2026_
 
-This policy covers the managed Yardsort service at `remote.yardsort.sh` and its sign-in at
-`auth.yardsort.sh`, the Yardsort apps when they are signed in to it, and this website,
+This policy covers the managed Yardsort service at `remote.yardsort.sh`, its sign-in at
+`auth.yardsort.sh` and its account page at `account.yardsort.sh`, the Yardsort apps when they are
+signed in to it, and this website,
 `yardsort.sh`. It is provided by **Nurt Tech** ("we"), who decides what is kept and why. Questions,
 and any request about your data: **[nurttech@gmail.com](mailto:nurttech@gmail.com)**.
 
@@ -17,6 +18,7 @@ and any request about your data: **[nurttech@gmail.com](mailto:nurttech@gmail.co
   ours in the apps. On Android, Google's code scanner sends Google its own diagnostics (below).
 - What you send between your phone and your computers (terminal input, chat, pictures) passes
   through our server and is not stored.
+- If you buy Pro, Stripe takes the payment. We never see your card.
 - You can export what we keep about your account, and delete it, from the app or the web.
 - This website counts visits, and records sessions only if you accept its cookies.
 
@@ -41,6 +43,7 @@ their own terms. None of that comes to us.
 | Which synced item changed, from which computer, and when: never its content                                                                                                                                            | To bring your other computers up to date | 90 days                                                                                                                                                         |
 | Daily counts of what you used: bytes relayed, connections, bytes synced, devices active                                                                                                                                | To keep the service within its limits    | 400 days                                                                                                                                                        |
 | Short-lived records: your email for the minute after you sign in (so the app can show which account it is), sign-in codes, pairing codes, notices on their way to a phone, a hash of your IP address to limit requests | To run each of those steps               | Valid from a minute to 24 hours; some are removed only at the next one of their kind                                                                            |
+| If you buy Pro: your account's id at Stripe, your plan, whether the subscription is active and when it ends or renews, and the ids of the Stripe messages we have handled                                              | To give you what you paid for            | Until you delete your account                                                                                                                                   |
 | The server's log: each request's method, path, result and time, and which device or computer connected. No IP address, email or content                                                                                | To find and fix faults                   | 7 days                                                                                                                                                          |
 
 We keep your IP address only as a short-lived hash, for about two minutes, to limit how often the
@@ -48,6 +51,20 @@ server is asked; such a hash of an IPv4 address could be reversed, so we do not 
 do not store anything you send through the relay between your devices. That traffic is encrypted
 on the way to and from our server, but not end to end: our server handles it as it passes and does
 not keep or read it.
+
+## If you buy Pro
+
+You buy and manage Pro on the account page, `account.yardsort.sh`, not in the phone apps. Paying,
+changing and cancelling happen on pages that **Stripe** serves for us. Stripe holds your email
+address, your name, your billing address, your VAT number if you give one, your card or other
+payment method, and your invoices. We keep only what is in the table above, and see your invoices
+and payments in Stripe when we need to, for example to answer you or to refund you. If a payment is
+refunded or disputed, we receive an email naming your account so we can look into it. Signing in
+to the account page sets two cookies it needs to know it is you, for up to 12 hours, and nothing
+else.
+
+We must keep invoices and the records of each payment for seven years, as Dutch tax law requires.
+Stripe keeps them for us, also after you delete your account.
 
 ## This website
 
@@ -64,6 +81,10 @@ Deleting your account (in the app, **Settings → Your account → Delete my acc
 `https://remote.yardsort.sh/account/delete`) removes everything in the table above at once, apart
 from your sign-in at our sign-in service, which we delete when you ask us to at
 [nurttech@gmail.com](mailto:nurttech@gmail.com). Nothing on your own devices is deleted.
+
+If you have Pro, deleting your account ends the subscription at once, with no refund for the rest of
+the period you paid for, and no further payment is taken. Your invoices and payment records stay at
+Stripe for the seven years the law requires; see above.
 
 What stays afterwards: a record of each revocation and of the deletion, holding only our own
 internal ids for the account and its devices, computers and permissions, the reason given for a
@@ -83,8 +104,9 @@ more.
 Under the EU's General Data Protection Regulation (GDPR):
 
 - **To provide the service you signed up for** (signing in, your devices, computers and
-  permissions, sync, notifications, the relay, the usage limits): it is necessary for our contract
-  with you.
+  permissions, sync, notifications, the relay, the usage limits, and Pro if you buy it): it is
+  necessary for our contract with you.
+- **To keep invoices and payment records**: our legal obligation under Dutch tax law.
 - **To keep the service secure and working** (limiting requests, the server's log, the record of
   revocations and deletions): our legitimate interest in a service that cannot be abused and that
   we can repair, which these short-lived and minimal records do not outweigh your interests in.
@@ -99,7 +121,11 @@ give them nothing for their own use:
 - **Fly.io**: runs our servers, in Frankfurt, Germany.
 - **Neon**: our databases, in Frankfurt, Germany (on Amazon Web Services).
 - **Tigris**: the record of revocations and deletions.
-- **Resend**: sends our sign-in emails, from the United States.
+- **Resend**: sends our sign-in emails, and our own alerts about refunds and disputes, from the
+  United States.
+- **Stripe**: takes payments for Pro and keeps its invoices (Stripe Payments Europe, in Ireland).
+  For preventing fraud and meeting its own legal duties, Stripe decides for itself how it uses that
+  data, as described in [Stripe's privacy policy](https://stripe.com/privacy).
 - **Vercel**: serves this website.
 - **PostHog**: this website's analytics, in its EU cloud.
 - **Apple** and **Google**: deliver notifications to your phone, with your push token.
@@ -111,7 +137,7 @@ maintain and improve it and to detect misuse
 ([Google's description](https://developers.google.com/ml-kit/android-data-disclosure)). The iPhone
 app scans with the system's own camera framework.
 
-**Outside the EU.** Our servers and databases are in the EU. Resend, Vercel, Apple and Google can
+**Outside the EU.** Our servers and databases are in the EU. Resend, Stripe, Vercel, Apple and Google can
 handle what they process for us in the United States; where they do, it is under the EU–US Data
 Privacy Framework for providers certified under it, or the European Commission's standard
 contractual clauses in their data processing terms.
