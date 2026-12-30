@@ -98,8 +98,7 @@ email (`crates/server/src/entitlements.rs`).
 production), can ask which server account belongs to a login's subject at the identity provider,
 and is answered the account's id and nothing else (`POST /v1/operator/account`). It makes an
 account only when asked to while that person signs in to the operator's page, so a deleted account
-is never made again by it. The managed service's billing will use it to tie a payment to an
-account.
+is never made again by it. The managed service's billing uses it to tie a payment to an account.
 
 **An export** of the account holds what the server keeps of it, apart from the push token's value
 and notices on their way; the email and name are the identity provider's and are not in it
@@ -158,17 +157,38 @@ picture at a time through the system's picker, which needs no access to the libr
 once the person allows them. On Android, exactly the permissions in
 [`apps/mobile/android-permissions.txt`](../../apps/mobile/android-permissions.txt), each with why.
 
+## Billing
+
+The managed service's billing runs apart from the server, in a private service behind
+`account.yardsort.sh` (where it lives and why: [30](../design/30-open-source-and-managed.md) §3).
+It keeps, per account that has ever bought: **the server's account id, the Stripe customer id, the
+plan, the subscription's status, when the paid period ends and when a cancelled subscription
+stops**, and the **ids and types of the Stripe events it has handled**, so none is handled twice.
+It keeps no email, name, address or card. Signing in there puts the login's account id and email in a signed
+cookie in the browser, valid for 12 hours, and a second cookie holds the sign-in's state for the
+few minutes it takes; the email goes to Stripe once, when the person's Stripe customer is made.
+
+Stripe keeps the rest: email, name, billing address, a VAT number if given, the payment method, and
+the invoices. Invoices and payment records are kept seven years, as Dutch tax law requires (Article
+52 of the AWR), also after the account is deleted. Deleting an account ends its subscription at
+once, without a refund for the rest of the period, and removes the billing service's row; the
+Stripe customer stays for those seven years. A refund, a dispute or an early fraud warning sends
+the operator an email through Resend, naming the account and the Stripe customer.
+
+Nothing about billing goes through the phone apps: buying and managing Pro is on the web only.
+
 ## Who else handles it
 
-| Service                    | For                                  | What it sees                                                       | Where              |
-| -------------------------- | ------------------------------------ | ------------------------------------------------------------------ | ------------------ |
-| Fly.io                     | Runs the server and ZITADEL          | All traffic to them; its proxy sees IP addresses; the server's log | Frankfurt          |
-| Neon                       | The server's and ZITADEL's databases | Everything in the tables above, and ZITADEL's                      | Frankfurt (AWS)    |
-| Tigris                     | The journal                          | Journal entries: ids and times                                     | Fly's object store |
-| Resend                     | ZITADEL's emails                     | The address, and the email's text                                  | United States      |
-| Apple (APNs), Google (FCM) | Notifications                        | The push token, the server's fixed words, a notice id              | Their own          |
-| Google (ML Kit), Android   | Scanning the pairing code            | Device and app details, a per-installation id, performance metrics | Google's own       |
-| Cloudflare                 | DNS only, not proxied                | Lookups of the names, no traffic                                   | —                  |
+| Service                    | For                                  | What it sees                                                       | Where               |
+| -------------------------- | ------------------------------------ | ------------------------------------------------------------------ | ------------------- |
+| Fly.io                     | Runs the server and ZITADEL          | All traffic to them; its proxy sees IP addresses; the server's log | Frankfurt           |
+| Neon                       | The server's and ZITADEL's databases | Everything in the tables above, and ZITADEL's                      | Frankfurt (AWS)     |
+| Tigris                     | The journal                          | Journal entries: ids and times                                     | Fly's object store  |
+| Resend                     | ZITADEL's emails; billing alerts     | The address, and the email's text                                  | United States       |
+| Stripe                     | Payments for Pro, invoices           | Email, name, billing address, VAT number, payment method, invoices | Ireland, and the US |
+| Apple (APNs), Google (FCM) | Notifications                        | The push token, the server's fixed words, a notice id              | Their own           |
+| Google (ML Kit), Android   | Scanning the pairing code            | Device and app details, a per-installation id, performance metrics | Google's own        |
+| Cloudflare                 | DNS only, not proxied                | Lookups of the names, no traffic                                   | —                   |
 
 None of them receives anything for its own purposes from Yardsort, and nothing is sold. ML Kit's
 metrics are Google's own use, for its API's performance and misuse; Google's terms ask the app to
