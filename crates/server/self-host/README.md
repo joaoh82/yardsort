@@ -308,6 +308,15 @@ from a webhook or a batch job, or a deleted account comes back. Unset token, the
 404; a missing or wrong token gets 401. One address may look up 600 accounts a minute, apart from
 the limit on signing in.
 
+To end what it bills for when a person deletes their account, the same service asks
+`GET /v1/operator/deleted`, with the same token, every few minutes. The answer is
+`{"accounts": [{"account": "…", "at": …}], "cursor": "…", "more": false}`: each account deleted,
+however it was deleted (in an app, on the web, or with `yardsort-server delete-account`), and when,
+in milliseconds. Keep `cursor` and ask with `?after=<cursor>` next time, so each deletion is told
+once; while `more` is true, ask again at once. It is read from the records' journal, which is
+never pruned, and only deletions at least a minute old are told, so one being written by another
+instance is not passed over. The list holds account ids and times, nothing else.
+
 ## What it keeps for sync
 
 Sync between a person's computers is being built

@@ -11,7 +11,7 @@ use remote_proto::{DeviceId, ErrorCode, ErrorReason, ProtocolVersion, RemoteErro
 use url::Url;
 
 use crate::entitlements::{Action, Counts, Entitlements};
-use crate::journal::Journal;
+use crate::journal::{self, Journal};
 use crate::oidc::{OidcError, Provider, ProviderConfig, CLOCK_LEEWAY_MS};
 use crate::push::{DisabledPush, PushProvider};
 use crate::records::{
@@ -58,6 +58,33 @@ pub enum LoginFinish {
     Refused { to: Url, why: String },
     /// No sign-in this answer belongs to, so nowhere to send it back to: show the error.
     Unknown(RemoteError),
+}
+
+/// How old a journal row must be before [`ControlService::operator_deleted`] reads it: longer than
+/// any write takes to commit, so a row another instance is writing is not passed over.
+pub const OPERATOR_SETTLED_MS: i64 = 60_000;
+/// Journal rows read for one answer of [`ControlService::operator_deleted`].
+pub const OPERATOR_PAGE: usize = 500;
+
+/// An account deleted, as [`ControlService::operator_deleted`] answers it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeletedAccount {
+    /// The server's id for it, the one the entitlements service was asked about.
+    pub account: String,
+    /// When it was deleted, in milliseconds since the epoch.
+    pub at: i64,
+}
+
+/// A page of deleted accounts, and where the next begins.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeletedAccounts {
+    pub accounts: Vec<DeletedAccount>,
+    /// Ask after this next time. `None` while nothing has been read yet.
+    pub cursor: Option<String>,
+    /// More is there to read now: ask again at once.
+    pub more: bool,
 }
 
 pub struct ControlService<R> {
@@ -184,6 +211,54 @@ impl<R: Records> ControlService<R> {
             )),
             Err(error) => Err(RemoteError::new(ErrorCode::Internal, error.to_string())),
         }
+    }
+
+    /// The accounts deleted after `after`, a cursor this answered before (or from the first),
+    /// for an operator's billing service to end what it bills them for. Read from the journal's
+    /// rows (`crate::journal`), which are never removed, so a deletion is never missed: whether
+    /// by its person, on the web or with `yardsort-server delete-account`. Only rows older than
+    /// [`OPERATOR_SETTLED_MS`] are read, so one being written meanwhile by another instance is
+    /// not passed over. Ask [`Self::operator`] first.
+    pub async fn operator_deleted(
+        &self,
+        after: Option<&str>,
+        now: i64,
+    ) -> Result<DeletedAccounts, RemoteError> {
+        if let Some(after) = after {
+            if journal::key_time(after).is_none() || after.len() > 100 {
+                return Err(RemoteError::new(
+                    ErrorCode::InvalidRequest,
+                    "Ask after a cursor this answered, or from the first.",
+                ));
+            }
+        }
+        let before = journal::floor_key(now - OPERATOR_SETTLED_MS);
+        let rows = self
+            .records
+            .journal_between(after, &before, OPERATOR_PAGE)
+            .await
+            .map_err(unreadable)?;
+        let more = rows.len() == OPERATOR_PAGE;
+        let cursor = rows
+            .last()
+            .map(|row| row.key.clone())
+            .or_else(|| after.map(str::to_owned));
+        let accounts = rows
+            .iter()
+            .filter_map(|row| journal::Entry::parse(row.body.as_bytes()))
+            .filter_map(|entry| match entry.closed {
+                journal::Closed::AccountDeleted { account } => Some(DeletedAccount {
+                    account,
+                    at: entry.at,
+                }),
+                _ => None,
+            })
+            .collect();
+        Ok(DeletedAccounts {
+            accounts,
+            cursor,
+            more,
+        })
     }
 
     /// Write each revocation and deletion out to `journal`, and refuse every request while the

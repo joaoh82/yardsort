@@ -457,6 +457,14 @@ the paid plan until the period's end. The account page found the existing accoun
 `POST /v1/operator/account` without making a second one. Self-registration and the drop back at
 the period's end are not proved yet; the detail is in `yardsort-cloud`'s design 01.
 
+**Deleting ends billing** (2026-12-30): deleting an account must end a paid subscription, but the
+server never told the billing service. It now answers `GET /v1/operator/deleted?after=<cursor>`
+with the accounts deleted since, read from the journal's rows, which are never removed, so a
+deletion made any way (app, web, `yardsort-server delete-account`) is told and none is missed. A
+pull, not a push: a billing service that was down catches up. Rows under a minute old wait, so one
+another instance is still writing is not passed over (`tests/operator.rs`). `yardsort-cloud` polls
+it and cancels the subscription at once.
+
 **What it does not do yet.** Nothing reads the counters but the command and the export: slice 9's
 service decides from its own view, and asks for the counts the server sends. No client shows a
 plan, a quota or usage; each shows the refusal's words where it happens. The desktop's, the

@@ -1,7 +1,8 @@
 //! The operator's account look-up (`POST /v1/operator/account`, `docs/design/46-remote-r7.md`
 //! §11): a billing service names a person by their login and gets the very account id the
 //! entitlements service is asked about. Nothing is made unless asked, so a deleted account stays
-//! deleted. Off without a token, refused with a wrong one, limited apart from signing in. Over
+//! deleted. And the deleted accounts, read from the journal (`GET /v1/operator/deleted`), so
+//! billing can end a subscription. Off without a token, refused with a wrong one, limited apart from signing in. Over
 //! HTTP, on each store.
 
 mod common;
@@ -48,6 +49,8 @@ for_each_store!(
     a_deleted_account_is_not_made_again_by_a_look_up,
     without_the_token_nothing_is_answered,
     a_burst_of_look_ups_is_not_held_to_the_sign_in_limit,
+    deleted_accounts_are_told_once_settled_and_once_only,
+    the_deleted_list_needs_the_token_and_a_real_cursor,
 );
 
 const OPERATOR: &str = "the-operator-token";
@@ -202,4 +205,92 @@ async fn a_burst_of_look_ups_is_not_held_to_the_sign_in_limit(
         .await;
     assert_ne!(refresh.status(), 429);
     assert_eq!(refresh.status(), 401);
+}
+
+async fn deleted_after(s: &Served, token: Option<&str>, after: Option<&str>) -> reqwest::Response {
+    let mut url = s.url("v1/operator/deleted");
+    if let Some(after) = after {
+        url.query_pairs_mut().append_pair("after", after);
+    }
+    let mut request = s.client.get(url);
+    if let Some(token) = token {
+        request = request.bearer_auth(token);
+    }
+    request.send().await.unwrap()
+}
+
+async fn deleted_page(s: &Served, after: Option<&str>) -> Value {
+    let response = deleted_after(s, Some(OPERATOR), after).await;
+    assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
+    response.json().await.unwrap()
+}
+
+async fn deleted_accounts_are_told_once_settled_and_once_only(
+    records: impl Records + Clone + 'static,
+) {
+    let plans = Plans::start().await;
+    let s = Served::start_operated(records.clone(), plans.entitlements(), OPERATOR).await;
+    for person in ["heidi", "ivan", "judy"] {
+        s.sign_in(person, "Laptop", DeviceKind::Computer).await;
+    }
+    let heidi = account_of(&s, "heidi").await;
+    let judy = account_of(&s, "judy").await;
+    let settled = now_ms() - 2 * yardsort_server::OPERATOR_SETTLED_MS;
+    records
+        .delete_account(&AccountId(heidi.clone()), settled)
+        .await
+        .unwrap()
+        .expect("deleted");
+    // Deleted just now: not read yet, in case another instance is still writing its row.
+    records
+        .delete_account(&AccountId(judy.clone()), now_ms())
+        .await
+        .unwrap()
+        .expect("deleted");
+
+    let first = deleted_page(&s, None).await;
+    assert_eq!(
+        first["accounts"],
+        json!([{ "account": heidi, "at": settled }])
+    );
+    assert_eq!(first["more"], false);
+    let cursor = first["cursor"].as_str().unwrap().to_owned();
+
+    // Asked again after the cursor: nothing new, and the cursor stays.
+    let again = deleted_page(&s, Some(&cursor)).await;
+    assert_eq!(again["accounts"], json!([]));
+    assert_eq!(again["cursor"], cursor.as_str());
+    // Ivan, never deleted, is never named.
+    assert!(!first.to_string().contains(&account_of(&s, "ivan").await));
+}
+
+async fn the_deleted_list_needs_the_token_and_a_real_cursor(
+    records: impl Records + Clone + 'static,
+) {
+    let plans = Plans::start().await;
+    let operated = Served::start_operated(records.clone(), plans.entitlements(), OPERATOR).await;
+    for token in [None, Some("wrong")] {
+        let refused = deleted_after(&operated, token, None).await;
+        assert_eq!(refused.status(), 401, "{token:?}");
+    }
+    // A device's own access token is not the operator's.
+    let device = operated
+        .sign_in("kim", "Laptop", DeviceKind::Computer)
+        .await;
+    let as_device = deleted_after(&operated, Some(device.access.expose()), None).await;
+    assert_eq!(as_device.status(), 401);
+    for cursor in ["nonsense", "journal/12"] {
+        let refused = deleted_after(&operated, Some(OPERATOR), Some(cursor)).await;
+        assert_eq!(refused.status(), 400, "{cursor}");
+    }
+    // Nothing deleted yet: an empty page, no cursor.
+    let empty = deleted_page(&operated, None).await;
+    assert_eq!(
+        empty,
+        json!({ "accounts": [], "cursor": null, "more": false })
+    );
+
+    let plain = Served::start_entitled(records, plans.entitlements()).await;
+    let off = deleted_after(&plain, Some(OPERATOR), None).await;
+    assert_eq!(off.status(), 404);
 }

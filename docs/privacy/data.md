@@ -99,7 +99,8 @@ production), can ask which server account belongs to a login's subject at the id
 and is answered the account's id and nothing else (`POST /v1/operator/account`). It makes an
 account only when asked to while that person signs in to the operator's page, so a deleted account
 is never made again by it. The managed service's billing will use it to tie a payment to an
-account.
+account. The same service can list which accounts were deleted and when, ids and times only, to end a
+subscription (`GET /v1/operator/deleted`).
 
 **An export** of the account holds what the server keeps of it, apart from the push token's value
 and notices on their way; the email and name are the identity provider's and are not in it

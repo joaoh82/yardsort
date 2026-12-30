@@ -38,7 +38,10 @@ pub mod sync;
 pub mod tokens;
 pub mod usage;
 
-pub use service::{Caller, ControlService, LoginFinish, ServerConfig};
+pub use service::{
+    Caller, ControlService, DeletedAccount, DeletedAccounts, LoginFinish, ServerConfig,
+    OPERATOR_SETTLED_MS,
+};
 
 /// How long a sign-in may take at the provider, from the device starting it to the provider
 /// sending the browser back.
